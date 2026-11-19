@@ -25,7 +25,7 @@ Status values: ADOPTED (in the spec) · PROPOSED · ACCEPTED (both approved in a
 | 015 | Run namespaces, snapshots, hidden-truth isolation | ACCEPTED (SH-02, PR #11) | — | ADR-015-namespaces-truth-isolation.md |
 | 016 | Accounting model & precision | ACCEPTED (SH-03, PR #10) | U1 | ADR-016-accounting-model.md |
 | 017 | Evidence semantics & detection gap | ACCEPTED (SH-04, PR #16) | U5 | ADR-017-evidence-semantics.md |
-| 018 | Audit threat model | to write (SH-09) | U9 | — |
+| 018 | Audit threat model & receipt signature profile | PROPOSED (SH-09) | U9 | ADR-018-audit-signature-profile.md |
 | 019 | Ledger DB ownership: migrator owns schema, app DML only | PROPOSED (OM-03) | — | ADR-019-ledger-db-ownership.md |
 | 021 | Maker-checker approvals live in the ledger, digest-bound, single-use | PROPOSED (OM-11) | OM-11 gaps in §8 step 4 | ADR-021-approvals-in-ledger.md |
 

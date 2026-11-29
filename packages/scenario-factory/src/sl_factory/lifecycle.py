@@ -125,6 +125,7 @@ class Simulator:
         self.rng, self.ids, self.world, self.currency, self.as_of = rng, ids, world, currency, as_of
         self.band = band  # split's default quantity band (KG-04 K8); JPY ×20
         self.phrases = phrases or {"settled": "Settled {d}.", "matched": "Matched; settles {d}."}
+        self.phrasing = "p1"  # split phrasing key (splits.Universe.phrasing); picks the category text pools
         self.market = MARKETS[currency]
         self.trades: list[TradeSim] = []
         self.extras: list[Any] = []  # render.Extra facts beyond trades (FX revaluation, CA, SSI); KG-04

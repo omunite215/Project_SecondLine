@@ -163,6 +163,8 @@ class Slot:
     injection: str
 
     def template_id(self, split: str) -> str:
+        """A label for (type, variant, category, phrasing set, band). Disjoint across splits *by construction*, so
+        it is not a content-overlap check (review #57 item 2); rendered-content overlap is KG-05's to hash."""
         u = UNIVERSES[split]
         key = f"{self.break_type}|{self.variant}|{self.category}|{u.phrasing}|{u.band}"
         return "tpl_" + hashlib.sha256(key.encode()).hexdigest()[:16]

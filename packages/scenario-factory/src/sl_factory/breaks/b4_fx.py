@@ -99,23 +99,26 @@ class FxRevaluation:
         )
         rec.named["fx_notice_designated"] = n["record_id"]
         out.evidence.append(n)
-        if self.used_source == "ecb" and self.used_as_of != self.designated_as_of:
-            out.evidence.append(
-                evidence(
-                    ids,
-                    "FX_RATE_NOTICE",
-                    "ecb_feed",
-                    utc(self.used_as_of, 15, 10),
-                    {
-                        "base_currency": "EUR",
-                        "quote_currency": "USD",
-                        "rate": dec_str(self.used_rate),
-                        "as_of": self.used_as_of,
-                        "rate_source": "ecb",
-                    },
-                    f"ECB euro reference rate {self.used_as_of}: 1 EUR = {dec_str(self.used_rate)} USD.",
-                )
+        # The previous ECB fixing's notice is always delivered too (review #57 item 4): in `stale` it is the rate the
+        # bank used, elsewhere just yesterday's feed, so its presence never marks the variant.
+        prior = fx.prior_ecb(self.designated_as_of, 1)
+        prior_rate = fx.ecb_eurusd()[prior]
+        out.evidence.append(
+            evidence(
+                ids,
+                "FX_RATE_NOTICE",
+                "ecb_feed",
+                utc(prior, 15, 10),
+                {
+                    "base_currency": "EUR",
+                    "quote_currency": "USD",
+                    "rate": dec_str(prior_rate),
+                    "as_of": prior,
+                    "rate_source": "ecb",
+                },
+                f"ECB euro reference rate {prior}: 1 EUR = {dec_str(prior_rate)} USD.",
             )
+        )
         if self.show_h10 or self.used_source == "fed_h10":
             h = fx.h10_eurusd().get(as_of)
             if h is not None:

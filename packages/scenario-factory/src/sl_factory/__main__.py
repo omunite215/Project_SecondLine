@@ -14,7 +14,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from sl_factory import splits
+from sl_factory import refdata, splits
 from sl_factory.canonical import dumps, pretty
 from sl_factory.generate import generate_scenario
 from sl_factory.version import GENERATOR_VERSION
@@ -65,6 +65,7 @@ def write_split(out: Path, split: str, n: int | None = None, quiet: bool = False
         # K7 / contract review: no eval run may start on interim injection payloads. Om's factory-all with the
         # OM-16 packs replaces them and sets this to "packs".
         "injection_pack_status": "placeholder",
+        "reference_snapshots": refdata.pinned_snapshots(),  # review #57 item 1: ref + sha256 of what was read
         "scenarios": sorted(index, key=lambda r: r["scenario_id"]),
     }
     (base / "MANIFEST.json").write_text(pretty(manifest))

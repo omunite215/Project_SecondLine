@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from sl_factory import categories, fx, splits
+from sl_factory import categories, fx, refdata, splits
 from sl_factory.breaks import (
     BOOKING_SETTLEMENT,
     BOOKING_TRADE_DATE,
@@ -200,6 +200,7 @@ def _generate(
     as_of = _as_of(types, variants, pick)
     phrases = splits.PHRASES[universe.phrasing]
     sim = Simulator(streams.stream("lifecycle"), ids, world, ccy, as_of, band=universe.band, phrases=phrases)
+    sim.phrasing = universe.phrasing
     for _ in range(pick.randrange(1, 5)):
         sim.settled_trade()  # background trades that reconcile cleanly
     plans = [_BUILDERS[b](sim, v) for b, v in zip(types, variants, strict=True)]
@@ -238,7 +239,7 @@ def _generate(
         "scenario_id": scenario_id,
         "schema_version": "1.0",
         "snapshot_hash": sha256_ref(bundle),
-        "source_snapshot_refs": [SOURCE_REF],
+        "source_snapshot_refs": [SOURCE_REF, *sorted(refdata.PINNED.values())],  # same for every scenario
         "initial_state_ref": f"snapshot/{scenario_id}",
     }
     if not plans:

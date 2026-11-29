@@ -13,7 +13,7 @@ from sl_factory import refdata
 
 
 def _ref(prefix: str) -> str:
-    return max(r for r in refdata.refs() if r.startswith(prefix + "@"))
+    return refdata.pinned(prefix)  # pinned, never the newest on disk (review #57 item 1)
 
 
 def _eurusd(prefix: str) -> dict[str, Decimal]:

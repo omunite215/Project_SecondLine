@@ -38,6 +38,7 @@ def test_KG_04_dev_blind_matched_plans() -> None:
 
 
 def test_KG_04_split_universes_and_templates_disjoint() -> None:
+    # universes are real content; template ids are labels, disjoint by construction (not a fingerprint check)
     u = splits.UNIVERSES
     for a, b in (("dev", "eval"), ("dev", "blind"), ("eval", "blind")):
         assert not set(u[a].adjectives) & set(u[b].adjectives)

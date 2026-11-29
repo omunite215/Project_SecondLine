@@ -25,7 +25,7 @@ _QUEUE = {"cash": "TREASURY", "securities": "OPERATIONS"}
 
 @cache
 def iso_codes() -> dict[str, str]:
-    ref = max(r for r in refdata.refs() if r.startswith("iso20022@"))
+    ref = refdata.pinned("iso20022")
     return {r["code"]: r["meaning"] for r in refdata.snapshot(ref, "settlement_codes.json")}
 
 

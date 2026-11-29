@@ -11,7 +11,8 @@ from referencing import Registry, Resource
 
 ROOT = Path(__file__).resolve().parents[3]
 CONTRACTS = ROOT / "packages" / "contracts"
-ID_BASE = "https://secondline.invalid/contracts/1/"
+# taken from the contracts, so a major bump (1 → 2) needs no test edit
+ID_BASE = json.loads((CONTRACTS / "common.schema.json").read_text())["$id"].removesuffix("common.schema.json")
 
 
 @cache

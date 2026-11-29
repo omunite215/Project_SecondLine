@@ -81,6 +81,7 @@ class Instrument:
 class Counterparty:
     cpty_id: str
     name: str
+    institution_id: str  # one synthetic institution per broker (contracts 2.0.0 handoff)
 
 
 @dataclass(frozen=True)
@@ -132,7 +133,7 @@ def build_world(
             name = f"{rng.choice(adj)} {rng.choice(noun)} {_SUFFIX[ccy]} ord."
             instruments.append(Instrument(_isin(rng, used), ccy, name))
     brokers = rng.sample(broker_pool, 3)
-    counterparties = tuple(Counterparty(ids.mint("cpty"), b) for b in brokers)
+    counterparties = tuple(Counterparty(ids.mint("cpty"), b, ids.mint("ins")) for b in brokers)
     return World("Second-Line Synthetic Bank", tuple(instruments), counterparties)
 
 

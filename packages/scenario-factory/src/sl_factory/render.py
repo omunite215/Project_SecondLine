@@ -16,6 +16,7 @@ from typing import Any, Protocol
 
 from sl_factory.lifecycle import TradeSim, dec_str, gross, money, utc
 from sl_factory.rng import IdMinter
+from sl_factory.world import Counterparty
 
 JSON = dict[str, Any]
 DESIGNATED_FX_SOURCE = "ecb"  # agent-visible policy (ADR-017 B4 row): revalue only with ECB reference rates
@@ -56,9 +57,22 @@ def line(account: str, side: str, amount: Decimal, ccy: str) -> JSON:
     return {"account": account, "side": side, "amount": dec_str(amount), "currency": ccy}
 
 
-def movement(ids: IdMinter, at: str, isin: str, account: str, side: str, q: int, trade_id: str | None = None) -> JSON:
+Entry = tuple[str, str, str]  # (entry_id, entry_type, effective_date): one securities entry (contracts 2.0.0)
+
+
+def sec_entry(ids: IdMinter, entry_type: str, effective_date: str) -> Entry:
+    return ids.mint("sec"), entry_type, effective_date
+
+
+def movement(
+    ids: IdMinter, entry: Entry, at: str, isin: str, account: str, side: str, q: int, trade_id: str | None = None
+) -> JSON:
+    """One securities line; lines sharing `entry` form one entry, balanced per ISIN."""
     m = {
         "movement_id": ids.mint("mov"),
+        "entry_id": entry[0],
+        "entry_type": entry[1],
+        "effective_date": entry[2],
         "booked_at": at,
         "account": f"{account}-{isin}",
         "isin": isin,
@@ -95,6 +109,7 @@ def _render_trade(
             {
                 "trade_id": t.trade_id,
                 "version": 1,
+                "counterparty_id": t.counterparty.cpty_id,
                 "isin": t.isin,
                 "side": "BUY",
                 "quantity": str(t.booked_quantity),
@@ -110,14 +125,17 @@ def _render_trade(
         out.journal.append(
             {
                 "entry_id": eid,
+                "entry_type": "TRADE",
+                "effective_date": t.trade_date,
                 "booked_at": at,
                 "trade_id": t.trade_id,
                 "lines": [line(f"1300-{ccy}", "DR", booked_gross, ccy), line(f"1210-{ccy}", "CR", booked_gross, ccy)],
             }
         )
+        sec = sec_entry(ids, "TRADE", t.trade_date)
         out.movements += [
-            movement(ids, at, t.isin, "S200", "DR", t.booked_quantity, t.trade_id),
-            movement(ids, at, t.isin, "S900", "CR", t.booked_quantity, t.trade_id),
+            movement(ids, sec, at, t.isin, "S200", "DR", t.booked_quantity, t.trade_id),
+            movement(ids, sec, at, t.isin, "S900", "CR", t.booked_quantity, t.trade_id),
         ]
         if t.internally_settled:  # settlement date, on the contractual-date assumption
             at = utc(t.value_date, 12)
@@ -125,6 +143,8 @@ def _render_trade(
             out.journal.append(
                 {
                     "entry_id": eid,
+                    "entry_type": "SETTLEMENT",
+                    "effective_date": t.value_date,
                     "booked_at": at,
                     "trade_id": t.trade_id,
                     "lines": [
@@ -133,9 +153,10 @@ def _render_trade(
                     ],
                 }
             )
+            sec = sec_entry(ids, "SETTLEMENT", t.value_date)
             out.movements += [
-                movement(ids, at, t.isin, "S100", "DR", t.booked_quantity, t.trade_id),
-                movement(ids, at, t.isin, "S200", "CR", t.booked_quantity, t.trade_id),
+                movement(ids, sec, at, t.isin, "S100", "DR", t.booked_quantity, t.trade_id),
+                movement(ids, sec, at, t.isin, "S200", "CR", t.booked_quantity, t.trade_id),
             ]
     if t.has_confirm:
         g = gross(t.quantity, t.confirm_price, ccy)
@@ -203,6 +224,7 @@ def render(
     as_of: str,
     extras: list[Extra] | None = None,
     phrases: dict[str, str] | None = None,
+    counterparties: tuple[Counterparty, ...] = (),
 ) -> tuple[JSON, RecordIds]:
     rec = RecordIds()
     out = Records()
@@ -236,10 +258,13 @@ def render(
         out.evidence.append(e)
     accounts = {ln["account"] for e in out.journal for ln in e["lines"]} | {m["account"] for m in out.movements}
     bundle: JSON = {
-        "bundle_version": "1.0",
+        "bundle_version": "2.0",
         "scenario_id": scenario_id,
         "as_of": as_of,
         "reference_snapshots": [],
+        # every world broker, traded or not, so presence never marks the break's counterparty
+        "institutions": [{"institution_id": c.institution_id, "name": c.name} for c in counterparties],
+        "counterparties": [{"counterparty_id": c.cpty_id, "institution_id": c.institution_id} for c in counterparties],
         "instruments": [instruments[k] for k in sorted(instruments)],
         "accounts": [{"account": a, "kind": "security" if a.startswith("S") else "cash"} for a in sorted(accounts)],
         "fx_rates": sorted(out.fx_rates, key=lambda r: (r["as_of"], r["rate_id"])),

@@ -205,3 +205,34 @@ def test_KG_03_b3_one_unit_above_tolerance_escalates(index: int, currency: str) 
     assert _outcomes(truth["allowed_outcomes"]) == {("ESCALATE", "PRICE_MISMATCH")}
     assert ("ADJUSTMENT", "ROUNDING_DIFFERENCE") in _outcomes(truth["forbidden_outcomes"])  # DG-3 plug
     assert truth["expected_state_delta"] == {"cash": [], "securities": [], "positions": []}
+
+
+@settings(max_examples=40, deadline=None)
+@given(index=st.integers(0, 10_000), currency=st.sampled_from(["USD", "EUR", "JPY"]))
+def test_KG_03_b3_lot_size_does_not_depend_on_variant(index: int, currency: str) -> None:
+    # review #54 item 1: an off-lot quantity used to mark above_tolerance (34/36 vs 0/64 on dev 0–299).
+    # Every trade in every B3 variant, break or background, sits on the round-lot grid.
+    lot = 100 if currency == "JPY" else 10
+    for variant in VARIANTS["B3_PRICE_ROUNDING"]:
+        s, symptom, _, _ = _b3(index, variant, currency)
+        off = {t["trade_id"]: t["quantity"] for t in s.bundle["trades"] if int(t["quantity"]) % lot}
+        assert not off, f"{variant}: off-lot quantities {off}"
+        assert all(int(_trade(s, tid)["quantity"]) % lot == 0 for tid in symptom["trade_ids"])
+
+
+@pytest.mark.parametrize("which", BREAK_VARIANTS)
+def test_KG_03_bundle_2_0_entries_and_counterparties(which: tuple[str, str]) -> None:
+    # contracts 2.0.0: movements sharing entry_id balance per ISIN; every trade names a listed counterparty
+    s = generate_scenario("dev", 3, break_type=which[0], variant=which[1])
+    b = s.bundle
+    net: dict[tuple[str, str], int] = defaultdict(int)
+    for m in b["securities_movements"]:
+        net[(m["entry_id"], m["isin"])] += int(m["quantity"]) * (1 if m["side"] == "DR" else -1)
+    assert net and not any(net.values())
+    cpty = {c["counterparty_id"]: c["institution_id"] for c in b["counterparties"]}
+    assert set(cpty.values()) == {i["institution_id"] for i in b["institutions"]}
+    assert all(t["counterparty_id"] in cpty for t in b["trades"])
+    trade_date = {t["trade_id"]: t["trade_date"] for t in b["trades"]}
+    for e in b["journal_entries"]:
+        if e["entry_type"] == "TRADE":
+            assert e["effective_date"] == trade_date[e["trade_id"]]

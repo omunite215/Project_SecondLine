@@ -48,6 +48,8 @@ class FxRevaluation:
         out.journal.append(
             {
                 "entry_id": ids.mint("jnl"),
+                "entry_type": "FX_CONVERSION",
+                "effective_date": self.conversion_date,
                 "booked_at": utc(self.conversion_date, 10),
                 "lines": [
                     line("1500-USD", "DR", cost, "USD"),
@@ -64,6 +66,8 @@ class FxRevaluation:
             out.journal.append(
                 {
                     "entry_id": eid,
+                    "entry_type": "FX_REVALUATION",
+                    "effective_date": as_of,
                     "booked_at": utc(as_of, 18),
                     "lines": [line(dr, "DR", abs(reval), "USD"), line(cr, "CR", abs(reval), "USD")],
                 }

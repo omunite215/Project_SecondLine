@@ -35,8 +35,9 @@ def _trade(sim: Simulator, units: int, rounding: bool) -> TradeSim:
             lo = int((abs(units) + 1) * unit / _HALF_TICK) + step
             q = sim.quantity(lo, lo * 20, step)
         else:  # |p − booked| ≥ ½ tick needs q ≤ (|u| − ½) · unit / ½ tick
+            # on the lot grid like every other trade (review #54: off-lot q told escalate from adjust)
             hi = int((abs(units) - Decimal("0.5")) * unit / _HALF_TICK)
-            q = sim.rng.randrange(5, max(hi, 6))
+            q = sim.quantity(step, max(hi, step), step)
         booked = sim.price()
         p = _price_for(sim, q, booked, units)
         if p is None or (round_price(p) == booked) != rounding:

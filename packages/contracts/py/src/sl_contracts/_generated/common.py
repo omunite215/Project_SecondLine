@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
-from decimal import Decimal
 from enum import Enum
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel
+from sl_contracts.money import (
+    DecimalString,
+    NonNegativeQuantityString,
+    PositiveDecimalString,
+    QuantityString,
+)
 
 
 class SharedDefinitionsSh02(RootModel[Any]):
@@ -17,12 +22,12 @@ class SharedDefinitionsSh02(RootModel[Any]):
     )
 
 
-class DecimalModel(RootModel[Decimal]):
-    root: Decimal
+class Decimal(RootModel[DecimalString]):
+    root: DecimalString
 
 
-class Quantity(RootModel[Decimal]):
-    root: Decimal = Field(..., description='Whole shares.')
+class Quantity(RootModel[QuantityString]):
+    root: QuantityString = Field(..., description='Whole shares.')
 
 
 class Currency(Enum):
@@ -89,15 +94,17 @@ class Sha256Ref(RootModel[str]):
     root: str = Field(..., pattern='^sha256:[0-9a-f]{64}$')
 
 
-class PositiveDecimal(RootModel[Decimal]):
-    root: Decimal = Field(
+class PositiveDecimal(RootModel[PositiveDecimalString]):
+    root: PositiveDecimalString = Field(
         ...,
         description='Strictly > 0. Direction comes from debit/credit, never from a sign.',
     )
 
 
-class NonNegativeQuantity(RootModel[Decimal]):
-    root: Decimal = Field(..., description='Whole shares ≥ 0 (0 = cancel the booking).')
+class NonNegativeQuantity(RootModel[NonNegativeQuantityString]):
+    root: NonNegativeQuantityString = Field(
+        ..., description='Whole shares ≥ 0 (0 = cancel the booking).'
+    )
 
 
 class ScenarioRef(RootModel[str]):
@@ -165,3 +172,15 @@ class EvidenceRecordKind(RootModel[EvidenceKind]):
         ...,
         description='Kind of a world-bundle evidence record, as read_evidence returns it (ADR-017): every kind but INTERNAL_BOOKING.',
     )
+
+
+class BreakSymptom(Enum):
+    """
+    What reconciliation sees, never a cause; one vocabulary for the bundle and the read tools (OM-04).
+    """
+
+    CASH_DIFFERENCE = 'CASH_DIFFERENCE'
+    POSITION_DIFFERENCE = 'POSITION_DIFFERENCE'
+    UNMATCHED_TRADE = 'UNMATCHED_TRADE'
+    SETTLEMENT_FAILURE = 'SETTLEMENT_FAILURE'
+    REFERENCE_MISMATCH = 'REFERENCE_MISMATCH'

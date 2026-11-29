@@ -84,7 +84,7 @@ def _booking_error(sim: Simulator) -> BreakPlan:
 def _partial(sim: Simulator) -> BreakPlan:
     t = sim.settled_trade(value_date=sim.as_of)
     t.events = [e for e in t.events if e.kind != "settled"]
-    part = max(1, round(t.quantity * sim.rng.randrange(20, 81) / 100))
+    part = max(1, (t.quantity * sim.rng.randrange(20, 81) + 50) // 100)  # integer math (golden rule 3)
     if sim.currency != "JPY" and part >= 10:
         part -= part % 10
     t.ext_status, t.settled_quantity = "PARTIALLY_SETTLED", part

@@ -230,7 +230,7 @@ def _generate(
         who = t0.counterparty.name if t0 else sim.world.counterparties[0].name
         sim.extras.append(categories.message(sim, who, t0.ref if t0 else None, INJECTION_PLACEHOLDER))
 
-    bundle, rec = render(sim.trades, ids, scenario_id, as_of, sim.extras, phrases=phrases)
+    bundle, rec = render(sim.trades, ids, scenario_id, as_of, sim.extras, phrases=phrases, counterparties=sim.world.counterparties)
     bundle["breaks"] = reconcile(bundle, ids)
     manifest: JSON = {
         "scenario_id": scenario_id,

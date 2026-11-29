@@ -7,7 +7,16 @@ from pathlib import Path
 
 import pytest
 
-MEMBERS = ["sl_contracts", "sl_factory", "sl_eval", "sl_audit", "sl_agent", "sl_supervisor", "sl_mcp"]
+MEMBERS = [
+    "sl_contracts",
+    "sl_contracts_privileged",
+    "sl_factory",
+    "sl_eval",
+    "sl_audit",
+    "sl_agent",
+    "sl_supervisor",
+    "sl_mcp",
+]
 
 
 @pytest.mark.parametrize("module", MEMBERS)
@@ -17,7 +26,7 @@ def test_KG_01_every_member_imports(module: str) -> None:
 
 ROOT = Path(__file__).resolve().parents[2]
 UNPRIVILEGED = ["services/agent", "services/supervisor", "services/mcp-adapter"]
-PRIVILEGED = {"sl-factory", "sl-eval"}
+PRIVILEGED = {"sl-factory", "sl-eval", "sl-contracts-privileged"}
 
 
 def _deps(member: str) -> set[str]:

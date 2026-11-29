@@ -51,6 +51,10 @@ updates:
     schedule:
       interval: weekly
   - package-ecosystem: uv
+    directory: "/packages/contracts/py-privileged"
+    schedule:
+      interval: weekly
+  - package-ecosystem: uv
     directory: "/packages/scenario-factory"
     schedule:
       interval: weekly

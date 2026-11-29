@@ -21,7 +21,7 @@ from sl_factory.breaks import (
     SecDelta,
 )
 from sl_factory.lifecycle import Simulator, TradeSim, add_business_days, utc
-from sl_factory.render import RecordIds, Records, evidence, movement
+from sl_factory.render import RecordIds, Records, evidence, movement, sec_entry
 from sl_factory.rng import IdMinter
 
 VARIANTS = ("wrong_ex_date", "wrong_entitlement")
@@ -74,9 +74,10 @@ class CorporateAction:
             self.bank_new = booked * bn // bd
             if self.bank_new != booked:
                 at = utc(self.ex_date, 6)
-                m = movement(ids, at, self.isin, "S100", "DR", self.bank_new - booked)
+                sec = sec_entry(ids, "CORPORATE_ACTION", self.ex_date)
+                m = movement(ids, sec, at, self.isin, "S100", "DR", self.bank_new - booked)
                 rec.named["ca_entry"] = m["movement_id"]
-                out.movements += [m, movement(ids, at, self.isin, "S900", "CR", self.bank_new - booked)]
+                out.movements += [m, movement(ids, sec, at, self.isin, "S900", "CR", self.bank_new - booked)]
         return out
 
 

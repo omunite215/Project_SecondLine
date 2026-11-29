@@ -15,6 +15,7 @@ COPY packages/audit-verifier/pyproject.toml packages/audit-verifier/
 COPY services/agent/pyproject.toml services/agent/
 COPY services/supervisor/pyproject.toml services/supervisor/
 COPY services/mcp-adapter/pyproject.toml services/mcp-adapter/
+COPY packages/contracts/py-privileged/pyproject.toml packages/contracts/py-privileged/
 COPY packages/contracts/py packages/contracts/py
 COPY services/supervisor services/supervisor
 RUN uv sync --frozen --no-dev --package sl-supervisor --no-editable

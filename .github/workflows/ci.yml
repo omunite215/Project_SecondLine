@@ -17,6 +17,7 @@ jobs:
     outputs:
       java: ${{ steps.c.outputs.java }}
       stack: ${{ steps.c.outputs.stack }}
+      python: ${{ steps.c.outputs.python }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -84,3 +85,31 @@ jobs:
         run: make ps && make logs TAIL=80
       - if: always()
         run: make down
+
+  python:
+    # KG-01: Python workspace (moved from kit-checks.yml, review #14). Gated by `changes` like java/stack.
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          enable-cache: true
+      - name: Lockfile current + sync
+        run: uv lock --check && uv sync --frozen
+      - name: Lint + types
+        run: make lint-py
+      - name: Tests
+        run: make test-py
+      - name: Generated contracts up to date
+        run: |
+          make codegen-py
+          test -z "$(git status --porcelain -- packages/contracts/py packages/contracts/py-privileged)" || (git status --short -- packages/contracts/py packages/contracts/py-privileged; echo "run: make codegen-py" && exit 1)
+      - name: Unprivileged images build (amd64) and carry no truth shape
+        run: |
+          for svc in agent supervisor; do
+            docker build -q -f services/$svc/Dockerfile -t sl-$svc:ci . >/dev/null
+            if docker run --rm --entrypoint sh sl-$svc:ci -c 'grep -rlE "SLCANARY|class Truth\(" / --include=*.py 2>/dev/null | grep -v "^/proc" | head -1' | grep -q .; then
+              echo "sl-$svc image contains a truth shape"; exit 1; fi
+          done

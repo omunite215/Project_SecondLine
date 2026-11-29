@@ -15,7 +15,7 @@ class CashBalance(BaseModel):
     )
     account: common.CashAccount
     currency: common.Currency
-    balance: common.DecimalModel = Field(..., description='Signed, debit positive.')
+    balance: common.Decimal = Field(..., description='Signed, debit positive.')
 
 
 class SecurityBalance(BaseModel):
@@ -29,7 +29,7 @@ class SecurityBalance(BaseModel):
 
 class NamespaceExport(BaseModel):
     """
-    Canonical ns state export; state hash = sha256(JCS(this)) (ADR-015, T-EVAL-03). Arrays sorted by account, then currency/isin.
+    Canonical ns state export (ADR-015, T-EVAL-03). State hash = sha256(JCS(this export without "ns")): ns is a fresh UUID per load, so the same state hashes the same across loads and machines. Arrays sorted by account, then currency/isin; zero balances omitted.
     """
 
     model_config = ConfigDict(

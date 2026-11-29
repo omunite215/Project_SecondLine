@@ -22,7 +22,7 @@ class ATradeAsBookedOutput(BaseModel):
     isin: common.Isin
     side: Side
     quantity: common.Quantity
-    price: common.DecimalModel
+    price: common.Decimal
     currency: common.Currency
     trade_date: common.Date
     settlement_date: common.Date

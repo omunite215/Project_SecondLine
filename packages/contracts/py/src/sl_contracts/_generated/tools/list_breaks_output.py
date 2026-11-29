@@ -17,29 +17,16 @@ class Status(Enum):
     ESCALATED = 'ESCALATED'
 
 
-class Symptom(Enum):
-    """
-    Visible symptom only; never the root cause (ADR-015).
-    """
-
-    CASH_DIFFERENCE = 'CASH_DIFFERENCE'
-    POSITION_DIFFERENCE = 'POSITION_DIFFERENCE'
-    UNMATCHED_TRADE = 'UNMATCHED_TRADE'
-    STATUS_MISMATCH = 'STATUS_MISMATCH'
-
-
 class Break(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
     break_id: common.OpaqueId
     status: Status
-    symptom: Symptom = Field(
-        ..., description='Visible symptom only; never the root cause (ADR-015).'
-    )
+    symptom: common.BreakSymptom
     currency: common.Currency | None = None
     isin: common.Isin | None = None
-    difference: common.DecimalModel | None = None
+    difference: common.Decimal | None = None
     record_version: int = Field(..., ge=1)
     state_version: common.StateVersion
 

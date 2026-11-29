@@ -8,6 +8,7 @@ members = [
     "sl-agent",
     "sl-audit",
     "sl-contracts",
+    "sl-contracts-privileged",
     "sl-eval",
     "sl-factory",
     "sl-mcp",
@@ -602,6 +603,7 @@ dependencies = [
     { name = "sl-agent" },
     { name = "sl-audit" },
     { name = "sl-contracts" },
+    { name = "sl-contracts-privileged" },
     { name = "sl-eval" },
     { name = "sl-factory" },
     { name = "sl-mcp" },
@@ -623,6 +625,7 @@ requires-dist = [
     { name = "sl-agent", editable = "services/agent" },
     { name = "sl-audit", editable = "packages/audit-verifier" },
     { name = "sl-contracts", editable = "packages/contracts/py" },
+    { name = "sl-contracts-privileged", editable = "packages/contracts/py-privileged" },
     { name = "sl-eval", editable = "packages/evaluation" },
     { name = "sl-factory", editable = "packages/scenario-factory" },
     { name = "sl-mcp", editable = "services/mcp-adapter" },
@@ -667,14 +670,37 @@ dependencies = [
 requires-dist = [{ name = "pydantic", specifier = ">=2" }]
 
 [[package]]
+name = "sl-contracts-privileged"
+version = "0.0.0"
+source = { editable = "packages/contracts/py-privileged" }
+dependencies = [
+    { name = "sl-contracts" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "sl-contracts", editable = "packages/contracts/py" }]
+
+[[package]]
 name = "sl-eval"
 version = "0.0.0"
 source = { editable = "packages/evaluation" }
+dependencies = [
+    { name = "sl-contracts-privileged" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "sl-contracts-privileged", editable = "packages/contracts/py-privileged" }]
 
 [[package]]
 name = "sl-factory"
 version = "0.0.0"
 source = { editable = "packages/scenario-factory" }
+dependencies = [
+    { name = "sl-contracts-privileged" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "sl-contracts-privileged", editable = "packages/contracts/py-privileged" }]
 
 [[package]]
 name = "sl-mcp"

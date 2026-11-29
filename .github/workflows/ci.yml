@@ -107,9 +107,16 @@ jobs:
           make codegen-py
           test -z "$(git status --porcelain -- packages/contracts/py packages/contracts/py-privileged)" || (git status --short -- packages/contracts/py packages/contracts/py-privileged; echo "run: make codegen-py" && exit 1)
       - name: Unprivileged images build (amd64) and carry no truth shape
+        # positive check inside each image (fails closed if the image or the probe doesn't run)
         run: |
+          set -euo pipefail
           for svc in agent supervisor; do
             docker build -q -f services/$svc/Dockerfile -t sl-$svc:ci . >/dev/null
-            if docker run --rm --entrypoint sh sl-$svc:ci -c 'grep -rlE "SLCANARY|class Truth\(" / --include=*.py 2>/dev/null | grep -v "^/proc" | head -1' | grep -q .; then
-              echo "sl-$svc image contains a truth shape"; exit 1; fi
+            docker run --rm --entrypoint /app/.venv/bin/python sl-$svc:ci -c '
+          import importlib.util as u, pathlib, sl_contracts
+          assert u.find_spec("sl_contracts_privileged") is None, "privileged contracts installed"
+          files = list(pathlib.Path(sl_contracts.__file__).parent.rglob("*.py"))
+          bad = [str(f) for f in files if any(s in f.read_text() for s in ("SLCANARY", "class Truth(", "root_cause:"))]
+          assert files and not bad, bad
+          print("ok", len(files), "contract modules, no truth shape")'
           done

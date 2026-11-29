@@ -11,15 +11,19 @@ class Line(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
+    record_id: common.OpaqueId
+    record_version: int = Field(..., ge=1)
     isin: common.Isin
     quantity: common.Quantity
 
 
 class SyntheticCustodianStatementOutput(BaseModel):
+    """
+    Latest CUSTODIAN_STATEMENT records as of a date; each line is one citable record (OM-04).
+    """
+
     model_config = ConfigDict(
         extra='forbid',
     )
-    statement_id: common.OpaqueId
     as_of_date: common.Date
     lines: list[Line]
-    record_version: int = Field(..., ge=1)

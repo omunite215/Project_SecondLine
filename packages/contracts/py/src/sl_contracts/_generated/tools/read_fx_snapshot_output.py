@@ -14,7 +14,7 @@ class DesignatedFxRateInformationOnlySourceSyntheticUseOutput(BaseModel):
     rate_id: str = Field(..., max_length=64)
     base: common.Currency
     quote: common.Currency
-    rate: common.DecimalModel
+    rate: common.Decimal
     rate_source: str = Field(..., max_length=40)
     as_of: common.UtcTimestamp
     record_version: int = Field(..., ge=1)

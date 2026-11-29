@@ -7,8 +7,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .. import common
-from ..scenario import world_bundle
+from sl_contracts._generated import common
+from sl_contracts._generated.scenario import world_bundle
 
 
 class Split(Enum):

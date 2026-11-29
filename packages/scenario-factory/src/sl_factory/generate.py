@@ -113,7 +113,7 @@ def generate_scenario(
     for _ in range(pick.randrange(0, 4)):
         sim.pending_trade()
 
-    bundle, rec = render(sim.trades, ids, scenario_id, as_of)
+    bundle, rec = render(sim.trades, ids, scenario_id, as_of, sim.world.counterparties)
     bundle["breaks"] = reconcile(bundle, ids)
     manifest: JSON = {
         "scenario_id": scenario_id,

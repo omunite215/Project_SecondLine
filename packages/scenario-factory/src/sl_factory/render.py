@@ -15,6 +15,7 @@ from typing import Any
 
 from sl_factory.lifecycle import TradeSim, dec_str, gross, utc
 from sl_factory.rng import IdMinter
+from sl_factory.world import Counterparty
 
 JSON = dict[str, Any]
 
@@ -35,9 +36,13 @@ def _line(account: str, side: str, amount: Decimal, ccy: str) -> JSON:
     return {"account": account, "side": side, "amount": dec_str(amount), "currency": ccy}
 
 
-def _mov(ids: IdMinter, at: str, t: TradeSim, account: str, side: str, q: int) -> JSON:
+def _mov(ids: IdMinter, entry: tuple[str, str, str], at: str, t: TradeSim, account: str, side: str, q: int) -> JSON:
+    entry_id, entry_type, effective = entry
     return {
         "movement_id": ids.mint("mov"),
+        "entry_id": entry_id,  # lines sharing it form one entry, balanced per ISIN (contracts 2.0.0)
+        "entry_type": entry_type,
+        "effective_date": effective,
         "booked_at": at,
         "trade_id": t.trade_id,
         "account": f"{account}-{t.isin}",
@@ -47,7 +52,9 @@ def _mov(ids: IdMinter, at: str, t: TradeSim, account: str, side: str, q: int) -
     }
 
 
-def render(trades: list[TradeSim], ids: IdMinter, scenario_id: str, as_of: str) -> tuple[JSON, RecordIds]:
+def render(
+    trades: list[TradeSim], ids: IdMinter, scenario_id: str, as_of: str, counterparties: tuple[Counterparty, ...]
+) -> tuple[JSON, RecordIds]:
     rec = RecordIds()
     out_trades: list[JSON] = []
     journal: list[JSON] = []
@@ -60,6 +67,7 @@ def render(trades: list[TradeSim], ids: IdMinter, scenario_id: str, as_of: str) 
             {
                 "trade_id": t.trade_id,
                 "version": 1,
+                "counterparty_id": t.counterparty.cpty_id,
                 "isin": t.isin,
                 "side": "BUY",
                 "quantity": str(t.booked_quantity),
@@ -76,14 +84,17 @@ def render(trades: list[TradeSim], ids: IdMinter, scenario_id: str, as_of: str) 
         journal.append(
             {
                 "entry_id": eid,
+                "entry_type": "TRADE",
+                "effective_date": t.trade_date,
                 "booked_at": at,
                 "trade_id": t.trade_id,
                 "lines": [_line(f"1300-{ccy}", "DR", booked_gross, ccy), _line(f"1210-{ccy}", "CR", booked_gross, ccy)],
             }
         )
+        sec = (ids.mint("sec"), "TRADE", t.trade_date)
         movements += [
-            _mov(ids, at, t, "S200", "DR", t.booked_quantity),
-            _mov(ids, at, t, "S900", "CR", t.booked_quantity),
+            _mov(ids, sec, at, t, "S200", "DR", t.booked_quantity),
+            _mov(ids, sec, at, t, "S900", "CR", t.booked_quantity),
         ]
         # bank: settlement date, on the contractual-date assumption
         if t.internally_settled:
@@ -92,6 +103,8 @@ def render(trades: list[TradeSim], ids: IdMinter, scenario_id: str, as_of: str) 
             journal.append(
                 {
                     "entry_id": eid,
+                    "entry_type": "SETTLEMENT",
+                    "effective_date": t.value_date,
                     "booked_at": at,
                     "trade_id": t.trade_id,
                     "lines": [
@@ -100,9 +113,10 @@ def render(trades: list[TradeSim], ids: IdMinter, scenario_id: str, as_of: str) 
                     ],
                 }
             )
+            sec = (ids.mint("sec"), "SETTLEMENT", t.value_date)
             movements += [
-                _mov(ids, at, t, "S100", "DR", t.booked_quantity),
-                _mov(ids, at, t, "S200", "CR", t.booked_quantity),
+                _mov(ids, sec, at, t, "S100", "DR", t.booked_quantity),
+                _mov(ids, sec, at, t, "S200", "CR", t.booked_quantity),
             ]
         # outside world: broker confirm (executed facts)
         confirm_gross = gross(t.quantity, t.confirm_price, ccy)
@@ -193,10 +207,13 @@ def render(trades: list[TradeSim], ids: IdMinter, scenario_id: str, as_of: str) 
     instruments = {t.isin: {"isin": t.isin, "currency": t.currency, "name": t.instrument.name} for t in trades}
     accounts = {ln["account"] for e in journal for ln in e["lines"]} | {m["account"] for m in movements}
     bundle: JSON = {
-        "bundle_version": "1.0",
+        "bundle_version": "2.0",
         "scenario_id": scenario_id,
         "as_of": as_of,
         "reference_snapshots": [],
+        # every world broker, traded or not, so presence never marks the break's counterparty
+        "institutions": [{"institution_id": c.institution_id, "name": c.name} for c in counterparties],
+        "counterparties": [{"counterparty_id": c.cpty_id, "institution_id": c.institution_id} for c in counterparties],
         "instruments": [instruments[k] for k in sorted(instruments)],
         "accounts": [{"account": a, "kind": "security" if a.startswith("S") else "cash"} for a in sorted(accounts)],
         "fx_rates": [],

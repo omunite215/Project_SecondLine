@@ -37,7 +37,7 @@ def test_KG_01_unprivileged_images_exclude_privileged_source(service: str) -> No
     text = (ROOT / service / "Dockerfile").read_text()
     for line in re.findall(r"^\s*COPY\s+(?!--from)(.+)$", text, flags=re.MULTILINE | re.IGNORECASE):
         for src in line.split()[:-1]:
-            if src.startswith(("packages/scenario-factory", "packages/evaluation")):
+            if src.startswith(("packages/scenario-factory", "packages/evaluation", "packages/contracts/py-privileged")):
                 assert src.endswith("/pyproject.toml"), f"{service}: {src} would ship privileged code"
             assert src not in {".", "./", "packages", "packages/"}, f"{service}: COPY {src} is too broad"
 

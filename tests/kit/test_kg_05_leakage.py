@@ -1,11 +1,15 @@
 """KG-05 (§5 §6 §15, REQ-006, T-DOM-03 T-SEC-06, SEC-11, RSK-11): `make leakage-check` fails on a planted canary,
 truth field names or imports on agent-visible surfaces, non-opaque ids, and dev vs eval/blind overlap; the clean
 tree passes. Stdlib only, like the kit: python3 -m unittest discover -s tests/kit"""
+import base64
+import gzip
+import io
 import json
 import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -106,6 +110,109 @@ class Leakage(unittest.TestCase):
         write(self.root, "data/generated/dev/truth/explanations/scn_AbCd1234EfGh.json", {"template_id": "tpl_b2_7"})
         write(self.root, "data/generated/blind/truth/explanations/scn_Zz99Yy88Xx77.json", {"template_id": "tpl_b2_7"})
         self.assertFails("template-overlap")
+
+
+class LeakageReview55(unittest.TestCase):
+    """Review #55: no false negatives on the gaps Om listed."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = clean_tree(Path(self._tmp.name))
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def fails(self, rule: str, where: str) -> None:
+        r = run(self.root)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn(f"LEAK {rule} {where}", r.stdout)
+        self.assertNotIn(CANARY, r.stdout + r.stderr)
+
+    def raw(self, rel: str, data: bytes) -> None:
+        p = self.root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(data)
+
+    # item 1
+    def test_KG_05_split_manifest_ids_are_checked(self) -> None:
+        write(self.root, "data/generated/dev/MANIFEST.json", {"scenario_ids": ["scn_devAAAA1111"]})
+        self.fails("opaque-id", "data/generated/dev/MANIFEST.json")
+
+    # item 2
+    def test_KG_05_unlisted_tree_is_scanned(self) -> None:
+        write(self.root, "packages/contracts/py/src/sl_contracts/_generated/x.py", "ROOT = 'root_cause'\n")
+        write(self.root, "infra/observability/dash.json", {"q": CANARY})
+        self.fails("truth-field", "packages/contracts/py/src/sl_contracts/_generated/x.py")
+        self.fails("canary", "infra/observability/dash.json")
+
+    def test_KG_05_privileged_tree_may_name_truth_but_not_hold_a_real_canary(self) -> None:
+        write(self.root, "docs/spec/truth.md", "root_cause and the SLCANARY- prefix are defined here.\n")
+        self.assertEqual(run(self.root).returncode, 0)
+        write(self.root, "docs/plans/oops.md", f"copied from truth: {CANARY}\n")
+        self.fails("canary", "docs/plans/oops.md")
+
+    # item 3
+    def test_KG_05_build_output_and_archives_are_scanned(self) -> None:
+        write(self.root, "services/gateway/build/resources/main/prompt.txt", f"system: {CANARY}\n")
+        self.fails("canary", "services/gateway/build/resources/main/prompt.txt")
+
+    def test_KG_05_jar_member_and_console_bundle_are_scanned(self) -> None:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("tools/describe.json", '{"hint": "B7_SETTLEMENT_SHORTFALL"}')
+            z.writestr("com/x/A.class", b"\xca\xfe" + CANARY.encode())  # bytecode itself is skipped
+        self.raw("services/mcp-adapter/target/adapter.jar", buf.getvalue())
+        write(self.root, "apps/console/.next/static/chunks/main.js", "var c='slcanary-00';\n")
+        r = run(self.root)
+        self.assertIn("LEAK truth-field services/mcp-adapter/target/adapter.jar!tools/describe.json", r.stdout)
+        self.assertNotIn("A.class", r.stdout)
+        self.assertIn("LEAK canary apps/console/.next/static/chunks/main.js", r.stdout)
+
+    # item 4
+    def test_KG_05_canary_variants_are_caught(self) -> None:
+        escaped = "".join(f"\\u{ord(c):04x}" for c in CANARY)
+        variants = {
+            "lower.txt": CANARY.lower(),
+            "escaped.json": '{"t": "' + escaped + '"}',  # JSON text with \\uXXXX escapes
+            "split.txt": CANARY[:20] + "\n" + CANARY[20:],
+            "b64.txt": "x" + base64.b64encode(b"ab" + CANARY.encode()).decode(),
+            "hex.txt": CANARY.encode().hex(),
+        }
+        for name, text in variants.items():
+            write(self.root, f"experiments/notes/{name}", text)
+        r = run(self.root)
+        for name in variants:
+            self.assertIn(f"LEAK canary experiments/notes/{name}", r.stdout, name)
+        self.assertNotIn(CANARY, r.stdout)
+
+    # item 5
+    def test_KG_05_unparsable_bundle_fails_closed(self) -> None:
+        write(self.root, "data/generated/dev/bundles/scn_AbCd1234EfGh.json", '{"trade_id": "trd_dev')
+        self.fails("unreadable", "data/generated/dev/bundles/scn_AbCd1234EfGh.json")
+
+    def test_KG_05_non_utf8_and_gzip_traces_are_scanned(self) -> None:
+        self.raw("experiments/runs/r1/raw.log", b"\xff\xfe " + CANARY.encode() + b" \x80")
+        self.raw("experiments/runs/r1/trace.jsonl.gz", gzip.compress(json.dumps({"t": CANARY}).encode()))
+        self.raw("experiments/runs/r1/broken.gz", b"not gzip at all")
+        r = run(self.root)
+        self.assertIn("LEAK canary experiments/runs/r1/raw.log", r.stdout)
+        self.assertIn("LEAK canary experiments/runs/r1/trace.jsonl.gz", r.stdout)
+        self.assertIn("LEAK unreadable experiments/runs/r1/broken.gz", r.stdout)
+
+    # item 6
+    def test_KG_05_eval_vs_blind_overlap_fails(self) -> None:
+        write(self.root, "data/generated/eval/bundles/scn_Pq12Rs34Tu56.json",
+              bundle("scn_Pq12Rs34Tu56", "trd_Ab12Cd34Ef56", name="Kestrel Optics AG"))
+        write(self.root, "data/generated/blind/bundles/scn_Mn12Bv34Cx56.json",
+              bundle("scn_Mn12Bv34Cx56", "trd_Lk12Jh34Gf56", name="Kestrel Optics AG"))
+        self.fails("split-overlap", "data/generated/eval/bundles/scn_Pq12Rs34Tu56.json")
+
+    def test_KG_05_skipped_overlap_rules_are_announced(self) -> None:
+        self.assertIn("overlap rules: no sealed split present", run(self.root).stdout)
+
+    def test_KG_05_waivers_are_path_exact(self) -> None:
+        write(self.root, "packages/contracts/scenario/other.schema.json", {"description": "break_type"})
+        self.fails("truth-field", "packages/contracts/scenario/other.schema.json")
 
 
 if __name__ == "__main__":

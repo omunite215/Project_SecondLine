@@ -11,9 +11,11 @@ from .. import common
 
 class Status(Enum):
     PENDING = 'PENDING'
+    MATCHED = 'MATCHED'
     SETTLED = 'SETTLED'
-    PARTIAL = 'PARTIAL'
+    PARTIALLY_SETTLED = 'PARTIALLY_SETTLED'
     FAILED = 'FAILED'
+    CANCELLED = 'CANCELLED'
 
 
 class SettlementStatusOfATradeOutput(BaseModel):

@@ -24,7 +24,7 @@ class Line(BaseModel):
     )
     currency: common.Currency | None = None
     isin: common.Isin | None = None
-    amount: common.DecimalModel | None = None
+    amount: common.Decimal | None = None
     quantity: common.Quantity | None = None
     side: Side
 

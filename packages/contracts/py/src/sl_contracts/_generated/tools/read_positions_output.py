@@ -14,7 +14,7 @@ class Position(BaseModel):
     isin: common.Isin
     trading_position: common.Quantity
     settled_position: common.Quantity
-    cost: common.DecimalModel
+    cost: common.Decimal
     currency: common.Currency
 
 

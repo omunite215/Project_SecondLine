@@ -1,4 +1,5 @@
-"""KG-01 §19 · NFR-06: `make codegen-py` is deterministic and maps money to Decimal (golden rule 3)."""
+"""KG-01 §19 · NFR-06: `make codegen-py` is deterministic; money is a strict decimal string (golden rule 3);
+x-privileged contracts never land in the unprivileged `sl_contracts` package (golden rule 4, ADR-015; review #14)."""
 
 import importlib.util
 import json
@@ -8,13 +9,21 @@ from decimal import Decimal
 from pathlib import Path
 from types import ModuleType
 
+import pytest
+from pydantic import ValidationError
+
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = Path(__file__).parent / "fixtures" / "schemas"
+CONTRACTS = ROOT / "packages" / "contracts"
+COMMITTED = CONTRACTS / "py" / "src" / "sl_contracts" / "_generated"
+COMMITTED_PRIV = CONTRACTS / "py-privileged" / "src" / "sl_contracts_privileged" / "_generated"
+SCRIPT = str(ROOT / "scripts" / "codegen_py.py")
 
 
-def _codegen(out: Path) -> None:
-    subprocess.run(
-        [sys.executable, str(ROOT / "scripts" / "codegen_py.py"), "--schemas", str(FIXTURES), "--out", str(out)],
+def _codegen(out: Path, schemas: Path = FIXTURES) -> subprocess.CompletedProcess[str]:
+    # always both outputs into tmp: a bare --out would rewrite the repo's privileged tree
+    return subprocess.run(
+        [sys.executable, SCRIPT, "--schemas", str(schemas), "--out", str(out), "--out-privileged", str(out) + "-priv"],
         check=True,
         capture_output=True,
         text=True,
@@ -49,6 +58,39 @@ def test_KG_01_codegen_money_is_decimal(tmp_path: Path) -> None:
     doc = model.model_validate({"amount": "10.10", "currency": "USD"})
     assert type(doc.amount) is Decimal and doc.amount == Decimal("10.10")
     assert doc.model_dump(mode="json")["amount"] == "10.10"  # strings in JSON, never float
+    # review #14 item 3: floats, JSON numbers and exponent notation are refused
+    for bad in (1.1, 10, True):
+        with pytest.raises(ValidationError):
+            model.model_validate({"amount": bad, "currency": "USD"})
+    for raw in ('{"amount": 1.1, "currency": "USD"}', '{"amount": "1e3", "currency": "USD"}'):
+        with pytest.raises(ValidationError):
+            model.model_validate_json(raw)
+
+
+def test_KG_01_contract_quantities_and_decimals_are_strict() -> None:
+    from sl_contracts._generated import common
+
+    assert common.Quantity.model_validate("300").root == Decimal(300)
+    for bad in ("1.5", 2.5, 2, "1e3"):  # whole shares only, strings only
+        with pytest.raises(ValidationError):
+            common.Quantity.model_validate(bad)
+    with pytest.raises(ValidationError):
+        common.PositiveDecimal.model_validate("0")  # strictly > 0
+    assert common.Decimal.model_validate_json('"-0.01"').model_dump(mode="json") == "-0.01"
+
+
+def test_KG_01_money_patterns_match_the_schema() -> None:
+    from sl_contracts.money import PATTERNS
+
+    defs = json.loads((CONTRACTS / "common.schema.json").read_text())["$defs"]
+    expect = {
+        "DecimalString": "decimal",
+        "QuantityString": "quantity",
+        "PositiveDecimalString": "positive_decimal",
+        "NonNegativeQuantityString": "non_negative_quantity",
+    }
+    for name, key in expect.items():
+        assert PATTERNS[name] == (defs[key]["pattern"], defs[key]["maxLength"]), name
 
 
 def test_KG_01_codegen_resolves_nested_relative_refs_offline(tmp_path: Path) -> None:
@@ -71,24 +113,27 @@ def test_KG_01_codegen_resolves_nested_relative_refs_offline(tmp_path: Path) -> 
         p = schemas / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps({"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": base + rel, **doc}))
-    script = str(ROOT / "scripts" / "codegen_py.py")
-    r = subprocess.run(
-        [sys.executable, script, "--schemas", str(schemas), "--out", str(tmp_path / "o")],
-        capture_output=True,
-        text=True,
-    )
-    assert r.returncode == 0, r.stdout + r.stderr
+    _codegen(tmp_path / "o", schemas)
     assert (tmp_path / "o" / "scenario" / "root.py").is_file()
 
 
 def test_KG_01_committed_models_are_current(tmp_path: Path) -> None:
     # Same check CI runs as `make codegen-py && git diff --exit-code`: committed models == fresh codegen.
-    committed = ROOT / "packages" / "contracts" / "py" / "src" / "sl_contracts" / "_generated"
-    subprocess.run(
-        [sys.executable, str(ROOT / "scripts" / "codegen_py.py"), "--out", str(tmp_path)],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    assert committed.is_dir(), "run `make codegen-py`"
-    assert _tree(committed) == _tree(tmp_path), "stale sl_contracts models: run `make codegen-py`"
+    _codegen(tmp_path / "pub", CONTRACTS)
+    assert COMMITTED.is_dir() and COMMITTED_PRIV.is_dir(), "run `make codegen-py`"
+    assert _tree(COMMITTED) == _tree(tmp_path / "pub"), "stale sl_contracts models: run `make codegen-py`"
+    assert _tree(COMMITTED_PRIV) == _tree(tmp_path / "pub-priv"), "stale privileged models: run `make codegen-py`"
+
+
+def test_KG_01_unprivileged_contracts_carry_no_truth_shape() -> None:
+    # review #14 item 2: agent / supervisor / MCP images install sl_contracts only; it must not contain the truth
+    # model, the canary marker or truth field names. The privileged package holds them instead.
+    pub = (CONTRACTS / "py" / "src" / "sl_contracts").rglob("*.py")
+    for p in pub:
+        src = p.read_text()
+        # the shapes themselves (prose that *names* a forbidden field, e.g. manifest's docstring, is fine)
+        for needle in ("SLCANARY", "root_cause:", "class Truth(", "truth_ref:", "class AttackPack("):
+            assert needle not in src, f"{p.relative_to(ROOT)} contains {needle!r}"
+    assert (COMMITTED_PRIV / "scenario" / "truth.py").is_file()
+    assert importlib.util.find_spec("sl_contracts._generated.scenario.truth") is None
+    assert importlib.util.find_spec("sl_contracts_privileged._generated.scenario.truth") is not None

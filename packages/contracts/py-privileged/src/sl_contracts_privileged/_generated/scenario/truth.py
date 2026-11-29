@@ -7,10 +7,10 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .. import common
-from ..actions import proposed_action
-from ..actions.parameters import escalate
-from . import run_manifest
+from sl_contracts._generated import common
+from sl_contracts._generated.actions import proposed_action
+from sl_contracts._generated.actions.parameters import escalate
+from sl_contracts_privileged._generated.scenario import run_manifest
 
 
 class ApprovalRequirements(BaseModel):
@@ -33,7 +33,7 @@ class Cash(BaseModel):
     )
     account: common.CashAccount
     currency: common.Currency
-    delta: common.DecimalModel
+    delta: common.Decimal
 
 
 class Security(BaseModel):

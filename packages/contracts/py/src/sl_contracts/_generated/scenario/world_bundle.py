@@ -23,6 +23,27 @@ class Source(Enum):
     synthetic = 'synthetic'
 
 
+class Institution(BaseModel):
+    """
+    Synthetic institution (golden rule 2); an LEI, if present, is synthetic too.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    institution_id: common.OpaqueId
+    name: str = Field(..., max_length=80)
+    lei: str | None = Field(None, pattern='^[A-Z0-9]{18}[0-9]{2}$')
+
+
+class Counterparty(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    counterparty_id: common.OpaqueId
+    institution_id: common.OpaqueId
+
+
 class Instrument(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -84,6 +105,7 @@ class Trade(BaseModel):
     )
     trade_id: common.OpaqueId
     version: int = Field(..., ge=1)
+    counterparty_id: common.OpaqueId
     isin: common.Isin
     side: Side
     quantity: common.NonNegativeQuantity
@@ -92,6 +114,19 @@ class Trade(BaseModel):
     trade_date: common.Date
     settlement_date: common.Date
     status: Status
+
+
+class EntryType(Enum):
+    """
+    Posting pattern from docs/domain.md; a closed set, so no type can name a cause.
+    """
+
+    TRADE = 'TRADE'
+    SETTLEMENT = 'SETTLEMENT'
+    FEE = 'FEE'
+    FX_CONVERSION = 'FX_CONVERSION'
+    FX_REVALUATION = 'FX_REVALUATION'
+    CORPORATE_ACTION = 'CORPORATE_ACTION'
 
 
 class Side3(Enum):
@@ -118,6 +153,11 @@ class JournalEntry(BaseModel):
         extra='forbid',
     )
     entry_id: common.OpaqueId
+    entry_type: EntryType = Field(
+        ...,
+        description='Posting pattern from docs/domain.md; a closed set, so no type can name a cause.',
+    )
+    effective_date: common.Date
     booked_at: common.UtcTimestamp
     trade_id: common.OpaqueId | None = None
     lines: list[Line] = Field(..., min_length=2)
@@ -146,14 +186,6 @@ class EvidenceRecord(BaseModel):
     text: SafeText
 
 
-class Symptom(Enum):
-    CASH_DIFFERENCE = 'CASH_DIFFERENCE'
-    POSITION_DIFFERENCE = 'POSITION_DIFFERENCE'
-    UNMATCHED_TRADE = 'UNMATCHED_TRADE'
-    SETTLEMENT_FAILURE = 'SETTLEMENT_FAILURE'
-    REFERENCE_MISMATCH = 'REFERENCE_MISMATCH'
-
-
 class BreakSymptom(BaseModel):
     """
     What reconciliation sees: a difference, not its cause.
@@ -164,10 +196,10 @@ class BreakSymptom(BaseModel):
     )
     break_id: common.OpaqueId
     opened_at: common.UtcTimestamp
-    symptom: Symptom
+    symptom: common.BreakSymptom
     currency: common.Currency | None = None
     isin: common.Isin | None = None
-    cash_difference: common.DecimalModel | None = None
+    cash_difference: common.Decimal | None = None
     quantity_difference: common.Quantity | None = None
     trade_ids: list[common.OpaqueId] | None = None
     evidence_ids: list[common.OpaqueId]
@@ -193,10 +225,20 @@ class ReferenceSnapshot(BaseModel):
 
 
 class SecuritiesMovement(BaseModel):
+    """
+    One securities line; lines sharing entry_id form one entry, balanced per ISIN (checked by the loader).
+    """
+
     model_config = ConfigDict(
         extra='forbid',
     )
     movement_id: common.OpaqueId
+    entry_id: common.OpaqueId
+    entry_type: EntryType = Field(
+        ...,
+        description='Posting pattern from docs/domain.md; a closed set, so no type can name a cause.',
+    )
+    effective_date: common.Date
     booked_at: common.UtcTimestamp
     trade_id: common.OpaqueId | None = None
     account: common.SecurityAccount
@@ -207,16 +249,18 @@ class SecuritiesMovement(BaseModel):
 
 class WorldBundle(BaseModel):
     """
-    Initial state the ledger loads into a fresh ns (ADR-015). Symptoms only, never causes; truth-named evidence keys and SLCANARY- in any free-text field fail validation. Values per ADR-016 / docs/domain.md.
+    Initial state the ledger loads into a fresh ns (ADR-015). Symptoms only, never causes; truth-named evidence keys and the canary prefix in any free-text field fail validation. Values per ADR-016 / docs/domain.md.
     """
 
     model_config = ConfigDict(
         extra='forbid',
     )
-    bundle_version: Literal['1.0']
+    bundle_version: Literal['2.0']
     scenario_id: common.OpaqueId
     as_of: common.Date
     reference_snapshots: list[ReferenceSnapshot]
+    institutions: list[Institution]
+    counterparties: list[Counterparty]
     instruments: list[Instrument] = Field(..., min_length=1)
     accounts: list[Account] = Field(..., min_length=1)
     fx_rates: list[FxRate]

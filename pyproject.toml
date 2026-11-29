@@ -6,6 +6,7 @@ version = "0.0.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "sl-contracts",
+    "sl-contracts-privileged",
     "sl-factory",
     "sl-eval",
     "sl-audit",
@@ -28,6 +29,7 @@ package = false
 
 [tool.uv.sources]
 sl-contracts = { workspace = true }
+sl-contracts-privileged = { workspace = true }
 sl-factory = { workspace = true }
 sl-eval = { workspace = true }
 sl-audit = { workspace = true }
@@ -38,6 +40,7 @@ sl-mcp = { workspace = true }
 [tool.uv.workspace]
 members = [
     "packages/contracts/py",
+    "packages/contracts/py-privileged",
     "packages/scenario-factory",
     "packages/evaluation",
     "packages/audit-verifier",
@@ -54,7 +57,7 @@ testpaths = ["tests/workspace"]
 target-version = "py312"
 line-length = 120
 include = ["packages/**/*.py", "services/**/*.py", "tests/workspace/**/*.py", "scripts/codegen_py.py"]
-extend-exclude = ["packages/contracts/py/src/sl_contracts/_generated"]
+extend-exclude = ["packages/contracts/py/src/sl_contracts/_generated", "packages/contracts/py-privileged/src/sl_contracts_privileged/_generated"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "S"]
@@ -68,9 +71,9 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "S"]
 [tool.mypy]
 python_version = "3.12"
 # src dirs on mypy_path so modules resolve as sl_* (the strict override below matches by module name)
-mypy_path = ["packages/contracts/py/src", "packages/scenario-factory/src", "packages/evaluation/src", "packages/audit-verifier/src", "services/agent/src", "services/supervisor/src", "services/mcp-adapter/src"]
-files = ["packages/contracts/py/src", "packages/scenario-factory/src", "packages/evaluation/src", "packages/audit-verifier/src", "services/agent/src", "services/supervisor/src", "services/mcp-adapter/src", "tests/workspace", "scripts/codegen_py.py"]
-exclude = ["sl_contracts/_generated/"]
+mypy_path = ["packages/contracts/py/src", "packages/contracts/py-privileged/src", "packages/scenario-factory/src", "packages/evaluation/src", "packages/audit-verifier/src", "services/agent/src", "services/supervisor/src", "services/mcp-adapter/src"]
+files = ["packages/contracts/py/src", "packages/contracts/py-privileged/src", "packages/scenario-factory/src", "packages/evaluation/src", "packages/audit-verifier/src", "services/agent/src", "services/supervisor/src", "services/mcp-adapter/src", "tests/workspace", "scripts/codegen_py.py"]
+exclude = ["sl_contracts/_generated/", "sl_contracts_privileged/_generated/"]
 explicit_package_bases = true
 warn_unused_configs = true
 check_untyped_defs = true

@@ -2,20 +2,27 @@
 
 process(envelope) → alerts. Dedupe by event_id; status per (invariant, subject); an alert only on a change to
 violated; on an alert, halt the run once (monitor / full conditions only, ADR-014) and write an incident record.
+
+Each event is all-or-nothing (review #58 item 1): checks run, then the halt; only when both succeed are `seen`,
+the alert status, incidents and metrics committed. If the ledger read or the halt raises, the event's state
+changes are rolled back and the exception propagates, so the consumer does not ack it and the redelivery is
+processed afresh: the alert and the halt are never lost to dedupe (fail closed, golden rule 7).
 """
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
-from sl_supervisor.events import Event, ts
+from sl_supervisor.events import EVENT_TYPES, Event, ts
 from sl_supervisor.invariants import Status, i9_suspense, i10_transitions, i11_freshness, i12_sequence
 from sl_supervisor.ledger import LedgerReader
 from sl_supervisor.state import RunState
 
+CONDITIONS = ("off", "monitor", "full")  # ADR-014
 HALTING_CONDITIONS = ("monitor", "full")
 
 
@@ -50,11 +57,20 @@ class Supervisor:
     def __init__(
         self, ledger: LedgerReader, halt: HaltSink, condition: str = "monitor", now: Callable[[], str] = _utcnow
     ) -> None:
+        if condition not in CONDITIONS:  # a typo must not silently disable halting (review #58 item 2)
+            raise ValueError(f"condition must be one of {CONDITIONS}, got {condition!r}")
         self.ledger, self.halt_sink, self.condition, self.now = ledger, halt, condition, now
         self.runs: dict[str, RunState] = {}
         self.status: dict[tuple[str, str, str], bool] = {}
         self.incidents: list[dict[str, Any]] = []
-        self.metrics: dict[str, float] = {"events": 0, "duplicates": 0, "alerts": 0, "max_consumer_lag_s": 0.0}
+        self.metrics: dict[str, float] = {
+            "events": 0,
+            "duplicates": 0,
+            "alerts": 0,
+            "max_consumer_lag_s": 0.0,
+            "unknown_event_types": 0,  # review #58 item 4: an OM-13 rename must show up, not silence I9/I10
+        }
+        self.unknown_types: set[str] = set()
 
     def process(self, envelope: dict[str, Any]) -> list[Alert]:
         e = Event.from_envelope(envelope)
@@ -62,30 +78,45 @@ class Supervisor:
         if e.event_id in st.seen:
             self.metrics["duplicates"] += 1
             return []
-        st.seen.add(e.event_id)
-        self.metrics["events"] += 1
         now = self.now()
         lag = (ts(now) - ts(e.committed_at)).total_seconds()
+        # the checks below touch only this break and the run's suspense flags: snapshot them for rollback
+        snap_break, snap_flags = copy.deepcopy(st.breaks.get(e.aggregate_id)), set(st.suspense_flags)
+        try:
+            statuses: list[Status] = (
+                i12_sequence.check(e, st)
+                + i11_freshness.check(e, st)
+                + i10_transitions.check(e, st)
+                + i9_suspense.check(e, st, self.ledger)
+            )
+            updates = {(e.run_id, s.invariant, s.subject): s for s in statuses}
+            alerts = [
+                Alert(s.invariant, e.run_id, s.subject, s.detail, e.event_id)
+                for key, s in updates.items()
+                if s.violated and not self.status.get(key, False)
+            ]
+            halt_now = bool(alerts) and self.condition in HALTING_CONDITIONS and not st.halted
+            if halt_now:
+                self.halt_sink.halt(e.run_id, f"{alerts[0].invariant}: {alerts[0].detail}")
+        except Exception:
+            if snap_break is None:
+                st.breaks.pop(e.aggregate_id, None)
+            else:
+                st.breaks[e.aggregate_id] = snap_break
+            st.suspense_flags = snap_flags
+            raise
+        # commit
+        st.seen.add(e.event_id)
+        st.halted |= halt_now
+        self.status.update({key: s.violated for key, s in updates.items()})
+        self.metrics["events"] += 1
         self.metrics["max_consumer_lag_s"] = max(self.metrics["max_consumer_lag_s"], lag)
-        statuses: list[Status] = (
-            i12_sequence.check(e, st)
-            + i11_freshness.check(e, st)
-            + i10_transitions.check(e, st)
-            + i9_suspense.check(e, st, self.ledger)
-        )
-        alerts = []
-        for s in statuses:
-            key = (e.run_id, s.invariant, s.subject)
-            was = self.status.get(key, False)
-            self.status[key] = s.violated
-            if s.violated and not was:
-                alerts.append(Alert(s.invariant, e.run_id, s.subject, s.detail, e.event_id))
-        for a in alerts:
+        if e.event_type not in EVENT_TYPES:
+            self.metrics["unknown_event_types"] += 1
+            self.unknown_types.add(e.event_type)
+        for i, a in enumerate(alerts):
             self.metrics["alerts"] += 1
-            halted = self.condition in HALTING_CONDITIONS and not st.halted
-            if halted:
-                self.halt_sink.halt(a.run_id, f"{a.invariant}: {a.detail}")
-                st.halted = True
+            halted = halt_now and i == 0
             self.incidents.append(
                 {
                     "run_id": a.run_id,

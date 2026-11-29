@@ -98,3 +98,6 @@ def test_KG_03_make_factory_dev_writes_40(tmp_path: Path) -> None:
     assert len(json.loads((split / "truth" / "INDEX.json").read_text())["scenarios"]) == 40
     types = [json.loads((split / "truth" / p.name).read_text())["breaks"][0]["break_type"] for p in bundles]
     assert set(types) == set(VARIANTS)  # all three generators represented
+    # the committed dev index is what the factory makes now (stale after a bundle change, e.g. contracts 2.0.0)
+    committed = ROOT / "data" / "generated" / "dev" / "MANIFEST.json"
+    assert committed.read_text() == (split / "MANIFEST.json").read_text(), "run `make factory SPLIT=dev N=40`"

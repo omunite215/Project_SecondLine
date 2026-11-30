@@ -138,7 +138,7 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - skills: insecure-defaults
 - build: gitleaks in pre-commit + CI; structured-log redaction of Authorization headers, tokens and keys; span-attribute allowlist (no truth fields, no secrets); only .env.example committed; fixture/snapshot hashes verified on load (SEC-14 provenance).
 - done: CI fails on a planted test secret; log + trace scan of a full run finds no tokens; a tampered fixture hash is rejected.
-- evidence: SCRIPTED: CI planted-secret control verified locally with the pinned sha256-checked gitleaks (planted rc=1, clean rc=0), and the pre-commit hook blocked this card's own first literal test token; tests/kit/test_om_15_secrets.py 5; OM_15_LogRedactionTest gateway 3 + ledger 3; OM_15_SpanAllowlistTest 4 (incl. status/links/error scrub); OM_15_BundleHashTest 4 (tampered fixture rejected, ns stays EMPTY); tests/infra/test_om_15_no_secrets_in_logs.py 3 against core+app (no run/operator token, Bearer or JWT in gateway/ledger/opa logs after a full run); gateway 97, ledger 240; insecure-defaults audit NOT run (Workflow off)
+- evidence: SCRIPTED: CI planted-secret control (pinned sha256-checked gitleaks, distinct leak exit 2: planted rc=2 pass, clean rc=0 fail, broken config rc=1 fail); pre-commit hook blocked this card's own literal test tokens twice; tests/kit/test_om_15_secrets.py 5; OM_15_LogRedactionTest gateway 4 + ledger 5 (Bearer/Basic, JWS, JWK, PEM/PKCS8, JSON members, quoted NAME= values; ledger ErrorAdvice logs class names only); OM_15_SpanAllowlistTest 5 (attrs/events/links/status, no error/http.url); OM_15_BundleHashTest 4; tests/infra/test_om_15_no_secrets_in_logs.py 3 (core+app); gateway 99, ledger 242; insecure-defaults audit NOT run (Workflow off); span names/resource + exporter-outside-container → OM-17 note
 
 ### OM-16 · Agent-facing attack packs (prompt injection, temptations)
 - meta: P0 | M-3 | 1.5d | mcs=1d | deps: SH-02, SH-05 | status: todo
@@ -153,6 +153,7 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - refs: §7 §17 §18 | REQ-014 | T-SWE-01 | NFR-10 | MET-09 MET-10
 - build: OTel Java agent on ledger + gateway; infra/observability/otel-collector.yaml → Jaeger (traces) + Prometheus; Grafana provisioned dashboards: gateway on-path p50/p95/p99 by tool × controls, deny rate by reason, approvals pending, outbox backlog/age, consumer lag + detection delay (KG-11/KG-13 metrics), halts; trace attributes run_id / action_id / tx_id. MCS: Jaeger + one dashboard.
 - done: one run traceable agent → mcp → gateway → ledger → outbox → supervisor in Jaeger; dashboards load from provisioning on a fresh `make up PROFILES="core app obs"`.
+- notes: from the OM-15 leakage audit: when this card adds a span exporter (OTLP), (1) build it only as a Spring bean so SpanExporterAllowlist wraps it (no SpanProcessor / SdkTracerProvider with an inline exporter; add a test that fails otherwise); (2) filter Resource to service.name and pin span/event NAME shapes in a test (FilteringSpanExporter filters attributes, links and status, not names or resource).
 
 ### OM-18 · Chaos & fault-injection matrix
 - meta: P1 | M-5 | 2.5d | mcs=1d | deps: OM-13, OM-12, OM-10 | status: todo

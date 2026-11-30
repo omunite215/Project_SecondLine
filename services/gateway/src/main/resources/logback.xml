@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- OM-15 §11 REQ-016 SEC-11: console logging with credentials masked. %replace runs over the message AND the
-     exception text (%nopex stops logback appending a second, unmasked copy). Masked: Bearer credentials, compact
-     JWS/JWT, JWK private members, and NAME_TOKEN= / _PASSWORD= / _SECRET= / _KEY= values. The regex avoids commas
+     exception text (%nopex stops logback appending a second, unmasked copy). Masked: PEM / PKCS8 private keys,
+     Bearer and Basic credentials, compact JWS/JWT, JWK private members, JSON "…token|password|secret|key" members,
+     and NAME_TOKEN= / _PASSWORD= / _SECRET= / _KEY= values (quoted or not). The regex avoids commas
      and braces, which %replace's option parser would split on. Pinned by OM_15_LogRedactionTest. -->
 <configuration>
-  <property name="SECRETS" value="(?i)bearer\s+[A-Za-z0-9._~+/=-]+|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*|&quot;(d|p|q|dp|dq|qi|k)&quot;\s*:\s*&quot;[A-Za-z0-9_-]+&quot;|[A-Z_]*(TOKEN|PASSWORD|SECRET|KEY)=\S+"/>
+  <property name="SECRETS" value="(?i)-----BEGIN[A-Z ]*PRIVATE KEY-----[\s\S]*?-----END[A-Z ]*PRIVATE KEY-----|MC4CAQAw[A-Za-z0-9+/=]+|bearer\s+[A-Za-z0-9._~+/=-]+|basic\s+[A-Za-z0-9+/=]+|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*|&quot;(d|p|q|dp|dq|qi|k)&quot;\s*:\s*&quot;[A-Za-z0-9_-]+&quot;|&quot;[a-z_]*(token|password|secret|key)&quot;\s*:\s*&quot;[^&quot;]*&quot;|[A-Z_]*(TOKEN|PASSWORD|SECRET|KEY)=(&quot;[^&quot;]*&quot;|\S+)"/>
   <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
     <encoder>
       <pattern>%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %5p [%t] %logger{39} : %replace(%msg%n%ex){'${SECRETS}', '[REDACTED]'}%nopex</pattern>

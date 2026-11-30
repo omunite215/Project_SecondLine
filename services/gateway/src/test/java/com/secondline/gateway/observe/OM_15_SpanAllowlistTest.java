@@ -106,6 +106,12 @@ class OM_15_SpanAllowlistTest {
     }
 
     @Test
+    void OM_15_rawRequestUrlIsNotAllowlisted() {
+        // leakage-auditor: http.url is the client-chosen raw path ({tool} is path-controlled); the templated `uri` stays.
+        assertThat(FilteringSpanExporter.ALLOWED).doesNotContain("http.url").contains("uri");
+    }
+
+    @Test
     void OM_15_everySpanExporterBeanIsWrapped() {
         assertThat(exporters).isNotEmpty().allMatch(e -> e instanceof FilteringSpanExporter);
     }

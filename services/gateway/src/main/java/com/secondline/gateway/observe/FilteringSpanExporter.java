@@ -21,7 +21,8 @@ public final class FilteringSpanExporter implements SpanExporter {
     /** Identity tags the gateway sets (OM-05) plus the HTTP-server observation keys Spring emits. */
     public static final Set<String> ALLOWED = Set.of(
             "run_id", "action_id", "tool", "status",
-            "method", "uri", "outcome", "exception", "http.url", // no "error": it can carry the exception message
+            // no "error" (can carry the exception message), no "http.url" (the client-chosen raw path); `uri` is the template
+            "method", "uri", "outcome", "exception",
             "exception.type"); // never exception.message: free text that can carry what the log redaction masks
 
     private final SpanExporter delegate;

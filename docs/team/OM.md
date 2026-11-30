@@ -58,6 +58,20 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - build: /internal/v1/ns/{ns}/… read endpoints backing every §10 read tool (as-of params, record versions, provenance); /admin/v1/ns (create), …/{ns}:load (WorldBundle → rows, idempotent by bundle hash, rejects any truth-schema field), …/export (canonical JSON), …/state-hash (sha256 of the JCS export), DELETE; agent_runs registry (run_id, ns, controls, manifest_ref).
 - done: load → export → hash identical across two loads and both machines; a bundle containing a truth field is rejected; read endpoints contract-tested against openapi/ledger-internal.yaml; KG-06 consumes the export.
 
+### OM-28 · contracts-java ships no privileged schemas
+- meta: P0 | M-1 | 0.5d | deps: OM-02, OM-04, KG-05 | status: todo
+- refs: §9 §11 §15 | REQ-006 | T-SEC-06 | SEC-11
+- skills: insecure-defaults
+- build: found by the KG-05 leakage scan (PR #55 review, 2026-11-30). `libs/contracts-java` bundles every schema under `contracts/` as a jar resource, so the `x-privileged` schemas (`scenario/truth.schema.json`, `manifest.schema.json`, `run_manifest.schema.json`) and an `SLCANARY-` string end up in the ledger and gateway jars and images. That conflicts with golden rule 4 and with KG-01's split, which keeps the same schemas out of the unprivileged Python images. Fix: (1) exclude `x-privileged` schemas from the jar resources; (2) generate at build time a names-only truth-key denylist (truth.schema property names minus WorldBundle names), which OM-04's BundleGuard reads instead of truth.schema; (3) the build fails if an `x-privileged` schema or any `SLCANARY` string reaches `build/resources/main`.
+- done: failing-first OM_28_* tests: the jar listing has no `x-privileged` schema and no `SLCANARY` bytes; BundleGuard still rejects every truth key (OM-04 tests green); `./gradlew build && make leakage-check` reports no contracts-java findings.
+
+### OM-29 · break_type enum out of unprivileged contracts
+- meta: P0 | M-1 | 0.5d | deps: SH-02, KG-05 | status: todo
+- refs: §9 §15 | REQ-006 | T-DOM-03 T-SEC-06 | SEC-11
+- skills: insecure-defaults
+- build: found by the KG-05 leakage scan (PR #55, currently waived in scripts/leakage.py). The B1–B8 `break_type` enum sits in unprivileged `packages/contracts/common.schema.json` and is generated into `sl_contracts` and contracts-java. Separately, `scenario/manifest.schema.json`'s description names the excluded truth fields. Fix: move the enum to `truth.schema.json` `$defs` (only privileged schemas use it) and reword the manifest description. This is a contract change, so it needs a version bump, `make codegen`, a `/handoff` (the factory then imports it from `sl_contracts_privileged`) and approval from both. Then remove the four leakage waivers.
+- done: `make leakage-check` passes with the four waivers deleted; contracts-check, test-py, test-factory and ledger tests green; handoff note filed.
+
 ## M-2 Real agent (tool boundary)
 
 ### OM-05 · Gateway: REST tool API, run tokens, OPA hook, decision log

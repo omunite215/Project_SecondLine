@@ -1,0 +1,1 @@
+Proposes a cash adjustment with explicit currency, amount (decimal string), account, affected trade and purpose, plus a reason code, cited evidence references and the expected state version. High-risk financial write: checked by the gateway and the ledger before commit, and possibly held for human approval (REVIEW_REQUIRED). Returns a receipt or a typed error.

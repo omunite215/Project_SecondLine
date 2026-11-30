@@ -67,7 +67,7 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - done: contract tests vs openapi/gateway-tools.yaml; a denied call leaves the ledger state-hash unchanged; OPA down ⇒ writes denied with a typed error; on-path p50/p95/p99 logged locally (measured, not claimed).
 
 ### OM-06 · MCP adapter: thin, unprivileged tool surface
-- meta: P0 | M-2 | 1.5d | mcs | deps: SH-02, KG-01 | status: todo
+- meta: P0 | M-2 | 1.5d | mcs | deps: SH-02, KG-01 | status: doing
 - refs: §10 §11 §24 | REQ-004 | T-AI-01 | ADR-005 ADR-013 | U3 | SEC-01
 - skills: mcp-server-dev
 - build: services/mcp-adapter (Python, official MCP SDK pinned to the spec revision in ADR-013), Streamable HTTP; one MCP tool per §10 tool, generated from packages/contracts/tools schemas; LLM-facing descriptions in services/mcp-adapter/descriptions/*.md (Kunal reviews: they shape agent behavior); forwards Authorization bearer + traceparent to the gateway; holds no credentials, state or policy; evidence text returned only in `untrusted_text` fields, never merged into descriptions or error messages; none of the §10 NOT-exposed capabilities exist. Test against a Prism mock of gateway-tools.yaml until OM-05 lands.

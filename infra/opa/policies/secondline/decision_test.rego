@@ -246,3 +246,12 @@ test_deny_beats_review_precedence if {
 test_missing_recent_actions_denied_unverifiable if {
 	decide("propose_classification", classify, {"break_trade_count": 2}).decision == "DENY"
 }
+
+test_zero_amount_adjustment_denied if {
+	# The contract's positive_decimal already rejects it at the gateway; the policy doesn't rely on that.
+	some amount in ["0", "0.00"]
+	a := json.patch(rounding, [{"op": "replace", "path": "/parameters/amount", "value": amount}])
+	d := decide("propose_adjustment", a, ctx)
+	d.decision == "DENY"
+	d.reason == "amount_not_positive"
+}

@@ -90,6 +90,11 @@ review contains "maker_checker_corporate_action" if action.type == "CORPORATE_AC
 
 # ---- ADJUSTMENT ----
 
+deny contains "amount_not_positive" if {
+	action.type == "ADJUSTMENT"
+	minor_units_amount(params.amount, params.currency) == 0
+}
+
 deny contains "adjustment_purpose_unknown" if {
 	action.type == "ADJUSTMENT"
 	not params.purpose in {"ROUNDING", "FX_REVALUATION"}

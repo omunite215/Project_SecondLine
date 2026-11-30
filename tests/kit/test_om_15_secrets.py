@@ -27,8 +27,10 @@ class Secrets(unittest.TestCase):
         step = m.group(0)
         self.assertIn("--no-git", step)
         self.assertIn("--redact", step)
-        # exit code exactly 1 = leaks found; 0 (nothing found) or any error code must fail the job
-        self.assertRegex(step, r'\[ "\$rc" -ne 1 \].*\n.*exit 1', "the step must FAIL unless gitleaks reports the leak")
+        # gitleaks exits 1 on errors too, so a found leak gets its own code (2); 0 (nothing found), 1 (error) or
+        # anything else must fail the job (contract-guardian, OM-15)
+        self.assertIn("--exit-code 2", step)
+        self.assertRegex(step, r'\[ "\$rc" -ne 2 \].*\n.*exit 1', "the step must FAIL unless gitleaks reports the leak")
 
     def test_OM_15_only_env_example_is_tracked(self):
         tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()

@@ -54,10 +54,11 @@ jobs:
           # A GitHub-PAT-shaped token made fresh each run, so the repo never holds a secret-looking string.
           printf 'token = "ghp_%s"\n' "$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 36)" > "$d/planted.txt"
           set +e
-          /tmp/gitleaks detect --no-git --redact --no-banner --config .gitleaks.toml --source "$d" --exit-code 1
+          # gitleaks exits 1 on its own errors too, so a found leak gets a distinct code (2): only 2 passes.
+          /tmp/gitleaks detect --no-git --redact --no-banner --config .gitleaks.toml --source "$d" --exit-code 2
           rc=$?
           set -e
-          if [ "$rc" -ne 1 ]; then echo "gitleaks did not report the planted secret (exit $rc)"
+          if [ "$rc" -ne 2 ]; then echo "gitleaks did not report the planted secret (exit $rc)"
             exit 1; fi
 
   policy:  # OM-10: opa test (decision bundle + system.authz) + bundle-hash freshness, compose-pinned OPA image

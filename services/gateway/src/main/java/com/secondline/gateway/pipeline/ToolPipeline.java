@@ -51,7 +51,11 @@ public class ToolPipeline {
     final InputSchemas schemas;
     final RunGuard guard;
     final PolicyClient policy;
-    /** OM-10: per-run monitors for policy-evaluated writes, and runs whose decision history lost an entry. */
+    /**
+     * OM-10: per-run monitors for policy-evaluated writes, and runs whose decision history lost an entry. Both are
+     * in-memory, so they hold for ONE gateway instance (the compose topology). A second instance, or a restart that
+     * forgets a gap, needs them in the ledger's run state: OM-12 (ledger-backed run flags) owns that move.
+     */
     private final java.util.concurrent.ConcurrentHashMap<UUID, Object> runLocks = new java.util.concurrent.ConcurrentHashMap<>();
     private final Set<UUID> historyGaps = java.util.concurrent.ConcurrentHashMap.newKeySet();
     final LedgerClient ledger;

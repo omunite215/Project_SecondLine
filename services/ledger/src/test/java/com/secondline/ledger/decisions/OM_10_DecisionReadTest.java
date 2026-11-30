@@ -121,6 +121,25 @@ class OM_10_DecisionReadTest {
     }
 
     @Test
+    void OM_10_aBreaksLatestDenyAndHoldSurviveAnyNumberOfLaterActionsOnIt() throws Exception {
+        // Security review (25fa348): 20+ later actions on the same break must not age its taint facts out.
+        UUID[] nr = loadedRun();
+        send(nr[0], at(nr[1], 0, "brk_0000AB12")); // DENY (entry() default)
+        send(nr[0], at(nr[1], 1, "brk_0000AB12").put("decision", "REVIEW_REQUIRED").put("error_code", "REVIEW_REQUIRED"));
+        for (int m = 2; m <= 40; m++) {
+            ObjectNode ok = at(nr[1], m, "brk_0000AB12").put("decision", "ALLOW").put("stage", "routed").put("action_type", "ESCALATE");
+            ok.remove("error_code");
+            send(nr[0], ok);
+        }
+        JsonNode got = json(read(nr[0], "run_id=" + nr[1] + "&break_id=brk_0000AB12")).get("decisions");
+        List<String> kinds = new ArrayList<>();
+        got.forEach(d -> kinds.add(d.get("decision").asText()));
+        assertThat(kinds).contains("DENY", "REVIEW_REQUIRED");
+        assertThat(got.size()).isLessThanOrEqualTo(40);
+        assertThat(SCHEMAS.validate("runs/decision_log_page.schema.json", json(read(nr[0], "run_id=" + nr[1] + "&break_id=brk_0000AB12")))).isEmpty();
+    }
+
+    @Test
     void OM_10_emptyHistoryIsAnEmptyPage() throws Exception {
         UUID[] nr = loadedRun();
         JsonNode body = json(read(nr[0], "run_id=" + nr[1]));

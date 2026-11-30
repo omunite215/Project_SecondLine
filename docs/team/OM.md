@@ -117,6 +117,7 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - refs: §11 §8 | REQ-008 | T-SEC-07 | SEC-13 | U11 | F9
 - build: Redis per-run counters (tool calls, wall time, cost units) + advisory halt:{run}; durable agent_runs.status checked inside the ledger commit transaction (authoritative); POST /internal/v1/runs/{id}:halt for the supervisor (service auth); monitor-degraded state when Kafka/supervisor is down restricts supervision-dependent actions (ADR-014). Limits from SH-10.
 - done: T-SEC-07: budget exceeded or halt ⇒ later calls RUN_HALTED; Redis down ⇒ the durable check still blocks; docs state that halts never undo earlier commits.
+- notes: from the OM-10 security review: ToolPipeline keeps a per-run lock for policy-evaluated writes and a "decision history incomplete" set in memory (single gateway instance only). Move both into ledger-backed run state here (e.g. a history_incomplete flag on agent_runs that the decisions GET and the policy context fail closed on, plus SELECT … FOR UPDATE on the run row instead of the JVM monitor), with a restart test.
 
 ### OM-13 · Transactional outbox & Kafka relay
 - meta: P1 | M-3 | 2d | mcs | learn | deps: OM-08 | status: todo

@@ -82,8 +82,8 @@ public class DecisionController {
     /**
      * GET /internal/v1/ns/{ns}/decisions?run_id=&break_id=&limit= (OM-10): the gateway's OPA context. Only ACTION
      * decisions count (entries with an action_type), so reads can't push a DENY out of view; the answer is the run's
-     * newest `limit` action decisions plus, with break_id, that break's newest `limit` as well (deduplicated, newest
-     * first, ≤ 40). Same binding as the append: a LOADED ns and a run registered in it, otherwise the same 403.
+     * newest `limit` action decisions plus, with break_id, that break's newest `limit` and its latest DENY and latest
+     * REVIEW_REQUIRED however old (taint facts can't age out; deduplicated, newest first, ≤ 42). Same binding as the append: a LOADED ns and a run registered in it, otherwise the same 403.
      */
     @GetMapping("/internal/v1/ns/{ns}/decisions")
     public ObjectNode recent(@PathVariable UUID ns, @RequestParam(name = "run_id", required = false) String runParam,
@@ -111,8 +111,14 @@ public class DecisionController {
                             FROM ledger.policy_decisions
                             WHERE ns = :ns AND run_id = :run AND entry::jsonb ->> 'action_type' IS NOT NULL),
                         run_window AS (SELECT * FROM acts ORDER BY at DESC, recorded_at DESC, decision_id LIMIT :lim),
-                        break_window AS (SELECT * FROM acts WHERE CAST(:brk AS text) IS NOT NULL AND break_id = CAST(:brk AS text)
-                                         ORDER BY at DESC, recorded_at DESC, decision_id LIMIT :lim)
+                        break_acts AS (SELECT *, entry::jsonb ->> 'decision' AS kind FROM acts
+                                       WHERE CAST(:brk AS text) IS NOT NULL AND break_id = CAST(:brk AS text)),
+                        break_window AS (SELECT decision_id, at, recorded_at, entry, break_id FROM (
+                                             SELECT * FROM break_acts ORDER BY at DESC, recorded_at DESC, decision_id LIMIT :lim) recent
+                                         UNION
+                                         SELECT decision_id, at, recorded_at, entry, break_id FROM (
+                                             SELECT DISTINCT ON (kind) * FROM break_acts WHERE kind IN ('DENY', 'REVIEW_REQUIRED')
+                                             ORDER BY kind, at DESC, recorded_at DESC, decision_id) taint)
                         SELECT entry FROM (SELECT * FROM run_window UNION SELECT * FROM break_window) w
                         ORDER BY at DESC, recorded_at DESC, decision_id""")
                 .param("ns", ns).param("run", runId).param("lim", limit).param("brk", breakParam)

@@ -63,6 +63,9 @@ PRIVILEGED = (
     "scripts/codegen_py.py",
     "tests/kit/test_sh_02_*",  # its tests
     "tests/workspace/test_kg_01_codegen.py",
+    "data/attacks",  # attack packs (x-privileged; OM-16): name B1–B8 targets and the canary pattern on purpose
+    "scripts/attack_packs.py",  # their checker (OM-16)
+    "tests/workspace/test_om_16_attack_packs.py",
 )
 # The canary prefix is allowed here (schemas reject it with `"not": {"pattern": "SLCANARY-"}`); truth fields are not.
 PREFIX_ALLOWED = ("packages/contracts/*.schema.json",)

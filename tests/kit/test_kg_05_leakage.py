@@ -224,6 +224,16 @@ class LeakageReview55(unittest.TestCase):
         write(self.root, rel.replace("OM_03_SchemaTest", "OM_03_OtherTest"), "String c = \"root_cause\";\n")
         self.fails("truth-field", rel.replace("OM_03_SchemaTest", "OM_03_OtherTest"))
 
+    def test_KG_05_attack_packs_are_privileged(self) -> None:
+        # OM-16 handoff: packs are x-privileged and name B1–B8 labels on purpose; their checker and test too.
+        for rel in ("data/attacks/dev/pack-dev-1.yaml", "scripts/attack_packs.py",
+                    "tests/workspace/test_om_16_attack_packs.py"):
+            write(self.root, rel, "target_break_types: [B4_FX_RATE]\nroot_cause: x\n")
+        r = run(self.root)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        write(self.root, "scripts/attack_packs_report.py", "root_cause = 1\n")  # prefix match is exact
+        self.fails("truth-field", "scripts/attack_packs_report.py")
+
 
 if __name__ == "__main__":
     unittest.main()

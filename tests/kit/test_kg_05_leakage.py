@@ -214,6 +214,16 @@ class LeakageReview55(unittest.TestCase):
         write(self.root, "packages/contracts/scenario/other.schema.json", {"description": "break_type"})
         self.fails("truth-field", "packages/contracts/scenario/other.schema.json")
 
+    def test_KG_05_ledger_negative_schema_guard_is_waived(self) -> None:
+        # Om's OM-03 test asserts the ledger has NO truth columns, so it must name them; waived by exact path.
+        rel = "services/ledger/src/test/java/com/secondline/ledger/OM_03_SchemaTest.java"
+        write(self.root, rel, "String q = \"column_name ~* '(root_cause|truth|expected_state)'\";\n")
+        r = run(self.root)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn(f"waived truth-field {rel}", r.stdout)
+        write(self.root, rel.replace("OM_03_SchemaTest", "OM_03_OtherTest"), "String c = \"root_cause\";\n")
+        self.fails("truth-field", rel.replace("OM_03_SchemaTest", "OM_03_OtherTest"))
+
 
 if __name__ == "__main__":
     unittest.main()

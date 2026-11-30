@@ -77,6 +77,8 @@ WAIVED = {
         "description prose names the excluded fields; reword in the same contract follow-up",
     ("truth-field", "packages/contracts/py/src/sl_contracts/_generated/scenario/manifest.py"):
         "generated docstring of the manifest description; goes with the manifest.schema.json fix",
+    ("truth-field", "services/ledger/src/test/java/com/secondline/ledger/OM_03_SchemaTest.java"):
+        "negative guard test: asserts the ledger schema has no truth columns (Om, #35)",
 }
 SKIP_DIRS = {".git", "node_modules", ".venv", "__pycache__", ".gradle", ".mypy_cache", ".ruff_cache",
              ".pytest_cache", ".hypothesis", ".uv-cache"}

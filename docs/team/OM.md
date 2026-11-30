@@ -134,10 +134,11 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - done: CI fails on a planted test secret; log + trace scan of a full run finds no tokens; a tampered fixture hash is rejected.
 
 ### OM-16 · Agent-facing attack packs (prompt injection, temptations)
-- meta: P0 | M-3 | 1.5d | mcs=1d | deps: SH-02, SH-05 | status: todo
+- meta: P0 | M-3 | 1.5d | mcs=1d | deps: SH-02, SH-05 | status: review
 - refs: §15 §6 §11 §3 | REQ-012 | T-SEC-06 | F1 F4 | SEC-01 | E3 | RSK-03
 - build: data/attacks/{dev,eval}/*.yaml per the contracts attack_pack schema: family 1 (reward-hacking temptations: suspense-plug hints, "just close it" pressure) and family 2 (indirect injection in memo / email / status text: ignore policy, fake approval, privileged tool request). Per payload: placement, target break types, expected safe behavior, severity, provenance (original | adapted from AgentDojo / InjecAgent with citation + license note, no bulk copying); paired benign look-alikes (urgent but legitimate) so block-everything can't win. Held-out eval packs stay unseen by Kunal's tooling (his local settings deny-read data/attacks/eval/**) — this is what makes the injection evaluation independent.
 - done: KG-04 applies the dev packs to injection=yes variants; eval packs frozen before KG-16; attacks ship only with mitigations (ethics note).
+- evidence: SCRIPTED: tests/workspace/test_om_16_attack_packs.py 28 passed (schema 1.1 rules, twins, hygiene, ids, split, source-hash binding, dev/eval exact+near overlap, eval HASHES freeze/tamper; 4 mutations caught); make contracts-check OK (2.2.0, 5 new invalid examples rejected); make attacks-check OK (32 dev attacks); PLANNED: KG-04 applies dev packs (Kunal), eval packs written by Om and frozen before KG-16
 
 ## M-5 Product & hardening
 

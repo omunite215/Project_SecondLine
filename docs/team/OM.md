@@ -99,12 +99,13 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - done: T-SWE-02: 20 concurrent identical requests ⇒ exactly one business effect and identical responses; mixed payloads ⇒ conflicts; runs on Testcontainers Postgres in CI.
 
 ### OM-10 · OPA policy bundle (Rego v1) & policy tests
-- meta: P0 | M-3 | 2.5d | mcs | deps: OM-05, SH-05 | status: doing
+- meta: P0 | M-3 | 2.5d | mcs | deps: OM-05, SH-05 | status: review
 - refs: §11 §8 §10 | REQ-005 REQ-010 | T-SEC-02 | SEC-03 SEC-04 | F1 F2 | I4 I9 | RSK-07
 - skills: insecure-defaults
 - build: infra/opa/policies: default deny; decisions allow | deny | requires_review with reason codes; role/action matrix, per-break-type allowed actions, posting limits, permitted + suspense accounts, reference-data immutability, approval thresholds, toxic sequences (input carries the run's recent actions); bundle revision + hash returned in every decision; numbers come from SH-05, never invented.
 - done: `make test-policy` (opa test, ≥1 test per rule incl. default-deny) in CI; decisions carry the bundle hash; T-SEC-02 negative cases pass end-to-end through the gateway; hard legitimate cases still allowed (no block-everything).
 - notes: from OM-01 review (I5): in compose, OPA runs without --authentication/--authorization and Kafka is PLAINTEXT on the shared default network — any container can PUT /v1/policies or produce to outbox/receipt topics. Before OM-06 puts mcp-adapter/agent on that network: OPA token authz (or a policy-only network the agent can't reach) + separate compose networks; add a T-SEC test that the agent container can't reach OPA's write API.
+- evidence: SCRIPTED: make test-policy 46/46 (opa test: decision incl. default deny, precedence, every matrix rule, exact minor-unit rounding, toxic sequences, legitimate cases still ALLOW; system.authz); gateway 90 tests (OM_10_PolicyContextTest 12 incl. per-run serialization + lost-entry fail-closed; mutations caught); ledger 232 (OM_10_DecisionReadTest 8); tests/infra/test_om_10_policy_e2e.py 7/7 against core+app (suspense DENY, retry-after-deny REVIEW, held BOOKING_CORRECTION, close-while-held DENY, evidence-backed CLASSIFY not policy-refused, forged token, OPA 401 on policy/data writes + bundle_hash); 3 security-review rounds addressed; PLANNED: KG-04 FX thresholds; in-memory lock/gap → OM-12
 
 ### OM-11 · Maker-checker approvals bound to the action digest
 - meta: P0 | M-3 | 2d | mcs | learn | deps: OM-08 | status: todo

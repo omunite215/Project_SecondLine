@@ -26,6 +26,12 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class GatewayConfig {
 
+    /** OM-15: only allowlisted span attributes are exported (static: a BeanPostProcessor must not need this config). */
+    @Bean
+    static com.secondline.gateway.observe.SpanExporterAllowlist spanExporterAllowlist() {
+        return new com.secondline.gateway.observe.SpanExporterAllowlist();
+    }
+
     @Bean
     Clock clock() {
         return Clock.systemUTC();

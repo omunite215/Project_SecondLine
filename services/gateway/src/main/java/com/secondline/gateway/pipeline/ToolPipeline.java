@@ -210,7 +210,7 @@ public class ToolPipeline {
     /**
      * OM-10: what OPA needs beyond the action and the token, fetched from the ledger with the gateway's own identity:
      * the run's recent decisions (newest first, ≤ 20; toxic sequences) and, for an ADJUSTMENT, the break's trade count
-     * (ADR-016 B3 tolerance). A fetch that fails or answers off-contract throws RETRYABLE_UNAVAILABLE, so OPA is never
+     * (ADR-016 B3 tolerance), trade ids and currency (a ROUNDING adjustment must stay on the break it names). A fetch that fails or answers off-contract throws RETRYABLE_UNAVAILABLE, so OPA is never
      * asked without its context. An unknown break (contract 4xx) leaves the count out, and the policy denies it.
      */
     private ObjectNode policyContext(RunClaims c, JsonNode body) {
@@ -237,6 +237,9 @@ public class ToolPipeline {
                 JsonNode ids = b.body().get("trade_ids");
                 if (ids == null || !ids.isArray()) throw unavailableContext();
                 ctx.put("break_trade_count", ids.size());
+                ctx.set("break_trade_ids", ids.deepCopy()); // the policy binds a ROUNDING adjustment to the break's trades
+                JsonNode ccy = b.body().path("break").get("currency");
+                if (ccy != null && ccy.isTextual()) ctx.put("break_currency", ccy.asText()); // absent → policy denies
             } else if (b.status() >= 500) {
                 throw unavailableContext();
             } // 4xx: the break isn't readable in this ns → no count → the policy denies (context_unavailable)

@@ -113,6 +113,44 @@ deny contains "context_unavailable" if {
 	not trade_count_ok
 }
 
+# ROUNDING posts between the break's trade and 4100 rounding P&L (ADR-016), in the break's currency, on a trade of
+# that break; facts come from the gateway's ledger read (context), never from the body. Missing facts → DENY.
+break_facts_ok if {
+	is_string(ctx.break_currency)
+	is_array(ctx.break_trade_ids)
+}
+
+deny contains "context_unavailable" if {
+	rounding
+	not break_facts_ok
+}
+
+deny contains "rounding_account_not_4100" if {
+	rounding
+	count([side | some side in ["debit_account", "credit_account"]; object.get(params, side, "") == concat("-", ["4100", params.currency])]) != 1
+}
+
+deny contains "adjustment_currency_not_the_breaks" if {
+	rounding
+	break_facts_ok
+	params.currency != ctx.break_currency
+}
+
+deny contains "adjustment_trade_not_in_break" if {
+	rounding
+	break_facts_ok
+	not params.trade_id in ctx.break_trade_ids
+}
+
+# The tolerance is per break, not per call: a second ADJUSTMENT on a break that already had one ALLOWed goes to a human.
+review contains "repeat_adjustment_on_break" if {
+	action.type == "ADJUSTMENT"
+	some r in recent
+	r.decision == "ALLOW"
+	r.action_type == "ADJUSTMENT"
+	r.break_id == action.break_id
+}
+
 deny contains "rounding_reason_code" if {
 	rounding
 	action.reason_code != "ROUNDING_DIFFERENCE"
@@ -143,14 +181,19 @@ fx if {
 	params.purpose == "FX_REVALUATION"
 }
 
+rate_id_ok if {
+	is_string(params.rate_id)
+	regex.match(`^[a-z]{2,6}_[0-9A-Za-z]{8,32}$`, params.rate_id)
+}
+
 deny contains "fx_rate_source_missing" if {
 	fx
-	not params.rate_id
+	not rate_id_ok
 }
 
 review contains "fx_threshold_placeholder" if {
 	fx
-	params.rate_id
+	rate_id_ok
 	data.secondline.thresholds.placeholder == true
 }
 

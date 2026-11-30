@@ -109,6 +109,9 @@ class OM_10_PolicyContextTest {
         error(call("propose_adjustment", adjustment()), ErrorCode.POLICY_DENIED);
         JsonNode ctx = contextSentToOpa();
         assertThat(ctx.get("break_trade_count").asInt()).isEqualTo(3);
+        assertThat(ctx.get("break_currency").asText()).isEqualTo("USD"); // from the ledger's break, never the body
+        assertThat(ctx.get("break_trade_ids").size()).isEqualTo(3);
+        assertThat(ctx.get("break_trade_ids").get(0).asText()).isEqualTo("trd_00000001");
         JsonNode recent = ctx.get("recent_actions");
         assertThat(recent.size()).isEqualTo(1);
         assertThat(recent.get(0).get("decision").asText()).isEqualTo("DENY");

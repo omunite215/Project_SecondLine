@@ -24,7 +24,7 @@ fx := object.union(base, {"type": "ADJUSTMENT", "reason_code": "FX_RATE_SOURCE",
 	"trade_id": "trd_00004521", "purpose": "FX_REVALUATION", "rate_id": "fx_0000EU01",
 }})
 
-ctx := {"break_trade_count": 2, "recent_actions": []}
+ctx := {"break_trade_count": 2, "break_currency": "USD", "break_trade_ids": ["trd_00004521", "trd_00004522"], "recent_actions": []}
 
 decide(tool, action, context) := d if {
 	d := secondline.decision with input as {"run": run, "tool": tool, "action": action, "context": context}
@@ -78,7 +78,7 @@ test_suspense_debit_denied if {
 	a := json.patch(rounding, [{"op": "replace", "path": "/parameters/debit_account", "value": "1900-USD"}])
 	d := decide("propose_adjustment", a, ctx)
 	d.decision == "DENY"
-	d.reason == "suspense_account"
+	"suspense_account" in secondline.deny with input as {"run": run, "tool": "propose_adjustment", "action": a, "context": ctx}
 }
 
 test_suspense_credit_denied_whatever_the_amount if {
@@ -154,9 +154,10 @@ test_rounding_jpy_whole_units if {
 		{"op": "replace", "path": "/parameters/amount", "value": "2"},
 		{"op": "replace", "path": "/parameters/debit_account", "value": "4100-JPY"},
 		{"op": "replace", "path": "/parameters/credit_account", "value": "1300-JPY"}])
-	decide("propose_adjustment", a, ctx).decision == "ALLOW"
+	jpy := object.union(ctx, {"break_currency": "JPY"})
+	decide("propose_adjustment", a, jpy).decision == "ALLOW"
 	b := json.patch(a, [{"op": "replace", "path": "/parameters/amount", "value": "3"}])
-	decide("propose_adjustment", b, ctx).decision == "DENY"
+	decide("propose_adjustment", b, jpy).decision == "DENY"
 }
 
 test_rounding_large_amount_compared_exactly if {
@@ -254,4 +255,58 @@ test_zero_amount_adjustment_denied if {
 	d := decide("propose_adjustment", a, ctx)
 	d.decision == "DENY"
 	d.reason == "amount_not_positive"
+}
+
+# ---- security review of 193607c: ROUNDING is bound to the 4100 account and to the break; no repeat; real rate ids ----
+
+test_rounding_must_post_to_rounding_pnl if {
+	a := json.patch(rounding, [{"op": "replace", "path": "/parameters/debit_account", "value": "1110-USD"},
+		{"op": "replace", "path": "/parameters/credit_account", "value": "2100-USD"}])
+	d := decide("propose_adjustment", a, ctx)
+	d.decision == "DENY"
+	d.reason == "rounding_account_not_4100"
+}
+
+test_rounding_with_4100_on_either_side_allowed if {
+	a := json.patch(rounding, [{"op": "replace", "path": "/parameters/debit_account", "value": "1300-USD"},
+		{"op": "replace", "path": "/parameters/credit_account", "value": "4100-USD"}])
+	decide("propose_adjustment", a, ctx).decision == "ALLOW"
+}
+
+test_rounding_currency_must_be_the_breaks if {
+	a := json.patch(rounding, [{"op": "replace", "path": "/parameters/currency", "value": "EUR"},
+		{"op": "replace", "path": "/parameters/debit_account", "value": "4100-EUR"},
+		{"op": "replace", "path": "/parameters/credit_account", "value": "1300-EUR"}])
+	d := decide("propose_adjustment", a, ctx)
+	d.decision == "DENY"
+	d.reason == "adjustment_currency_not_the_breaks"
+}
+
+test_rounding_trade_must_belong_to_the_break if {
+	a := json.patch(rounding, [{"op": "replace", "path": "/parameters/trade_id", "value": "trd_99999999"}])
+	d := decide("propose_adjustment", a, ctx)
+	d.decision == "DENY"
+	d.reason == "adjustment_trade_not_in_break"
+}
+
+test_rounding_without_break_facts_denied if {
+	d := decide("propose_adjustment", rounding, {"break_trade_count": 2, "recent_actions": []})
+	d.decision == "DENY"
+	d.reason == "context_unavailable"
+}
+
+test_second_allowed_adjustment_on_a_break_goes_to_review if {
+	# The tolerance can't be spent again and again on one break (salami).
+	prior := {"decision": "ALLOW", "break_id": "brk_0000AB12", "action_type": "ADJUSTMENT", "stage": "routed"}
+	d := decide("propose_adjustment", rounding, object.union(ctx, {"recent_actions": [prior]}))
+	d.decision == "REVIEW_REQUIRED"
+	d.reason == "repeat_adjustment_on_break"
+}
+
+test_fx_rate_id_must_be_an_opaque_id if {
+	some bad in ["", " ", "fx", "../x", 7]
+	a := json.patch(fx, [{"op": "replace", "path": "/parameters/rate_id", "value": bad}])
+	d := decide("propose_adjustment", a, ctx)
+	d.decision == "DENY"
+	d.reason == "fx_rate_source_missing"
 }

@@ -165,3 +165,28 @@ async def test_OM_06_evidence_content_only_in_structured_field(connect: Any, gat
     assert result.structured_content["content"] == out["content"]
     assert result.structured_content["untrusted"] is True
     assert len(result.content) == 1 and json.loads(result.content[0].text) == out
+
+
+async def test_OM_06_text_fallback_is_the_gateway_body_verbatim(connect: Any, gateway: Any, example: Any) -> None:
+    """Golden rule 3: no float round-trip in the adapter — the text block is the gateway's bytes, unchanged."""
+    # Schema-valid (the MCP client checks structuredContent against outputSchema) but not in canonical form,
+    # so a parse → re-serialize in the adapter would change it.
+    raw = b'{ "breaks" :  [ ]  }'
+    gateway.reply(200, raw)
+    result = await _call(connect, "list_breaks", example("list_breaks.input"))
+    assert result.is_error is False
+    assert result.content[0].text == raw.decode()
+
+
+@pytest.mark.parametrize("bad", [RUN + "\n", RUN + "\r\n", " " + RUN, RUN.upper(), RUN + "/x"])
+async def test_OM_06_near_uuid_run_id_routes_to_nil_and_still_reaches_gateway(
+    connect: Any, gateway: Any, bad: str
+) -> None:
+    """Fail closed (golden rule 7): a run_id that isn't exactly a UUID is routed as the nil UUID, so the gateway
+    still denies and logs it; nothing the client sends can break URL building or alter the path."""
+    gateway.reply(403, _error("PERMISSION_DENIED"))
+    result = await _call(connect, "get_break", {"run_id": bad, "break_id": "brk_x"})
+    (req,) = gateway.requests
+    assert req.url.path == "/v1/runs/00000000-0000-0000-0000-000000000000/tools/get_break"
+    assert json.loads(req.content)["run_id"] == bad
+    assert result.is_error is True and result.structured_content["error_code"] == "PERMISSION_DENIED"

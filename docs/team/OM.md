@@ -67,11 +67,12 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - done: contract tests vs openapi/gateway-tools.yaml; a denied call leaves the ledger state-hash unchanged; OPA down ⇒ writes denied with a typed error; on-path p50/p95/p99 logged locally (measured, not claimed).
 
 ### OM-06 · MCP adapter: thin, unprivileged tool surface
-- meta: P0 | M-2 | 1.5d | mcs | deps: SH-02, KG-01 | status: doing
+- meta: P0 | M-2 | 1.5d | mcs | deps: SH-02, KG-01 | status: review
 - refs: §10 §11 §24 | REQ-004 | T-AI-01 | ADR-005 ADR-013 | U3 | SEC-01
 - skills: mcp-server-dev
 - build: services/mcp-adapter (Python, official MCP SDK pinned to the spec revision in ADR-013), Streamable HTTP; one MCP tool per §10 tool, generated from packages/contracts/tools schemas; LLM-facing descriptions in services/mcp-adapter/descriptions/*.md (Kunal reviews: they shape agent behavior); forwards Authorization bearer + traceparent to the gateway; holds no credentials, state or policy; evidence text returned only in `untrusted_text` fields, never merged into descriptions or error messages; none of the §10 NOT-exposed capabilities exist. Test against a Prism mock of gateway-tools.yaml until OM-05 lands.
 - done: MCP Inspector lists exactly the §10 tools; contract tests pass against the mock, then the real gateway; the adapter container cannot reach Postgres/OPA/Redis (compose network test).
+- evidence: make test-mcp 36 passed (SCRIPTED; real MCP ClientSession lists exactly the 19 §10 tools; contract tests vs a fake gateway built from the contract examples); tests/infra/test_om_06_mcp_network.py 3 passed with core+app up (no route to postgres/redis/opa/ledger; mutation to default network fails it); real-gateway contract test PLANNED until OM-05 #39 is on main (auto-skips with reason); MCP Inspector UI not run (client test stands in); leakage-auditor + contract-guardian + code review findings fixed
 
 ## M-3 Safety boundary
 

@@ -74,3 +74,37 @@ def test_OM_06_every_input_requires_run_id() -> None:
             if ref:
                 required |= set(schema["$defs"][ref.removeprefix("#/$defs/")].get("required", []))
         assert "run_id" in required, name
+
+
+# Contract-internal prose (cause taxonomy, Truth, split names, ADR/card/criterion ids) must not reach the agent.
+INTERNAL = re.compile(
+    r"\bB[1-8]\b|B1.B8|\btruth\b|\bADR-\d+|\b(OM|KG|SH)-\d+|\bC\d+\b|\bU\d+\b|generator",
+    re.IGNORECASE,
+)
+# Dataset split names are lowercase prose; uppercase enum values such as the corporate action SPLIT are vocabulary.
+SPLIT_PROSE = re.compile(r"\b(split|dev|eval|blind)\b")
+STRIPPED_KEYS = {"description", "title", "$comment", "examples", "not"}
+
+
+def _keys(node: object) -> set[str]:
+    if isinstance(node, dict):
+        return set(node) | {k for v in node.values() for k in _keys(v)}
+    if isinstance(node, list):
+        return {k for v in node for k in _keys(v)}
+    return set()
+
+
+def test_OM_06_agent_schemas_carry_structure_only_SEC_01() -> None:
+    """Schema prose and negative constraints are contract internals; tools/list gets types, enums and patterns."""
+    for name, tool in catalog.load()["tools"].items():
+        for side in ("input_schema", "output_schema"):
+            keys = _keys(tool[side])
+            assert not keys & STRIPPED_KEYS, (name, side, keys & STRIPPED_KEYS)
+            assert not {k for k in keys if k.startswith("x-")}, (name, side)
+
+
+def test_OM_06_catalog_schemas_have_no_internal_prose_SEC_01() -> None:
+    for name, tool in catalog.load()["tools"].items():
+        text = json.dumps([tool["input_schema"], tool["output_schema"]], ensure_ascii=False)
+        assert not INTERNAL.search(text), (name, INTERNAL.search(text))
+        assert not SPLIT_PROSE.search(text), (name, SPLIT_PROSE.search(text))

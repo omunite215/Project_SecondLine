@@ -16,6 +16,11 @@ from typing import Any
 CATALOG_PATH = Path(__file__).with_name("catalog.json")
 DESCRIPTIONS = Path(__file__).resolve().parents[2] / "descriptions"  # dev tree only; folded into catalog.json
 _DROP = ("$id", "$schema")
+# Schema prose and negative constraints are contract internals (cause taxonomy, Truth, split names, ADR/card ids
+# — found by the OM-06 leakage audit). The agent gets structure only: types, enums, patterns, required fields.
+# Tool-level text comes from the reviewed descriptions/<tool>.md. Enforcement stays in the gateway and ledger.
+_AGENT_HIDDEN = frozenset({"description", "title", "$comment", "examples", "not"})
+_NAME_MAPS = frozenset({"properties", "patternProperties"})  # keys inside are field names, not keywords
 
 
 @cache
@@ -78,7 +83,10 @@ class _Bundler:
             return node
         out: dict[str, Any] = {}
         for k, v in node.items():
-            if k in _DROP or k == "$defs":
+            if k in _DROP or k == "$defs" or k in _AGENT_HIDDEN or k.startswith("x-"):
+                continue
+            if k in _NAME_MAPS and isinstance(v, dict):
+                out[k] = {name: self.rewrite(file, sub) for name, sub in v.items()}
                 continue
             if k == "$ref":
                 target, _, pointer = v.partition("#")

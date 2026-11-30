@@ -133,7 +133,7 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - done: SH-08 vectors pass; KG-12 verifies a real run's chain and reports tamper detections.
 
 ### OM-15 · Secrets hygiene & log/trace redaction
-- meta: P1 | M-3 | 1d | mcs=0.5d | deps: OM-05 | status: todo
+- meta: P1 | M-3 | 1d | mcs=0.5d | deps: OM-05 | status: doing
 - refs: §11 §6 | REQ-016 | T-SEC-06 | SEC-11 SEC-14 | NFR-04
 - skills: insecure-defaults
 - build: gitleaks in pre-commit + CI; structured-log redaction of Authorization headers, tokens and keys; span-attribute allowlist (no truth fields, no secrets); only .env.example committed; fixture/snapshot hashes verified on load (SEC-14 provenance).

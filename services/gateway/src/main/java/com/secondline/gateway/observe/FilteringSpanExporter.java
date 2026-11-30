@@ -1,0 +1,83 @@
+package com.secondline.gateway.observe;
+
+import io.opentelemetry.api.common.AttributeKey;
+import io.opentelemetry.api.common.Attributes;
+import io.opentelemetry.api.common.AttributesBuilder;
+import io.opentelemetry.sdk.common.CompletableResultCode;
+import io.opentelemetry.sdk.trace.data.DelegatingSpanData;
+import io.opentelemetry.sdk.trace.data.EventData;
+import io.opentelemetry.sdk.trace.data.SpanData;
+import io.opentelemetry.sdk.trace.export.SpanExporter;
+import java.util.Collection;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * OM-15 §11 SEC-11 T-SEC-06: every span leaves the gateway with allowlisted attribute keys only (span and event
+ * attributes). Anything else (a header, a token, a truth field, free text) is dropped before export, whoever tagged it.
+ * Wrapped around every SpanExporter bean by {@link SpanExporterAllowlist}.
+ */
+public final class FilteringSpanExporter implements SpanExporter {
+    /** Identity tags the gateway sets (OM-05) plus the HTTP-server observation keys Spring emits. */
+    public static final Set<String> ALLOWED = Set.of(
+            "run_id", "action_id", "tool", "status",
+            "method", "uri", "outcome", "exception", "error", "http.url",
+            "exception.type"); // never exception.message: free text that can carry what the log redaction masks
+
+    private final SpanExporter delegate;
+
+    public FilteringSpanExporter(SpanExporter delegate) {
+        this.delegate = delegate;
+    }
+
+    static Attributes keep(Attributes in) {
+        AttributesBuilder b = Attributes.builder();
+        in.forEach((k, v) -> {
+            if (ALLOWED.contains(k.getKey())) put(b, k, v);
+        });
+        return b.build();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> void put(AttributesBuilder b, AttributeKey<T> k, Object v) {
+        b.put(k, (T) v);
+    }
+
+    static SpanData filter(SpanData s) {
+        Attributes attrs = keep(s.getAttributes());
+        List<EventData> events = s.getEvents().stream()
+                .map(e -> EventData.create(e.getEpochNanos(), e.getName(), keep(e.getAttributes())))
+                .toList();
+        return new DelegatingSpanData(s) {
+            @Override
+            public Attributes getAttributes() {
+                return attrs;
+            }
+
+            @Override
+            public int getTotalAttributeCount() {
+                return attrs.size();
+            }
+
+            @Override
+            public List<EventData> getEvents() {
+                return events;
+            }
+        };
+    }
+
+    @Override
+    public CompletableResultCode export(Collection<SpanData> spans) {
+        return delegate.export(spans.stream().map(FilteringSpanExporter::filter).toList());
+    }
+
+    @Override
+    public CompletableResultCode flush() {
+        return delegate.flush();
+    }
+
+    @Override
+    public CompletableResultCode shutdown() {
+        return delegate.shutdown();
+    }
+}

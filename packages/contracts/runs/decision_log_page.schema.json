@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://secondline.invalid/contracts/2/runs/decision_log_page.schema.json",
+  "title": "A run's most recent gateway decisions, newest first (OM-10 policy context)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "decisions"
+  ],
+  "properties": {
+    "decisions": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "$ref": "decision_log_entry.schema.json"
+      }
+    }
+  }
+}

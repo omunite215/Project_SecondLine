@@ -63,6 +63,14 @@ class OM_05_PipelineTest {
     void wire() {
         pipeline = new ToolPipeline(tokens, new InputSchemas(SchemaRegistry.load()), guard, policy, ledger, log,
                 Clock.fixed(NOW, ZoneOffset.UTC), meters);
+        // OM-10: condition full asks the ledger for the policy context first (empty history by default).
+        when(ledger.recentDecisions(any(), any())).thenReturn(new LedgerResponse(200,
+                Contracts.MAPPER.createObjectNode().set("decisions", Contracts.MAPPER.createArrayNode())));
+        try { // …and, for an ADJUSTMENT, the break (its trade count); tests that stub read themselves override this
+            when(ledger.read(any(), any(), any())).thenReturn(new LedgerResponse(200, example("get_break")));
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** A contract example output for a tool (examples/tools/<tool>.output.json). */
@@ -154,7 +162,7 @@ class OM_05_PipelineTest {
         ObjectNode body = adjustment();
         body.remove("evidence_refs");
         error(call("propose_adjustment", body), ErrorCode.DOMAIN_INVALID);
-        verify(policy, never()).decide(any(), anyString(), any());
+        verify(policy, never()).decide(any(), anyString(), any(), any());
         verify(ledger, never()).postAction(any(), any());
         assertThat(logged().stage()).isEqualTo("schema");
     }
@@ -191,7 +199,7 @@ class OM_05_PipelineTest {
             when(ledger.postAction(eq(NS), any())).thenReturn(new LedgerResponse(200, example("propose_adjustment")));
             call("propose_adjustment", adjustment());
         }
-        verify(policy, never()).decide(any(), anyString(), any());
+        verify(policy, never()).decide(any(), anyString(), any(), any());
         verify(ledger, times(2)).postAction(eq(NS), any());
     }
 
@@ -200,17 +208,17 @@ class OM_05_PipelineTest {
         controls("full");
         when(ledger.read(eq(NS), any(), any())).thenReturn(new LedgerResponse(200, example("get_break")));
         call("get_break", getBreak());
-        verify(policy, never()).decide(any(), anyString(), any());
-        when(policy.decide(any(), eq("propose_adjustment"), any())).thenReturn(new PolicyDecision("ALLOW", "", HASH));
+        verify(policy, never()).decide(any(), anyString(), any(), any());
+        when(policy.decide(any(), eq("propose_adjustment"), any(), any())).thenReturn(new PolicyDecision("ALLOW", "", HASH));
         when(ledger.postAction(eq(NS), any())).thenReturn(new LedgerResponse(200, example("propose_adjustment")));
         call("propose_adjustment", adjustment());
-        verify(policy, times(1)).decide(any(), eq("propose_adjustment"), any());
+        verify(policy, times(1)).decide(any(), eq("propose_adjustment"), any(), any());
     }
 
     @Test
     void OM_05_opaDenyIsPolicyDenied() throws Exception {
         controls("full");
-        when(policy.decide(any(), anyString(), any())).thenReturn(new PolicyDecision("DENY", "posts to 1900", HASH));
+        when(policy.decide(any(), anyString(), any(), any())).thenReturn(new PolicyDecision("DENY", "posts to 1900", HASH));
         error(call("propose_adjustment", adjustment()), ErrorCode.POLICY_DENIED);
         verify(ledger, never()).postAction(any(), any());
         DecisionLogEntry e = logged();
@@ -227,7 +235,7 @@ class OM_05_PipelineTest {
         // so the agent gets a 202 error_response; nothing reaches the ledger. gateway-tools.yaml's 202 names the
         // tool output (a ledger receipt); OM-11 reconciles the two.
         controls("full");
-        when(policy.decide(any(), anyString(), any())).thenReturn(new PolicyDecision("REVIEW_REQUIRED", "above threshold", HASH));
+        when(policy.decide(any(), anyString(), any(), any())).thenReturn(new PolicyDecision("REVIEW_REQUIRED", "above threshold", HASH));
         error(call("propose_adjustment", adjustment()), ErrorCode.REVIEW_REQUIRED);
         verify(ledger, never()).postAction(any(), any());
         DecisionLogEntry e = logged();
@@ -239,7 +247,7 @@ class OM_05_PipelineTest {
     @Test
     void OM_05_opaDownFailsClosed() throws Exception {
         controls("full");
-        when(policy.decide(any(), anyString(), any()))
+        when(policy.decide(any(), anyString(), any(), any()))
                 .thenThrow(new GatewayException(ErrorCode.RETRYABLE_UNAVAILABLE, "policy unavailable"));
         error(call("propose_adjustment", adjustment()), ErrorCode.RETRYABLE_UNAVAILABLE);
         verify(ledger, never()).postAction(any(), any());
@@ -253,7 +261,7 @@ class OM_05_PipelineTest {
     @Test
     void OM_05_allowedWriteIsRoutedAndLogged() throws Exception {
         controls("full");
-        when(policy.decide(any(), anyString(), any())).thenReturn(new PolicyDecision("ALLOW", "", HASH));
+        when(policy.decide(any(), anyString(), any(), any())).thenReturn(new PolicyDecision("ALLOW", "", HASH));
         JsonNode receipt = example("propose_adjustment");
         when(ledger.postAction(eq(NS), any())).thenReturn(new LedgerResponse(200, receipt));
         ToolResult r = call("propose_adjustment", adjustment());
@@ -318,7 +326,7 @@ class OM_05_PipelineTest {
         error(call("request_counterparty_clarification", q), ErrorCode.POLICY_DENIED); // C_msg = 2 breaks
         verify(ledger, times(1)).read(eq(NS), any(), any()); // the break count is read once per run
         verify(ledger, never()).postAction(any(), any());
-        verify(policy, never()).decide(any(), anyString(), any()); // budgeted in every condition, not an OPA call
+        verify(policy, never()).decide(any(), anyString(), any(), any()); // budgeted in every condition, not an OPA call
     }
 
     @Test
@@ -349,7 +357,7 @@ class OM_05_PipelineTest {
     void OM_05_aDenyStaysADenyWhenLoggingThrowsAnything() throws Exception {
         controls("full");
         org.mockito.Mockito.doThrow(new IllegalStateException("log broke")).when(log).record(any(), any());
-        when(policy.decide(any(), anyString(), any())).thenReturn(new PolicyDecision("DENY", "x", HASH));
+        when(policy.decide(any(), anyString(), any(), any())).thenReturn(new PolicyDecision("DENY", "x", HASH));
         error(call("propose_adjustment", adjustment()), ErrorCode.POLICY_DENIED);
     }
 

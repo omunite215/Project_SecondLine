@@ -75,6 +75,12 @@ public class LedgerClient {
         return call(json(Http.uri(base, "/admin/v1/runs"), registration), "ledger", ns);
     }
 
+    /** OM-10: the run's newest decisions (≤ 20) for OPA's context; ledger-internal GET …/decisions?run_id=. */
+    public LedgerResponse recentDecisions(UUID ns, UUID runId) {
+        return call(HttpRequest.newBuilder(Http.uri(base, "/internal/v1/ns/" + ns + "/decisions?run_id=" + runId)).GET(),
+                "decision log", ns);
+    }
+
     public LedgerResponse appendDecision(UUID ns, JsonNode entry) {
         return call(json(Http.uri(base, "/internal/v1/ns/" + ns + "/decisions"), entry), "decision log", ns);
     }

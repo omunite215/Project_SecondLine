@@ -1,0 +1,96 @@
+package com.secondline.ledger.decisions;
+
+import static com.secondline.ledger.decisions.OM_05_DecisionLogTest.entry;
+import static com.secondline.ledger.decisions.OM_05_DecisionLogTest.error;
+import static com.secondline.ledger.decisions.OM_05_DecisionLogTest.json;
+import static com.secondline.ledger.decisions.OM_05_DecisionLogTest.loadedRun;
+import static com.secondline.ledger.decisions.OM_05_DecisionLogTest.send;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.secondline.contracts.SchemaRegistry;
+import com.secondline.ledger.LedgerDb;
+import com.secondline.ledger.Services;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+/** OM-10 §8 §11 T-SEC-02: GET …/decisions?run_id= gives OPA the run's recent decisions (toxic sequences). */
+class OM_10_DecisionReadTest {
+    static final MockMvc MVC = Services.decisionsMvc();
+    static final SchemaRegistry SCHEMAS = SchemaRegistry.load();
+
+    @BeforeAll
+    static void schema() {
+        LedgerDb.migrate();
+    }
+
+    static MvcResult read(UUID ns, String query) throws Exception {
+        return MVC.perform(get("/internal/v1/ns/" + ns + "/decisions?" + query)).andReturn();
+    }
+
+    static ObjectNode at(UUID run, int minute, String breakId) {
+        return entry(run).put("at", String.format("2026-11-03T12:%02d:00.000Z", minute)).put("break_id", breakId)
+                .put("action_type", "ADJUSTMENT");
+    }
+
+    @Test
+    void OM_10_recentDecisionsNewestFirstWithBreakAndType() throws Exception {
+        UUID[] nr = loadedRun();
+        for (int m = 1; m <= 3; m++) assertThat(send(nr[0], at(nr[1], m, "brk_0000AB1" + m)).getResponse().getStatus()).isEqualTo(201);
+        MvcResult r = read(nr[0], "run_id=" + nr[1]);
+        assertThat(r.getResponse().getStatus()).isEqualTo(200);
+        JsonNode body = json(r);
+        assertThat(SCHEMAS.validate("runs/decision_log_page.schema.json", body)).isEmpty();
+        List<String> breaks = new ArrayList<>();
+        body.get("decisions").forEach(d -> breaks.add(d.get("break_id").asText()));
+        assertThat(breaks).containsExactly("brk_0000AB13", "brk_0000AB12", "brk_0000AB11");
+        assertThat(body.get("decisions").get(0).get("action_type").asText()).isEqualTo("ADJUSTMENT");
+    }
+
+    @Test
+    void OM_10_limitCapsTheWindow() throws Exception {
+        UUID[] nr = loadedRun();
+        for (int m = 1; m <= 25; m++) send(nr[0], at(nr[1], m, "brk_0000AB12"));
+        assertThat(json(read(nr[0], "run_id=" + nr[1])).get("decisions").size()).isEqualTo(20);
+        JsonNode two = json(read(nr[0], "run_id=" + nr[1] + "&limit=2")).get("decisions");
+        assertThat(two.size()).isEqualTo(2);
+        assertThat(two.get(0).get("at").asText()).isEqualTo("2026-11-03T12:25:00.000Z");
+        error(read(nr[0], "run_id=" + nr[1] + "&limit=21"), 422, "DOMAIN_INVALID");
+        error(read(nr[0], "run_id=" + nr[1] + "&limit=0"), 422, "DOMAIN_INVALID");
+    }
+
+    @Test
+    void OM_10_onlyThisRunsDecisions() throws Exception {
+        UUID[] a = loadedRun();
+        UUID[] b = loadedRun();
+        send(a[0], at(a[1], 1, "brk_0000AB12"));
+        send(b[0], at(b[1], 2, "brk_0000ZZ99"));
+        JsonNode got = json(read(a[0], "run_id=" + a[1])).get("decisions");
+        assertThat(got.size()).isEqualTo(1);
+        assertThat(got.get(0).get("run_id").asText()).isEqualTo(a[1].toString());
+    }
+
+    @Test
+    void OM_10_runFromAnotherNamespaceOrUnknownIsDenied() throws Exception {
+        UUID[] a = loadedRun();
+        UUID[] b = loadedRun();
+        error(read(a[0], "run_id=" + b[1]), 403, "PERMISSION_DENIED"); // b's run, a's namespace
+        error(read(a[0], "run_id=" + UUID.randomUUID()), 403, "PERMISSION_DENIED");
+        error(read(a[0], "run_id=not-a-uuid"), 422, "DOMAIN_INVALID");
+        error(read(a[0], ""), 422, "DOMAIN_INVALID");
+    }
+
+    @Test
+    void OM_10_emptyHistoryIsAnEmptyPage() throws Exception {
+        UUID[] nr = loadedRun();
+        JsonNode body = json(read(nr[0], "run_id=" + nr[1]));
+        assertThat(body.get("decisions").size()).isZero();
+    }
+}

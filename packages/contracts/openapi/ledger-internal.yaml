@@ -166,6 +166,18 @@ paths:
         '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
   # Gateway decision log (OM-05, ADR-013): every tool-call decision, denies included; append-only.
   /internal/v1/ns/{ns}/decisions:
+    get:
+      # No operationId: this is the gateway's policy-context read (OM-10), not an agent tool route.
+      summary: "A run's most recent gateway decisions, newest first (OPA context for toxic sequences)"
+      parameters:
+        - {name: ns, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        - {name: run_id, in: query, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 20, default: 20}}
+      responses:
+        '200': {description: ok, content: {application/json: {schema: {$ref: '../runs/decision_log_page.schema.json'}}}}
+        '403': {description: 'PERMISSION_DENIED: ns not available or run not registered in it', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '422': {description: 'DOMAIN_INVALID: malformed run_id or limit', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
     post:
       summary: Append one gateway decision for a run in this ns
       operationId: append_decision

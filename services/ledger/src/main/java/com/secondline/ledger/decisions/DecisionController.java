@@ -1,19 +1,25 @@
 package com.secondline.ledger.decisions;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.secondline.contracts.CanonicalJson;
 import com.secondline.contracts.ContractException;
+import com.secondline.contracts.Contracts;
 import com.secondline.contracts.SchemaRegistry;
 import com.secondline.contracts.generated.ErrorCode;
 import com.secondline.ledger.LedgerException;
 import com.secondline.ledger.ns.NamespaceRepository;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -68,6 +74,45 @@ public class DecisionController {
             }
         }
         return ResponseEntity.status(201).build();
+    }
+
+    static final int MAX_RECENT = 20;
+
+    /**
+     * GET /internal/v1/ns/{ns}/decisions?run_id=&limit= (OM-10): the run's newest decisions first, at most 20, for the
+     * gateway's OPA context (toxic sequences). Same binding as the append: a LOADED ns and a run registered in it,
+     * otherwise the same 403. Entries come back exactly as stored (their canonical JSON).
+     */
+    @GetMapping("/internal/v1/ns/{ns}/decisions")
+    public ObjectNode recent(@PathVariable UUID ns, @RequestParam(name = "run_id", required = false) String runParam,
+                             @RequestParam(name = "limit", required = false) String limitParam) {
+        UUID runId;
+        int limit;
+        try {
+            runId = UUID.fromString(runParam == null ? "" : runParam);
+            limit = limitParam == null ? MAX_RECENT : Integer.parseInt(limitParam);
+        } catch (IllegalArgumentException x) {
+            throw new LedgerException(ErrorCode.DOMAIN_INVALID, "run_id must be a uuid and limit an integer");
+        }
+        if (limit < 1 || limit > MAX_RECENT) throw new LedgerException(ErrorCode.DOMAIN_INVALID, "limit must be 1..20");
+        namespaces.requireLoaded(ns);
+        boolean registered = jdbc.sql("SELECT 1 FROM ledger.agent_runs WHERE ns = ? AND run_id = ?").params(ns, runId)
+                .query(Integer.class).optional().isPresent();
+        if (!registered) throw new LedgerException(ErrorCode.PERMISSION_DENIED, "run not registered in this namespace");
+        List<String> rows = jdbc.sql("""
+                        SELECT entry FROM ledger.policy_decisions WHERE ns = ? AND run_id = ?
+                        ORDER BY at DESC, recorded_at DESC, decision_id LIMIT ?""")
+                .params(ns, runId, limit).query(String.class).list();
+        ObjectNode page = Contracts.MAPPER.createObjectNode();
+        ArrayNode decisions = page.putArray("decisions");
+        for (String row : rows) {
+            try {
+                decisions.add(CanonicalJson.parse(row));
+            } catch (ContractException x) {
+                throw new LedgerException(ErrorCode.RETRYABLE_UNAVAILABLE, "stored decision unreadable");
+            }
+        }
+        return page;
     }
 
     private static String textOrNull(JsonNode e, String f) {

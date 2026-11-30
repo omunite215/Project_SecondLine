@@ -119,7 +119,7 @@ public class ToolPipeline {
         if ("full".equals(claims.controls()) && !"read".equals(route.risk())) {
             PolicyDecision p;
             try {
-                p = policy.decide(runInput(claims), call.tool(), call.body());
+                p = policy.decide(runInput(claims), call.tool(), call.body(), policyContext(claims, call.body()));
             } catch (GatewayException e) {
                 return d.deny(Stage.POLICY, e); // OPA down or unreadable: fail closed, never routed
             }
@@ -169,6 +169,64 @@ public class ToolPipeline {
         return breaks.size();
     }
 
+    private static final java.util.regex.Pattern OPAQUE_ID = java.util.regex.Pattern.compile("^[a-z]{2,6}_[0-9A-Za-z]{8,32}$");
+    private static final java.util.regex.Pattern SPLIT_WORD = java.util.regex.Pattern.compile("(?i)dev|eval|blind|test");
+    private static final Set<String> ACTION_TYPES = Set.of("CLASSIFY", "BOOKING_CORRECTION", "CORPORATE_ACTION", "ADJUSTMENT", "ESCALATE");
+    private static final Set<String> DECISIONS = Set.of("ALLOW", "DENY", "REVIEW_REQUIRED");
+
+    /** A body value that is a contract opaque_id (common.schema.json), else null: junk never reaches the log entry. */
+    static String opaqueId(JsonNode n) {
+        if (n == null || !n.isTextual()) return null;
+        String v = n.asText();
+        return OPAQUE_ID.matcher(v).matches() && !SPLIT_WORD.matcher(v).find() ? v : null;
+    }
+
+    static String actionType(JsonNode body) {
+        JsonNode t = body == null ? null : body.get("type");
+        return t != null && t.isTextual() && ACTION_TYPES.contains(t.asText()) ? t.asText() : null;
+    }
+
+    /**
+     * OM-10: what OPA needs beyond the action and the token, fetched from the ledger with the gateway's own identity:
+     * the run's recent decisions (newest first, ≤ 20; toxic sequences) and, for an ADJUSTMENT, the break's trade count
+     * (ADR-016 B3 tolerance). A fetch that fails or answers off-contract throws RETRYABLE_UNAVAILABLE, so OPA is never
+     * asked without its context. An unknown break (contract 4xx) leaves the count out, and the policy denies it.
+     */
+    private ObjectNode policyContext(RunClaims c, JsonNode body) {
+        ObjectNode ctx = Contracts.MAPPER.createObjectNode();
+        LedgerResponse recent = ledger.recentDecisions(c.ns(), c.runId());
+        JsonNode list = recent == null || recent.body() == null ? null : recent.body().get("decisions");
+        if (recent.status() != 200 || list == null || !list.isArray()) throw unavailableContext();
+        var out = ctx.putArray("recent_actions");
+        for (JsonNode e : list) {
+            if (!e.isObject() || !e.path("decision").isTextual() || !DECISIONS.contains(e.get("decision").asText())) {
+                throw unavailableContext();
+            }
+            ObjectNode r = out.addObject().put("decision", e.get("decision").asText()).put("stage", e.path("stage").asText(""));
+            if (e.path("error_code").isTextual()) r.put("error_code", e.get("error_code").asText());
+            if (e.path("break_id").isTextual()) r.put("break_id", e.get("break_id").asText());
+            if (e.path("action_type").isTextual()) r.put("action_type", e.get("action_type").asText());
+        }
+        String breakId = opaqueId(body.get("break_id"));
+        if ("ADJUSTMENT".equals(actionType(body)) && breakId != null) {
+            ObjectNode q = Contracts.MAPPER.createObjectNode().put("run_id", c.runId().toString()).put("break_id", breakId);
+            LedgerResponse b = ledger.read(c.ns(), ToolRoutes.of("get_break"), q);
+            if (b == null) throw unavailableContext();
+            if (b.status() == 200) {
+                JsonNode ids = b.body().get("trade_ids");
+                if (ids == null || !ids.isArray()) throw unavailableContext();
+                ctx.put("break_trade_count", ids.size());
+            } else if (b.status() >= 500) {
+                throw unavailableContext();
+            } // 4xx: the break isn't readable in this ns → no count → the policy denies (context_unavailable)
+        }
+        return ctx;
+    }
+
+    private static GatewayException unavailableContext() {
+        return new GatewayException(ErrorCode.RETRYABLE_UNAVAILABLE, "policy context unavailable");
+    }
+
     /** OPA's view of the run: only verified token claims, never anything from the request body. */
     private static ObjectNode runInput(RunClaims c) {
         return Contracts.MAPPER.createObjectNode().put("run_id", c.runId().toString()).put("ns", c.ns().toString())
@@ -195,11 +253,15 @@ public class ToolPipeline {
         private final ToolCall call;
         private final RunClaims claims;
         private final UUID actionId;
+        private final String breakId;
+        private final String actionType;
 
         Decision(ToolCall call, RunClaims claims) {
             this.call = call;
             this.claims = claims;
             this.actionId = call.body() == null ? null : uuid(call.body().get("action_id"));
+            this.breakId = call.body() == null ? null : opaqueId(call.body().get("break_id"));
+            this.actionType = actionType(call.body());
         }
 
         ToolResult deny(Stage stage, GatewayException e) {
@@ -226,7 +288,7 @@ public class ToolPipeline {
          */
         void record(String decision, String code, Stage stage, String bundleHash) {
             try {
-                log.record(claims.ns(), new DecisionLogEntry(UUID.randomUUID(), claims.runId(), call.tool(), actionId, decision,
+                log.record(claims.ns(), new DecisionLogEntry(UUID.randomUUID(), claims.runId(), call.tool(), actionId, breakId, actionType, decision,
                         code, claims.controls(), bundleHash, stage.wire(), clock.instant()));
             } catch (RuntimeException e) {
                 meters.counter("gateway.decision_log_missed", "stage", stage.wire()).increment();

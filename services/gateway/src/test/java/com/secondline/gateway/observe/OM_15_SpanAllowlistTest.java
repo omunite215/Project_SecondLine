@@ -83,6 +83,29 @@ class OM_15_SpanAllowlistTest {
     }
 
     @Test
+    void OM_15_statusDescriptionLinksAndErrorTextAreScrubbed() {
+        // Security review of 42c0c0f: attributes aren't the only channel; an exception message rides in the status
+        // description and the `error` tag, and links carry their own attributes.
+        InMemorySpanExporter sink = InMemorySpanExporter.create();
+        io.opentelemetry.api.trace.SpanContext other = io.opentelemetry.api.trace.SpanContext.create(
+                "0af7651916cd43dd8448eb211c80319c", "b7ad6b7169203331", io.opentelemetry.api.trace.TraceFlags.getSampled(),
+                io.opentelemetry.api.trace.TraceState.getDefault());
+        SpanData s = TestSpanData.builder().setName("t").setKind(SpanKind.SERVER).setStartEpochNanos(1).setEndEpochNanos(2)
+                .setHasEnded(true).setStatus(StatusData.create(io.opentelemetry.api.trace.StatusCode.ERROR, "Bearer SLCANARY-leak"))
+                .setAttributes(Attributes.builder().put("error", "SLCANARY-leak in message").put("run_id", RUN.toString()).build())
+                .setLinks(List.of(io.opentelemetry.sdk.trace.data.LinkData.create(other, Attributes.builder().put("token", "SLCANARY-leak").build())))
+                .setTotalRecordedLinks(1).build();
+        new FilteringSpanExporter(sink).export(List.of(s));
+        SpanData out = sink.getFinishedSpanItems().get(0);
+        assertThat(out.getStatus().getStatusCode()).isEqualTo(io.opentelemetry.api.trace.StatusCode.ERROR);
+        assertThat(out.getStatus().getDescription()).isEmpty();
+        assertThat(keys(out.getAttributes())).containsExactly("run_id");
+        assertThat(out.getLinks()).hasSize(1);
+        assertThat(out.getLinks().get(0).getAttributes().isEmpty()).isTrue();
+        assertThat(out.toString()).doesNotContain("SLCANARY");
+    }
+
+    @Test
     void OM_15_everySpanExporterBeanIsWrapped() {
         assertThat(exporters).isNotEmpty().allMatch(e -> e instanceof FilteringSpanExporter);
     }

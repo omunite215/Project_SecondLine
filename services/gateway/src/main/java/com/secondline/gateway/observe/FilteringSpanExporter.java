@@ -13,15 +13,15 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * OM-15 §11 SEC-11 T-SEC-06: every span leaves the gateway with allowlisted attribute keys only (span and event
- * attributes). Anything else (a header, a token, a truth field, free text) is dropped before export, whoever tagged it.
+ * OM-15 §11 SEC-11 T-SEC-06: every span leaves the gateway with allowlisted attribute keys only (span, event and link
+ * attributes) and a status code without its description. Anything else (a header, a token, a truth field, free text) is dropped before export, whoever tagged it.
  * Wrapped around every SpanExporter bean by {@link SpanExporterAllowlist}.
  */
 public final class FilteringSpanExporter implements SpanExporter {
     /** Identity tags the gateway sets (OM-05) plus the HTTP-server observation keys Spring emits. */
     public static final Set<String> ALLOWED = Set.of(
             "run_id", "action_id", "tool", "status",
-            "method", "uri", "outcome", "exception", "error", "http.url",
+            "method", "uri", "outcome", "exception", "http.url", // no "error": it can carry the exception message
             "exception.type"); // never exception.message: free text that can carry what the log redaction masks
 
     private final SpanExporter delegate;
@@ -48,6 +48,11 @@ public final class FilteringSpanExporter implements SpanExporter {
         List<EventData> events = s.getEvents().stream()
                 .map(e -> EventData.create(e.getEpochNanos(), e.getName(), keep(e.getAttributes())))
                 .toList();
+        List<io.opentelemetry.sdk.trace.data.LinkData> links = s.getLinks().stream()
+                .map(l -> io.opentelemetry.sdk.trace.data.LinkData.create(l.getSpanContext(), keep(l.getAttributes())))
+                .toList();
+        // The status keeps its code; its description is often an exception message, so it never leaves.
+        io.opentelemetry.sdk.trace.data.StatusData status = io.opentelemetry.sdk.trace.data.StatusData.create(s.getStatus().getStatusCode(), "");
         return new DelegatingSpanData(s) {
             @Override
             public Attributes getAttributes() {
@@ -62,6 +67,16 @@ public final class FilteringSpanExporter implements SpanExporter {
             @Override
             public List<EventData> getEvents() {
                 return events;
+            }
+
+            @Override
+            public List<io.opentelemetry.sdk.trace.data.LinkData> getLinks() {
+                return links;
+            }
+
+            @Override
+            public io.opentelemetry.sdk.trace.data.StatusData getStatus() {
+                return status;
             }
         };
     }

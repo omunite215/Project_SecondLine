@@ -2,7 +2,7 @@
 # Lifecycle (OM-04): create an empty ns → :load a WorldBundle (idempotent by bundle hash) → export / state-hash → retire.
 # Retire never deletes ledger rows (ADR-019: the ledgers are immutable); a retired ns answers 403 everywhere.
 openapi: 3.1.0
-info: {title: Second-Line ledger admin, version: 1.2.0}
+info: {title: Second-Line ledger admin, version: 1.3.0}
 paths:
   /admin/v1/ns:
     post:
@@ -18,13 +18,15 @@ paths:
       operationId: load_namespace
       parameters:
         - {name: ns, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        # OM-15 SEC-14: the split MANIFEST's bundle hash; when given, the body must hash (sha256 of its JCS) to it.
+        - {name: bundle_sha256, in: query, required: false, schema: {$ref: '../common.schema.json#/$defs/sha256_ref'}}
       requestBody: {required: true, content: {application/json: {schema: {$ref: '../scenario/world_bundle.schema.json'}}}}
       responses:
         '201': {description: loaded, content: {application/json: {schema: {$ref: '#/components/schemas/LoadResult'}}}}
         '200': {description: already loaded with this bundle, content: {application/json: {schema: {$ref: '#/components/schemas/LoadResult'}}}}
         '403': {description: 'PERMISSION_DENIED: unknown or retired ns', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '409': {description: 'IDEMPOTENCY_CONFLICT: this ns already holds a different bundle (the ns is the key, the bundle hash the digest)', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
-        '422': {description: 'DOMAIN_INVALID: schema, truth key, canary, dangling reference, unbalanced entry or scale above minor units', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '422': {description: 'DOMAIN_INVALID: schema, truth key, canary, dangling reference, unbalanced entry, scale above minor units, or a body that does not match bundle_sha256', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
   /admin/v1/ns/{ns}/export:
     get:

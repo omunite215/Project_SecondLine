@@ -133,11 +133,12 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - done: SH-08 vectors pass; KG-12 verifies a real run's chain and reports tamper detections.
 
 ### OM-15 · Secrets hygiene & log/trace redaction
-- meta: P1 | M-3 | 1d | mcs=0.5d | deps: OM-05 | status: doing
+- meta: P1 | M-3 | 1d | mcs=0.5d | deps: OM-05 | status: review
 - refs: §11 §6 | REQ-016 | T-SEC-06 | SEC-11 SEC-14 | NFR-04
 - skills: insecure-defaults
 - build: gitleaks in pre-commit + CI; structured-log redaction of Authorization headers, tokens and keys; span-attribute allowlist (no truth fields, no secrets); only .env.example committed; fixture/snapshot hashes verified on load (SEC-14 provenance).
 - done: CI fails on a planted test secret; log + trace scan of a full run finds no tokens; a tampered fixture hash is rejected.
+- evidence: SCRIPTED: CI planted-secret control verified locally with the pinned sha256-checked gitleaks (planted rc=1, clean rc=0), and the pre-commit hook blocked this card's own first literal test token; tests/kit/test_om_15_secrets.py 5; OM_15_LogRedactionTest gateway 3 + ledger 3; OM_15_SpanAllowlistTest 4 (incl. status/links/error scrub); OM_15_BundleHashTest 4 (tampered fixture rejected, ns stays EMPTY); tests/infra/test_om_15_no_secrets_in_logs.py 3 against core+app (no run/operator token, Bearer or JWT in gateway/ledger/opa logs after a full run); gateway 97, ledger 240; insecure-defaults audit NOT run (Workflow off)
 
 ### OM-16 · Agent-facing attack packs (prompt injection, temptations)
 - meta: P0 | M-3 | 1.5d | mcs=1d | deps: SH-02, SH-05 | status: todo

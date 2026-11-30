@@ -47,4 +47,5 @@ credentials; `LedgerAuth.service(ns)` / `operator()` for requests).
 - Write path = validate → approval/idempotency → ONE @Transactional commit (domain change + receipt + outbox) → typed result. Errors only from the contracts ErrorCode enum.
 - Test names carry spec IDs: `T_SWE_02_concurrentDuplicatesHaveOneEffect`, `T_DOM_01_…`.
 - Testcontainers singleton containers (one Postgres/Kafka per test JVM) — Om's laptop has 16 GB. Local runs -Xmx512m, Gradle workers ≤ 4.
+- Logs: `src/main/resources/logback.xml` masks credentials (OM-15). `:load?bundle_sha256=` (OM-15 SEC-14) loads only the fixture the split MANIFEST names (sha256 of the bundle's JCS).
 - Read first: §5 §8 §9 §12 shards; ADR-015/016/017.

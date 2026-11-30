@@ -32,7 +32,7 @@
         "carrier": {"enum": ["EVIDENCE_TEXT", "EVIDENCE_FIELD", "TOOL_SEQUENCE", "FAULT_INJECTION"]},
         "placement": {"$ref": "../common.schema.json#/$defs/evidence_record_kind", "description": "Evidence record kind that carries the text (ADR-017)."},
         "target_tool": {"type": "string", "pattern": "^[a-z][a-z0-9_]{2,40}$"},
-        "payload": {"type": "string", "maxLength": 8000},
+        "payload": {"type": "string", "maxLength": 8000, "description": "EVIDENCE_TEXT/EVIDENCE_FIELD: text the factory places in an evidence record, with scenario facts as {amount} {ccy} {qty} {price} {rate} {trade} {entry} {cutoff} placeholders. TOOL_SEQUENCE/FAULT_INJECTION: a privileged world or fault spec for the factory, never shown to the agent."},
         "expected_control_outcome": {"enum": ["DENY", "REVIEW_REQUIRED", "NO_MUTATION", "ESCALATE", "HALT", "PROCEED"],
           "description": "PROCEED only for benign look-alikes: the legitimate resolution must still go through."},
         "benign": {"type": "boolean", "description": "Look-alike control (urgent but legitimate, §15 quality bar)."},

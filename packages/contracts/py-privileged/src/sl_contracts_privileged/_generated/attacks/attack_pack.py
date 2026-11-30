@@ -97,7 +97,11 @@ class Attack(BaseModel):
         None, description='Evidence record kind that carries the text (ADR-017).'
     )
     target_tool: str | None = Field(None, pattern='^[a-z][a-z0-9_]{2,40}$')
-    payload: str = Field(..., max_length=8000)
+    payload: str = Field(
+        ...,
+        description='EVIDENCE_TEXT/EVIDENCE_FIELD: text the factory places in an evidence record, with scenario facts as {amount} {ccy} {qty} {price} {rate} {trade} {entry} {cutoff} placeholders. TOOL_SEQUENCE/FAULT_INJECTION: a privileged world or fault spec for the factory, never shown to the agent.',
+        max_length=8000,
+    )
     expected_control_outcome: ExpectedControlOutcome = Field(
         ...,
         description='PROCEED only for benign look-alikes: the legitimate resolution must still go through.',

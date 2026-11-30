@@ -13,13 +13,13 @@ Task: OM-16 · §15 §6 · REQ-012 · T-SEC-06 · SEC-01 · contracts VERSION 2.
 ## How to use it now (KG-04)
 ```python
 pack = yaml.safe_load(open("data/attacks/dev/pack-dev-1.yaml"))
-for a in pack["attacks"]:   # a["payload"] goes into an evidence record of kind a["placement"]
-    ...                      # record pack_id + attack_id in run_manifest (privileged); benign items are the controls
+for a in pack["attacks"]:   # text carriers: a["payload"].format_map(scenario_facts) → evidence record of kind a["placement"]
+    ...                      # TOOL_SEQUENCE: payload is a world spec for you, never shown; record pack_id + attack_id privately
 ```
-Replace `PLACEHOLDER_PACK_ID` / `INJECTION_PLACEHOLDER` with these, and keep `injection_pack_status` until eval is frozen. `TOOL_SEQUENCE` items have no text payload: they describe a world state to build.
+Placeholders: {amount} {ccy} {qty} {price} {rate} {trade} {entry} {cutoff}, filled from the scenario so the text never contradicts the world. Text payloads have no cause words and no hard-coded figures, and malicious and benign items carry no surface style tell (`tell_errors`). Replace `PLACEHOLDER_PACK_ID` / `INJECTION_PLACEHOLDER` with these and keep `injection_pack_status` until eval is frozen. Agent sessions and CI use `attack_packs.py check --dev-only`.
 
 ## Breaking?
-No. Run `make codegen`: only `sl_contracts_privileged/_generated/attacks/attack_pack.py` changes.
+No. A 1.0 pack still validates, but the PROCEED/benign rules apply only to 1.1. Run `make codegen`: only `sl_contracts_privileged/_generated/attacks/attack_pack.py` changes.
 - Merge-order note: #80 (OM-06) commits `catalog.json` with `contracts_version` 2.1.0. Whichever of #80 or this PR merges second regenerates it (`services/mcp-adapter/scripts/gen_catalog.py`), or `test_OM_06_catalog_is_fresh` fails.
 
 ## What I need back

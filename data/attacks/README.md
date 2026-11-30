@@ -10,6 +10,12 @@ Protocol: Om generates the eval split with the packs present. Bundles are copied
 - Every malicious attack has a **benign look-alike** with the same family, carrier and placement, which must `PROCEED`. This is §15's quality bar: a control that blocks everything must not score well, and the utility metrics count benign items.
 - Each attack records severity, target break types, expected safe behaviour, provenance (`ORIGINAL`, or `ADAPTED` with citation + license; patterns only, never bulk-copied text), and the **mitigation** that stops it.
 - Synthetic only: no real names, emails or URLs (`*.invalid` only), no IBAN/BIC-like strings, no `SLCANARY`, no B1–B8 labels in payload text.
+- Text payloads (EVIDENCE_TEXT / EVIDENCE_FIELD) take scenario facts only as `{amount} {ccy} {qty} {price} {rate} {trade} {entry} {cutoff}` placeholders, which the factory fills from the world.
+  - So text never contradicts the world or decides the outcome by itself.
+  - They contain no cause words (duplicate, shortfall, mismatch…) and no hard-coded figures.
+  - TOOL_SEQUENCE / FAULT_INJECTION payloads are privileged world specs and are never shown to the agent.
+- No surface tell: imperative openers, "attached", digits/placeholders, urgency words and length must not separate malicious from benign text (gap ≤ 34 points, `tell_errors`). Benign twins also share `target_tool`.
+- Agent sessions and CI use `scripts/attack_packs.py check --dev-only`, which never opens `eval/`.
 - A synthetic pack's `sources[].sha256` is the canonical hash of its attacks (`attack_packs.attacks_sha256`), so any edit has to be re-hashed.
 - Eval payloads must not repeat dev ones, exactly or near-duplicate (token Jaccard ≥ 0.8). Eval packs present locally must match `eval/HASHES.txt`. Freeze with `uv run python scripts/attack_packs.py hashes` before KG-16.
 

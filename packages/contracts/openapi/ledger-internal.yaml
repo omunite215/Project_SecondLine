@@ -168,10 +168,11 @@ paths:
   /internal/v1/ns/{ns}/decisions:
     get:
       # No operationId: this is the gateway's policy-context read (OM-10), not an agent tool route.
-      summary: "A run's most recent gateway decisions, newest first (OPA context for toxic sequences)"
+      summary: "A run's most recent action decisions (<= limit run-wide, plus <= limit for break_id), newest first; OPA context"
       parameters:
         - {name: ns, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
         - {name: run_id, in: query, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        - {name: break_id, in: query, required: false, schema: {$ref: '../common.schema.json#/$defs/opaque_id'}}
         - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 20, default: 20}}
       responses:
         '200': {description: ok, content: {application/json: {schema: {$ref: '../runs/decision_log_page.schema.json'}}}}

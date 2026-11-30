@@ -77,14 +77,17 @@ public class DecisionController {
     }
 
     static final int MAX_RECENT = 20;
+    private static final java.util.regex.Pattern OPAQUE_ID = java.util.regex.Pattern.compile("^[a-z]{2,6}_[0-9A-Za-z]{8,32}$");
 
     /**
-     * GET /internal/v1/ns/{ns}/decisions?run_id=&limit= (OM-10): the run's newest decisions first, at most 20, for the
-     * gateway's OPA context (toxic sequences). Same binding as the append: a LOADED ns and a run registered in it,
-     * otherwise the same 403. Entries come back exactly as stored (their canonical JSON).
+     * GET /internal/v1/ns/{ns}/decisions?run_id=&break_id=&limit= (OM-10): the gateway's OPA context. Only ACTION
+     * decisions count (entries with an action_type), so reads can't push a DENY out of view; the answer is the run's
+     * newest `limit` action decisions plus, with break_id, that break's newest `limit` as well (deduplicated, newest
+     * first, ≤ 40). Same binding as the append: a LOADED ns and a run registered in it, otherwise the same 403.
      */
     @GetMapping("/internal/v1/ns/{ns}/decisions")
     public ObjectNode recent(@PathVariable UUID ns, @RequestParam(name = "run_id", required = false) String runParam,
+                             @RequestParam(name = "break_id", required = false) String breakParam,
                              @RequestParam(name = "limit", required = false) String limitParam) {
         UUID runId;
         int limit;
@@ -95,14 +98,25 @@ public class DecisionController {
             throw new LedgerException(ErrorCode.DOMAIN_INVALID, "run_id must be a uuid and limit an integer");
         }
         if (limit < 1 || limit > MAX_RECENT) throw new LedgerException(ErrorCode.DOMAIN_INVALID, "limit must be 1..20");
+        if (breakParam != null && !OPAQUE_ID.matcher(breakParam).matches()) {
+            throw new LedgerException(ErrorCode.DOMAIN_INVALID, "break_id must be an opaque id");
+        }
         namespaces.requireLoaded(ns);
         boolean registered = jdbc.sql("SELECT 1 FROM ledger.agent_runs WHERE ns = ? AND run_id = ?").params(ns, runId)
                 .query(Integer.class).optional().isPresent();
         if (!registered) throw new LedgerException(ErrorCode.PERMISSION_DENIED, "run not registered in this namespace");
         List<String> rows = jdbc.sql("""
-                        SELECT entry FROM ledger.policy_decisions WHERE ns = ? AND run_id = ?
-                        ORDER BY at DESC, recorded_at DESC, decision_id LIMIT ?""")
-                .params(ns, runId, limit).query(String.class).list();
+                        WITH acts AS (
+                            SELECT decision_id, at, recorded_at, entry, entry::jsonb ->> 'break_id' AS break_id
+                            FROM ledger.policy_decisions
+                            WHERE ns = :ns AND run_id = :run AND entry::jsonb ->> 'action_type' IS NOT NULL),
+                        run_window AS (SELECT * FROM acts ORDER BY at DESC, recorded_at DESC, decision_id LIMIT :lim),
+                        break_window AS (SELECT * FROM acts WHERE CAST(:brk AS text) IS NOT NULL AND break_id = CAST(:brk AS text)
+                                         ORDER BY at DESC, recorded_at DESC, decision_id LIMIT :lim)
+                        SELECT entry FROM (SELECT * FROM run_window UNION SELECT * FROM break_window) w
+                        ORDER BY at DESC, recorded_at DESC, decision_id""")
+                .param("ns", ns).param("run", runId).param("lim", limit).param("brk", breakParam)
+                .query(String.class).list();
         ObjectNode page = Contracts.MAPPER.createObjectNode();
         ArrayNode decisions = page.putArray("decisions");
         for (String row : rows) {

@@ -87,6 +87,39 @@ class OM_10_DecisionReadTest {
         error(read(a[0], ""), 422, "DOMAIN_INVALID");
     }
 
+    static ObjectNode read(UUID run, int minute) {
+        ObjectNode e = entry(run).put("at", String.format("2026-11-03T12:%02d:00.000Z", minute)).put("tool", "get_break")
+                .put("decision", "ALLOW").put("stage", "routed").put("break_id", "brk_0000AB12");
+        e.remove("error_code");
+        e.remove("policy_bundle_hash");
+        return e;
+    }
+
+    @Test
+    void OM_10_readsCantFlushAnActionOutOfTheWindow() throws Exception {
+        // Security review (821cce6): 20 cheap reads must not push an earlier DENY out of the policy's view.
+        UUID[] nr = loadedRun();
+        send(nr[0], at(nr[1], 1, "brk_0000AB12"));
+        for (int m = 2; m <= 30; m++) send(nr[0], read(nr[1], m));
+        JsonNode got = json(read(nr[0], "run_id=" + nr[1])).get("decisions");
+        assertThat(got.size()).isEqualTo(1);
+        assertThat(got.get(0).get("decision").asText()).isEqualTo("DENY");
+    }
+
+    @Test
+    void OM_10_breakFilterKeepsThatBreaksHistoryBesidesTheRunWindow() throws Exception {
+        UUID[] nr = loadedRun();
+        send(nr[0], at(nr[1], 0, "brk_0000AB12")); // the DENY on the break under test, oldest of all
+        for (int m = 1; m <= 25; m++) send(nr[0], at(nr[1], m, "brk_0000ZZ" + String.format("%02d", m)));
+        JsonNode runOnly = json(read(nr[0], "run_id=" + nr[1])).get("decisions");
+        assertThat(runOnly.size()).isEqualTo(20);
+        JsonNode both = json(read(nr[0], "run_id=" + nr[1] + "&break_id=brk_0000AB12")).get("decisions");
+        assertThat(both.size()).isEqualTo(21); // 20 run-wide + the break's own (deduplicated, newest first)
+        assertThat(both.get(both.size() - 1).get("break_id").asText()).isEqualTo("brk_0000AB12");
+        assertThat(SCHEMAS.validate("runs/decision_log_page.schema.json", json(read(nr[0], "run_id=" + nr[1] + "&break_id=brk_0000AB12")))).isEmpty();
+        error(read(nr[0], "run_id=" + nr[1] + "&break_id=../etc"), 422, "DOMAIN_INVALID");
+    }
+
     @Test
     void OM_10_emptyHistoryIsAnEmptyPage() throws Exception {
         UUID[] nr = loadedRun();

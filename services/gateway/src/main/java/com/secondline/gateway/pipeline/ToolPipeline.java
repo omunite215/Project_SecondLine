@@ -51,6 +51,9 @@ public class ToolPipeline {
     final InputSchemas schemas;
     final RunGuard guard;
     final PolicyClient policy;
+    /** OM-10: per-run monitors for policy-evaluated writes, and runs whose decision history lost an entry. */
+    private final java.util.concurrent.ConcurrentHashMap<UUID, Object> runLocks = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Set<UUID> historyGaps = java.util.concurrent.ConcurrentHashMap.newKeySet();
     final LedgerClient ledger;
     final DecisionLog log;
     final Clock clock;
@@ -115,8 +118,22 @@ public class ToolPipeline {
                     .put("status", "QUEUED").put("simulated", true), claims.runId());
         }
 
+        if ("full".equals(claims.controls()) && !"read".equals(route.risk())) {
+            // OM-10: one policy-evaluated write per run at a time, from context fetch to the decision log append, so a
+            // concurrent call can't be judged on a history that misses this one's outcome (security review of 821cce6).
+            synchronized (runLocks.computeIfAbsent(claims.runId(), k -> new Object())) {
+                return decideAndRoute(d, call, claims, route);
+            }
+        }
+        return decideAndRoute(d, call, claims, route);
+    }
+
+    private ToolResult decideAndRoute(Decision d, ToolCall call, RunClaims claims, ToolRoute route) {
         String bundleHash = null;
         if ("full".equals(claims.controls()) && !"read".equals(route.risk())) {
+            if (historyGaps.contains(claims.runId())) { // a lost entry: OPA would judge on an incomplete history
+                return d.deny(Stage.POLICY, new GatewayException(ErrorCode.RETRYABLE_UNAVAILABLE, "decision history incomplete"));
+            }
             PolicyDecision p;
             try {
                 p = policy.decide(runInput(claims), call.tool(), call.body(), policyContext(claims, call.body()));
@@ -194,7 +211,7 @@ public class ToolPipeline {
      */
     private ObjectNode policyContext(RunClaims c, JsonNode body) {
         ObjectNode ctx = Contracts.MAPPER.createObjectNode();
-        LedgerResponse recent = ledger.recentDecisions(c.ns(), c.runId());
+        LedgerResponse recent = ledger.recentDecisions(c.ns(), c.runId(), opaqueId(body.get("break_id")));
         JsonNode list = recent == null || recent.body() == null ? null : recent.body().get("decisions");
         if (recent.status() != 200 || list == null || !list.isArray()) throw unavailableContext();
         var out = ctx.putArray("recent_actions");
@@ -291,6 +308,8 @@ public class ToolPipeline {
                 log.record(claims.ns(), new DecisionLogEntry(UUID.randomUUID(), claims.runId(), call.tool(), actionId, breakId, actionType, decision,
                         code, claims.controls(), bundleHash, stage.wire(), clock.instant()));
             } catch (RuntimeException e) {
+                // An action decision the policy can't see later: in full, later policy calls on this run fail closed.
+                if (actionType != null && "full".equals(claims.controls())) historyGaps.add(claims.runId());
                 meters.counter("gateway.decision_log_missed", "stage", stage.wire()).increment();
                 AUDIT.error("decision log write failed decision={} stage={} run_id={} request_id={}", decision, stage.wire(),
                         claims.runId(), call.requestId());

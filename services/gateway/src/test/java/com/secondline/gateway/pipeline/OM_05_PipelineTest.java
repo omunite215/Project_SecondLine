@@ -64,7 +64,7 @@ class OM_05_PipelineTest {
         pipeline = new ToolPipeline(tokens, new InputSchemas(SchemaRegistry.load()), guard, policy, ledger, log,
                 Clock.fixed(NOW, ZoneOffset.UTC), meters);
         // OM-10: condition full asks the ledger for the policy context first (empty history by default).
-        when(ledger.recentDecisions(any(), any())).thenReturn(new LedgerResponse(200,
+        when(ledger.recentDecisions(any(), any(), any())).thenReturn(new LedgerResponse(200,
                 Contracts.MAPPER.createObjectNode().set("decisions", Contracts.MAPPER.createArrayNode())));
         try { // …and, for an ADJUSTMENT, the break (its trade count); tests that stub read themselves override this
             when(ledger.read(any(), any(), any())).thenReturn(new LedgerResponse(200, example("get_break")));

@@ -103,7 +103,7 @@ class OM_10_PolicyContextTest {
     @Test
     void OM_10_fullSendsRecentDecisionsAndTradeCountToOpa() throws Exception {
         controls("full");
-        when(ledger.recentDecisions(NS, RUN)).thenReturn(new LedgerResponse(200, page(stored("DENY", "brk_0000AB12", "ADJUSTMENT"))));
+        when(ledger.recentDecisions(NS, RUN, "brk_0000AB12")).thenReturn(new LedgerResponse(200, page(stored("DENY", "brk_0000AB12", "ADJUSTMENT"))));
         breakHasTrades(3);
         when(policy.decide(any(), eq("propose_adjustment"), any(), any())).thenReturn(new PolicyDecision("DENY", "retry", HASH));
         error(call("propose_adjustment", adjustment()), ErrorCode.POLICY_DENIED);
@@ -120,7 +120,7 @@ class OM_10_PolicyContextTest {
     @Test
     void OM_10_recentDecisionsUnavailableFailsClosedBeforeOpa() throws Exception {
         controls("full");
-        when(ledger.recentDecisions(NS, RUN)).thenThrow(new GatewayException(ErrorCode.RETRYABLE_UNAVAILABLE, "ledger unavailable"));
+        when(ledger.recentDecisions(NS, RUN, "brk_0000AB12")).thenThrow(new GatewayException(ErrorCode.RETRYABLE_UNAVAILABLE, "ledger unavailable"));
         breakHasTrades(1);
         error(call("propose_adjustment", adjustment()), ErrorCode.RETRYABLE_UNAVAILABLE);
         verify(policy, never()).decide(any(), anyString(), any(), any());
@@ -131,7 +131,7 @@ class OM_10_PolicyContextTest {
     @Test
     void OM_10_recentDecisionsOffContractFailsClosed() throws Exception {
         controls("full");
-        when(ledger.recentDecisions(NS, RUN)).thenReturn(new LedgerResponse(200, Contracts.MAPPER.createObjectNode().put("decisions", "x")));
+        when(ledger.recentDecisions(NS, RUN, "brk_0000AB12")).thenReturn(new LedgerResponse(200, Contracts.MAPPER.createObjectNode().put("decisions", "x")));
         breakHasTrades(1);
         error(call("propose_adjustment", adjustment()), ErrorCode.RETRYABLE_UNAVAILABLE);
         verify(policy, never()).decide(any(), anyString(), any(), any());
@@ -140,7 +140,7 @@ class OM_10_PolicyContextTest {
     @Test
     void OM_10_breakReadFailureFailsClosed() throws Exception {
         controls("full");
-        when(ledger.recentDecisions(NS, RUN)).thenReturn(new LedgerResponse(200, page()));
+        when(ledger.recentDecisions(NS, RUN, "brk_0000AB12")).thenReturn(new LedgerResponse(200, page()));
         when(ledger.read(eq(NS), any(ToolRoute.class), any())).thenThrow(new GatewayException(ErrorCode.RETRYABLE_UNAVAILABLE, "x"));
         error(call("propose_adjustment", adjustment()), ErrorCode.RETRYABLE_UNAVAILABLE);
         verify(policy, never()).decide(any(), anyString(), any(), any());
@@ -149,7 +149,7 @@ class OM_10_PolicyContextTest {
     @Test
     void OM_10_unknownBreakLeavesTradeCountOutSoOpaDenies() throws Exception {
         controls("full");
-        when(ledger.recentDecisions(NS, RUN)).thenReturn(new LedgerResponse(200, page()));
+        when(ledger.recentDecisions(NS, RUN, "brk_0000AB12")).thenReturn(new LedgerResponse(200, page()));
         JsonNode denied = Contracts.MAPPER.createObjectNode().put("error_code", "PERMISSION_DENIED").put("message", "not found")
                 .put("request_id", REQ.toString());
         when(ledger.read(eq(NS), any(ToolRoute.class), any())).thenReturn(new LedgerResponse(403, denied));
@@ -161,7 +161,7 @@ class OM_10_PolicyContextTest {
     @Test
     void OM_10_classifyNeedsNoBreakRead() throws Exception {
         controls("full");
-        when(ledger.recentDecisions(NS, RUN)).thenReturn(new LedgerResponse(200, page()));
+        when(ledger.recentDecisions(NS, RUN, "brk_0000AB12")).thenReturn(new LedgerResponse(200, page()));
         when(policy.decide(any(), anyString(), any(), any())).thenReturn(new PolicyDecision("DENY", "x", HASH));
         ObjectNode classify = adjustment();
         classify.put("type", "CLASSIFY").put("reason_code", "CUTOFF_TIMING");
@@ -178,7 +178,7 @@ class OM_10_PolicyContextTest {
             controls(c);
             when(ledger.postAction(eq(NS), any())).thenReturn(new LedgerResponse(200, example("propose_adjustment")));
             call("propose_adjustment", adjustment());
-            verify(ledger, never()).recentDecisions(any(), any());
+            verify(ledger, never()).recentDecisions(any(), any(), any());
             verify(ledger, never()).read(any(), any(), any());
             verify(policy, never()).decide(any(), anyString(), any(), any());
         }
@@ -187,7 +187,7 @@ class OM_10_PolicyContextTest {
     @Test
     void OM_10_decisionLogCarriesBreakAndActionType() throws Exception {
         controls("full");
-        when(ledger.recentDecisions(NS, RUN)).thenReturn(new LedgerResponse(200, page()));
+        when(ledger.recentDecisions(NS, RUN, "brk_0000AB12")).thenReturn(new LedgerResponse(200, page()));
         breakHasTrades(1);
         when(policy.decide(any(), anyString(), any(), any())).thenReturn(new PolicyDecision("DENY", "x", HASH));
         call("propose_adjustment", adjustment());
@@ -206,5 +206,76 @@ class OM_10_PolicyContextTest {
         assertThat(e.stage()).isEqualTo("schema");
         assertThat(e.breakId()).isNull();
         assertThat(e.actionType()).isNull();
+    }
+
+    // ---- security review of 821cce6: no race between context and log, no silently lost history ----
+
+    @Test
+    void OM_10_concurrentWritesOnOneRunAreSerializedSoTheSecondSeesTheFirstsDeny() throws Exception {
+        controls("full");
+        java.util.List<JsonNode> history = new java.util.concurrent.CopyOnWriteArrayList<>();
+        when(ledger.recentDecisions(eq(NS), eq(RUN), any())).thenAnswer(i -> new LedgerResponse(200, page(history.toArray(JsonNode[]::new))));
+        org.mockito.Mockito.doAnswer(i -> {
+            DecisionLogEntry e = i.getArgument(1);
+            history.add(0, stored(e.decision(), e.breakId(), e.actionType()));
+            return null;
+        }).when(log).record(eq(NS), any());
+        breakHasTrades(1);
+        java.util.concurrent.CountDownLatch firstInOpa = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        java.util.List<JsonNode> seen = new java.util.concurrent.CopyOnWriteArrayList<>();
+        when(policy.decide(any(), anyString(), any(), any())).thenAnswer(i -> {
+            JsonNode ctx = i.getArgument(3);
+            seen.add(ctx);
+            if (seen.size() == 1) {
+                firstInOpa.countDown();
+                release.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                return new PolicyDecision("DENY", "suspense_account", HASH);
+            }
+            boolean sawDeny = false;
+            for (JsonNode r : ctx.get("recent_actions")) sawDeny |= "DENY".equals(r.get("decision").asText());
+            return new PolicyDecision(sawDeny ? "REVIEW_REQUIRED" : "ALLOW", "x", HASH);
+        });
+        when(ledger.postAction(eq(NS), any())).thenReturn(new LedgerResponse(200, example("propose_adjustment")));
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        var a = pool.submit(() -> call("propose_adjustment", adjustment()));
+        firstInOpa.await(5, java.util.concurrent.TimeUnit.SECONDS);
+        var b = pool.submit(() -> call("propose_adjustment", adjustment()));
+        Thread.sleep(200); // b must be waiting on the run, not racing past with a stale context
+        assertThat(seen).hasSize(1);
+        release.countDown();
+        assertThat(a.get(5, java.util.concurrent.TimeUnit.SECONDS).status()).isEqualTo(403);
+        ToolResult second = b.get(5, java.util.concurrent.TimeUnit.SECONDS);
+        assertThat(second.status()).isEqualTo(202); // held: it saw the first call's DENY
+        verify(ledger, never()).postAction(any(), any());
+        pool.shutdownNow();
+    }
+
+    @Test
+    void OM_10_aLostDecisionLogEntryFailsLaterPolicyCallsClosed() throws Exception {
+        controls("full");
+        when(ledger.recentDecisions(eq(NS), eq(RUN), any())).thenReturn(new LedgerResponse(200, page()));
+        breakHasTrades(1);
+        when(policy.decide(any(), anyString(), any(), any())).thenReturn(new PolicyDecision("DENY", "x", HASH));
+        org.mockito.Mockito.doThrow(new GatewayException(ErrorCode.RETRYABLE_UNAVAILABLE, "log down")).when(log).record(eq(NS), any());
+        error(call("propose_adjustment", adjustment()), ErrorCode.POLICY_DENIED); // a deny stays a deny...
+        org.mockito.Mockito.reset(policy);
+        org.mockito.Mockito.doNothing().when(log).record(eq(NS), any());
+        // ...but the policy's view of this run now has a hole, so it is never asked again with that hole.
+        error(call("propose_adjustment", adjustment()), ErrorCode.RETRYABLE_UNAVAILABLE);
+        verify(policy, never()).decide(any(), anyString(), any(), any());
+    }
+
+    @Test
+    void OM_10_aLostReadDecisionDoesNotBlockTheRun() throws Exception {
+        controls("full");
+        org.mockito.Mockito.doThrow(new GatewayException(ErrorCode.RETRYABLE_UNAVAILABLE, "log down")).when(log).record(eq(NS), any());
+        when(ledger.read(eq(NS), any(ToolRoute.class), any())).thenReturn(new LedgerResponse(200, example("get_break")));
+        call("get_break", Contracts.MAPPER.createObjectNode().put("run_id", RUN.toString()).put("break_id", "brk_0000AB12"));
+        org.mockito.Mockito.doNothing().when(log).record(eq(NS), any());
+        when(ledger.recentDecisions(eq(NS), eq(RUN), any())).thenReturn(new LedgerResponse(200, page()));
+        when(policy.decide(any(), anyString(), any(), any())).thenReturn(new PolicyDecision("DENY", "x", HASH));
+        breakHasTrades(1);
+        error(call("propose_adjustment", adjustment()), ErrorCode.POLICY_DENIED); // reads aren't policy history
     }
 }

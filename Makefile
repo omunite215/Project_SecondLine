@@ -96,8 +96,10 @@ test-gateway: ## Gateway tests
 	@$(GRADLE) :services:gateway:test
 test-mcp: ## MCP adapter contract tests
 	$(call todo,OM-06)
-test-policy: ## opa test
-	$(call todo,OM-10)
+OPA_IMAGE ?= $(shell grep -m1 -o 'openpolicyagent/opa:[^ "]*' infra/compose/docker-compose.yml)
+test-policy: ## opa test: decision bundle + system.authz, in the compose-pinned OPA image (OM-10)
+	@python3 scripts/opa_bundle.py --check
+	@docker run --rm -v "$(CURDIR)/infra/opa:/policy:ro" $(OPA_IMAGE) test --bundle /policy/policies /policy/system
 test-int: ## Cross-service integration (Testcontainers)
 	$(call todo,OM-13)
 test-sec: ## Security tests T-SEC-*

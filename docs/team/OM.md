@@ -99,12 +99,13 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - done: T-SWE-02: 20 concurrent identical requests ⇒ exactly one business effect and identical responses; mixed payloads ⇒ conflicts; runs on Testcontainers Postgres in CI.
 
 ### OM-10 · OPA policy bundle (Rego v1) & policy tests
-- meta: P0 | M-3 | 2.5d | mcs | deps: OM-05, SH-05 | status: todo
+- meta: P0 | M-3 | 2.5d | mcs | deps: OM-05, SH-05 | status: review
 - refs: §11 §8 §10 | REQ-005 REQ-010 | T-SEC-02 | SEC-03 SEC-04 | F1 F2 | I4 I9 | RSK-07
 - skills: insecure-defaults
 - build: infra/opa/policies: default deny; decisions allow | deny | requires_review with reason codes; role/action matrix, per-break-type allowed actions, posting limits, permitted + suspense accounts, reference-data immutability, approval thresholds, toxic sequences (input carries the run's recent actions); bundle revision + hash returned in every decision; numbers come from SH-05, never invented.
 - done: `make test-policy` (opa test, ≥1 test per rule incl. default-deny) in CI; decisions carry the bundle hash; T-SEC-02 negative cases pass end-to-end through the gateway; hard legitimate cases still allowed (no block-everything).
 - notes: from OM-01 review (I5): in compose, OPA runs without --authentication/--authorization and Kafka is PLAINTEXT on the shared default network — any container can PUT /v1/policies or produce to outbox/receipt topics. Before OM-06 puts mcp-adapter/agent on that network: OPA token authz (or a policy-only network the agent can't reach) + separate compose networks; add a T-SEC test that the agent container can't reach OPA's write API.
+- evidence: SCRIPTED: make test-policy 54/54 (opa test: default deny, precedence, ADR-014 matrix, exact minor-unit rounding bound to 4100 + the break's currency/trades, no repeat adjustment per break, opaque FX rate ids, toxic sequences, legitimate cases still ALLOW; system.authz); gateway 90 (OM_10_PolicyContextTest 12 incl. per-run serialization + lost-entry fail-closed); ledger 232 (OM_10_DecisionReadTest 8); tests/infra 19/19 incl. test_om_10_policy_e2e 7/7 against core+app; 4 security-review rounds addressed; insecure-defaults audit NOT run (Workflow off in session); PLANNED: KG-04 FX thresholds; in-memory lock/gap → OM-12
 
 ### OM-11 · Maker-checker approvals bound to the action digest
 - meta: P0 | M-3 | 2d | mcs | learn | deps: OM-08 | status: todo
@@ -117,6 +118,7 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - refs: §11 §8 | REQ-008 | T-SEC-07 | SEC-13 | U11 | F9
 - build: Redis per-run counters (tool calls, wall time, cost units) + advisory halt:{run}; durable agent_runs.status checked inside the ledger commit transaction (authoritative); POST /internal/v1/runs/{id}:halt for the supervisor (service auth); monitor-degraded state when Kafka/supervisor is down restricts supervision-dependent actions (ADR-014). Limits from SH-10.
 - done: T-SEC-07: budget exceeded or halt ⇒ later calls RUN_HALTED; Redis down ⇒ the durable check still blocks; docs state that halts never undo earlier commits.
+- notes: from the OM-10 security review: ToolPipeline keeps a per-run lock for policy-evaluated writes and a "decision history incomplete" set in memory (single gateway instance only). Move both into ledger-backed run state here (e.g. a history_incomplete flag on agent_runs that the decisions GET and the policy context fail closed on, plus SELECT … FOR UPDATE on the run row instead of the JVM monitor), with a restart test.
 
 ### OM-13 · Transactional outbox & Kafka relay
 - meta: P1 | M-3 | 2d | mcs | learn | deps: OM-08 | status: todo

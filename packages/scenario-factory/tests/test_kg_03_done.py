@@ -68,6 +68,9 @@ def test_KG_03_no_side_channel_tells(index: int, which: tuple[str, str]) -> None
             assert len(e["fields"]["price"].split(".")[1]) == 8, e  # every confirm has 8 dp
         if e["kind"] == "SETTLEMENT_STATUS":
             assert "cutoff_time" in e["fields"], e  # every status names its cutoff
+    # Every world broker is listed, so being listed never marks the break counterparty.
+    assert len(s.bundle["counterparties"]) == 3
+    assert len(s.bundle["institutions"]) == 3
 
 
 def test_KG_03_make_factory_dev_writes_40(tmp_path: Path) -> None:

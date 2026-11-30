@@ -226,6 +226,19 @@ def test_KG_11_human_cannot_mutate_a_closed_break_and_agent_cannot_after_escalat
         ev("ledger.adjustment_posted", 3, aggregate="brk_R0000001", actor=HUMAN, tx=rounding_tx(ledger))
     )
     assert [a.invariant for a in after_close] == ["I10"]
+    s.process(ev("ledger.break_escalated", 1, aggregate="brk_R0000002"))
+    agent_after = s.process(ev("ledger.adjustment_posted", 2, aggregate="brk_R0000002", tx=rounding_tx(ledger)))
+    assert [a.invariant for a in agent_after] == ["I10"]
+
+
+@pytest.mark.parametrize("actor", ["svc_gateway01", "sys_ledger01", "gw_key0001"])
+def test_KG_11_unknown_actor_prefix_is_treated_as_an_agent(actor: str) -> None:
+    # review #58 finding 1: only the human allowlist (usr_) is exempt; an unexpected prefix fails closed
+    ledger = FakeLedger()
+    s, sink = sup(ledger=ledger)
+    s.process(ev("ledger.break_escalated", 1, aggregate="brk_T0000001"))
+    after = s.process(ev("ledger.adjustment_posted", 2, aggregate="brk_T0000001", actor=actor, tx=rounding_tx(ledger)))
+    assert [a.invariant for a in after] == ["I10"] and sink.halts == [RUN]
 
 
 def test_KG_11_unknown_event_types_are_counted() -> None:

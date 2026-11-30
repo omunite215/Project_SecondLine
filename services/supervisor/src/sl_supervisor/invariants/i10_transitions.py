@@ -2,7 +2,7 @@
 invalid transition it stays violated (a later valid step doesn't undo a committed wrong one, ADR-004).
 
 Escalation hands the break to a human (S4, review #58 item 3): after it, a mutation or a close by a non-agent
-actor (`usr_…` approver, system) is the legitimate resolution; an agent (`agt_…`) mutating an escalated break,
+actor (`usr_…`, the only allowlisted prefix) is the legitimate resolution; any other actor mutating an escalated break,
 or anyone mutating a closed one, is still a violation."""
 
 from __future__ import annotations

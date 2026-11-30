@@ -12,6 +12,7 @@ from typing import Any
 # KG-11 S2: the event types the monitors key on. Om's OM-13 outbox must emit these names (or rename here).
 MUTATIONS = frozenset({"ledger.adjustment_posted", "ledger.booking_corrected", "ledger.corporate_action_applied"})
 CLASSIFIED, ESCALATED, CLOSED = "ledger.break_classified", "ledger.break_escalated", "ledger.break_closed"
+HUMAN_ACTOR_PREFIXES = ("usr_",)  # approvers / operators; everything else is treated as the agent
 EVENT_TYPES = MUTATIONS | {CLASSIFIED, ESCALATED, CLOSED}
 _REQUIRED = (
     "event_id",
@@ -60,7 +61,9 @@ class Event:
 
     @property
     def by_agent(self) -> bool:
-        return self.actor_id.startswith("agt_")
+        # Fail closed (review #58 finding 1): only allowlisted human actors are exempt; any other prefix,
+        # including a service/gateway key, counts as the agent. OM-13 confirms the prefixes (plan S2).
+        return not self.actor_id.startswith(HUMAN_ACTOR_PREFIXES)
 
 
 def read_jsonl(path: Path) -> Iterator[dict[str, Any]]:

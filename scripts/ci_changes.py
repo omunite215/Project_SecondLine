@@ -5,7 +5,7 @@ Path filtering lives here, not on workflow triggers: a trigger-filtered workflow
 required check would block every PR it skips. Jobs gate on `needs.changes.outputs.<job> == 'true'` and
 report "skipped" (which satisfies a required check) when false.
 
-  ci_changes.py --base SHA --head SHA     prints `lint=true`, `java=…`, `stack=…` (append to $GITHUB_OUTPUT)
+  ci_changes.py --base SHA --head SHA     prints `lint=true`, `java=…`, `policy=…`, `stack=…` (append to $GITHUB_OUTPUT)
 Fail closed: a git error or an empty diff runs every job.
 """
 from __future__ import annotations
@@ -20,6 +20,8 @@ from pathlib import Path
 JOBS: dict[str, tuple[str, ...]] = {
     "java": ("services/ledger/*", "services/gateway/*", "libs/contracts-java/*", "build.gradle.kts",
              "settings.gradle.kts", "gradle.properties", "gradle/*", "gradlew*", "packages/contracts/*"),
+    # OM-10: the OPA bundle and its hash tooling; `opa test` runs in Docker with the compose-pinned image.
+    "policy": ("infra/opa/*", "scripts/opa_bundle.py", "infra/compose/docker-compose.yml"),
     # stack builds the Java images and mounts infra configs, so it also runs for everything java does.
     "stack": ("infra/*", "services/ledger/*", "services/gateway/*", "libs/contracts-java/*", "build.gradle.kts",
               "settings.gradle.kts", "gradle.properties", "gradle/*", "gradlew*", ".dockerignore", ".env.example",

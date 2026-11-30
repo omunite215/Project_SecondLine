@@ -1,0 +1,8 @@
+{
+ "bundle_hash": "sha256:27056797f8c4ced0646b2efb5bd7e52dd6d746c0c01c4edaa41f23836f8e1f90",
+ "files": [
+  ".manifest",
+  "secondline/data.json",
+  "secondline/decision.rego"
+ ]
+}

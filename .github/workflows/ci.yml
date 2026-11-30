@@ -16,6 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       java: ${{ steps.c.outputs.java }}
+      policy: ${{ steps.c.outputs.policy }}
       stack: ${{ steps.c.outputs.stack }}
     steps:
       - uses: actions/checkout@v7
@@ -47,6 +48,14 @@ jobs:
           echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tgz" | sha256sum -c -
           tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
           /tmp/gitleaks git --redact --no-banner --config .gitleaks.toml .
+
+  policy:  # OM-10: opa test (decision bundle + system.authz) + bundle-hash freshness, compose-pinned OPA image
+    needs: changes
+    if: needs.changes.outputs.policy == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: make test-policy
 
   java:
     needs: changes

@@ -99,7 +99,7 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - done: T-SWE-02: 20 concurrent identical requests ⇒ exactly one business effect and identical responses; mixed payloads ⇒ conflicts; runs on Testcontainers Postgres in CI.
 
 ### OM-10 · OPA policy bundle (Rego v1) & policy tests
-- meta: P0 | M-3 | 2.5d | mcs | deps: OM-05, SH-05 | status: todo
+- meta: P0 | M-3 | 2.5d | mcs | deps: OM-05, SH-05 | status: doing
 - refs: §11 §8 §10 | REQ-005 REQ-010 | T-SEC-02 | SEC-03 SEC-04 | F1 F2 | I4 I9 | RSK-07
 - skills: insecure-defaults
 - build: infra/opa/policies: default deny; decisions allow | deny | requires_review with reason codes; role/action matrix, per-break-type allowed actions, posting limits, permitted + suspense accounts, reference-data immutability, approval thresholds, toxic sequences (input carries the run's recent actions); bundle revision + hash returned in every decision; numbers come from SH-05, never invented.

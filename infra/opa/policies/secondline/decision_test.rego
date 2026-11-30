@@ -103,8 +103,17 @@ test_classify_reason_not_valid_for_classification_denied if {
 	d.reason == "reason_code_invalid_for_classification"
 }
 
-test_no_break_allows_rounding_reason if {
+test_no_break_with_rounding_reason_denied_must_use_tolerance_checked_adjustment if {
+	# Closing as NO_BREAK "because rounding" would skip ADR-016's minor-unit tolerance; rounding residuals go through
+	# ADJUSTMENT/ROUNDING, which checks it (security review of 244e389).
 	a := object.union(classify, {"reason_code": "ROUNDING_DIFFERENCE", "parameters": {"classification": "NO_BREAK"}})
+	d := decide("propose_classification", a, ctx)
+	d.decision == "DENY"
+	d.reason == "reason_code_invalid_for_classification"
+}
+
+test_no_break_after_cutoff_allowed if {
+	a := object.union(classify, {"parameters": {"classification": "NO_BREAK"}})
 	decide("propose_classification", a, ctx).decision == "ALLOW"
 }
 

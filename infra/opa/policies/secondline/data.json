@@ -7,8 +7,7 @@
    "PARTIAL_SETTLEMENT"
   ],
   "NO_BREAK": [
-   "CUTOFF_TIMING",
-   "ROUNDING_DIFFERENCE"
+   "CUTOFF_TIMING"
   ]
  },
  "minor_units": {

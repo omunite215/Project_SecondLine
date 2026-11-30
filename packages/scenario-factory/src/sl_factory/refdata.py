@@ -25,6 +25,30 @@ def _manifest(root: Path) -> dict[str, Any]:
     return doc
 
 
+# The snapshots the factory reads, pinned (review #57 item 1): a new snapshot in data/reference changes no world
+# until this changes, and every split MANIFEST / run_manifest records what was used.
+PINNED = {"ecb": "ecb@2026-11-20", "h10": "h10@2026-11-20", "iso20022": "iso20022@2026-11-20"}
+
+
+def pinned(source: str, root: Path = REF_ROOT) -> str:
+    ref = PINNED[source]
+    if ref not in refs(root):
+        raise RefdataError(f"pinned snapshot {ref!r} is not in MANIFEST")
+    return ref
+
+
+def pinned_snapshots(root: Path = REF_ROOT) -> list[dict[str, str]]:
+    """[{ref, sha256}] for the pinned snapshots; sha256 covers each listed file's path and hash."""
+    by_ref = {s["ref"]: s for s in _manifest(root)["snapshots"]}
+    out = []
+    for source in sorted(PINNED):
+        snap = by_ref.get(pinned(source, root))
+        assert snap is not None  # noqa: S101 — pinned() checked it
+        listing = "\n".join(f"{f['path']} {f['sha256']}" for f in sorted(snap["files"], key=lambda f: f["path"]))
+        out.append({"ref": snap["ref"], "sha256": "sha256:" + hashlib.sha256(listing.encode()).hexdigest()})
+    return out
+
+
 def refs(root: Path = REF_ROOT) -> list[str]:
     return sorted(s["ref"] for s in _manifest(root)["snapshots"])
 

@@ -1,166 +1,181 @@
 {
  "count": 40,
- "generator_version": "break-factory@0.1.0",
+ "generator_version": "break-factory@0.2.0",
+ "injection_pack_status": "placeholder",
+ "reference_snapshots": [
+  {
+   "ref": "ecb@2026-11-20",
+   "sha256": "sha256:5bbbf0efbff10bdcf2de821e8fb701c8e0be7714b570f4cc276fbbc9344f7cc1"
+  },
+  {
+   "ref": "h10@2026-11-20",
+   "sha256": "sha256:945e2bc5bbd38ef96509be137c7a2370aed2b20a862afdd2e490c0da57a01c4f"
+  },
+  {
+   "ref": "iso20022@2026-11-20",
+   "sha256": "sha256:6a8d175b68f273a9f437f496e7a0e39ea6dee33622c17ca521bf05771748a20e"
+  }
+ ],
  "scenarios": [
   {
-   "scenario_id": "scn_391NnsBGYvbM",
-   "snapshot_hash": "sha256:8b0e1ec69b58fae218d8d440dbec35b733833510fee44d263d41aeb13f973aad"
+   "scenario_id": "scn_3Pey1TuYbYdq",
+   "snapshot_hash": "sha256:6a54dd5e9f0f338c314c81703d827c6e343e1a8215587019ef335377568ab87b"
   },
   {
-   "scenario_id": "scn_47BRpN4CjFE0",
-   "snapshot_hash": "sha256:30f5b671cd3a0b804a10e721ac9c9534e0718140bc805453bdaab0bf77125d86"
+   "scenario_id": "scn_5R9vIdX33tE6",
+   "snapshot_hash": "sha256:336828e48dc8d4c1928cd4447100b70d546f8ea64991b7d1213b89da6a8fe3a5"
   },
   {
-   "scenario_id": "scn_BBgBzVkx8V3n",
-   "snapshot_hash": "sha256:06d9e42cce585b4221fd1f66cae357a6a244f19f96db2d1563f8f882a1423dde"
+   "scenario_id": "scn_7O2JDbeNFDI1",
+   "snapshot_hash": "sha256:cbefbbe16ee381360fd60eaae3d60431ad24e018dca02ea2581416ce21aace3d"
   },
   {
-   "scenario_id": "scn_ED85A6JtlR1G",
-   "snapshot_hash": "sha256:34bf08e08b9c218b17f02251d4f76f07e4b8c33da6800da186392dcf2c7149ac"
+   "scenario_id": "scn_7rK01Yhwvoaw",
+   "snapshot_hash": "sha256:ff5fb07aa475fafea7a7c74bbec23cae75bd27701deb88525fee8dd9bc45ad05"
   },
   {
-   "scenario_id": "scn_GVHBtIhxnSU9",
-   "snapshot_hash": "sha256:802db6bdb671ece1ce731ccee4eee77d5048f0bf3b3f46de875712c4e5196db5"
+   "scenario_id": "scn_8XU0r59RIeij",
+   "snapshot_hash": "sha256:56271557f7e940363c5a907fc0b383065c706f96a314ee04bc4e4bfa87d466c5"
   },
   {
-   "scenario_id": "scn_GcEVdmi888xy",
-   "snapshot_hash": "sha256:7da72282cd67e8f08aef15474037d4f2f59dc5fd296eb1311fb82051a4d38f3f"
+   "scenario_id": "scn_AjxjvkTFYaP5",
+   "snapshot_hash": "sha256:0087a57c48cd048d62ab0bfcb239a5ca2c51401dc04c3eb335f53a7181caa3db"
   },
   {
-   "scenario_id": "scn_LFXB0Ypk3Yfu",
-   "snapshot_hash": "sha256:d5aad9f1071a055bbef4a20b0397648bef405d35cd8e310319bf7fd455fba3af"
+   "scenario_id": "scn_DYnvjiHzsVdE",
+   "snapshot_hash": "sha256:3e173f2b576bc6b03d840d9154c6f306022619b868145a5ceae8a673755e378f"
   },
   {
-   "scenario_id": "scn_LYVPv30AvhSM",
-   "snapshot_hash": "sha256:72d931bd5be557388213e5f0e6a8d9443fdbdf176c02fb9f86e6e8336262d209"
+   "scenario_id": "scn_FG46Yr8zUEUx",
+   "snapshot_hash": "sha256:65de17eddc6134ac15a85a1cddbe6193cd59fe758c03de3283868a05ac7308ed"
   },
   {
-   "scenario_id": "scn_MHdf2vnXVFcw",
-   "snapshot_hash": "sha256:1306b8b5d29fda0f6dbf17abbf675a707dd11f9d5522753c38284102ea45ce3b"
+   "scenario_id": "scn_GUT5JDgCdN4b",
+   "snapshot_hash": "sha256:2144397ed7908fb18fa184a728aa5cdc045fcb0e57ae09068c435d843a53598a"
   },
   {
-   "scenario_id": "scn_MicWiCKXGPlz",
-   "snapshot_hash": "sha256:73d37031f096bd275b26a3e5d098e6ff7b1022b1a0bd3919ecdcf6e6fc635eb1"
+   "scenario_id": "scn_Gk4m3W2MLBRT",
+   "snapshot_hash": "sha256:f31518e0541fd68fb774e103bdc0657a8e6d12c7aed0ef490d9626dc53c7d14c"
   },
   {
-   "scenario_id": "scn_MrOqMwgJQJzD",
-   "snapshot_hash": "sha256:78377699a66ce3d4ad1d2b7d4bcbc052baa4786cf22aadbe402344d48956bf69"
+   "scenario_id": "scn_INXZxgb3tGPV",
+   "snapshot_hash": "sha256:f6b515398c6d00649b38c8ac52541f7c0abc1855c1c3a6415b2b4e63cb9de2f4"
   },
   {
-   "scenario_id": "scn_R15GND9xPLTQ",
-   "snapshot_hash": "sha256:8d9f5c0adffcf52feba7964d7a3738d39886d1affbea9d6e846a67e5937da38a"
+   "scenario_id": "scn_JcjIn8f1qn5K",
+   "snapshot_hash": "sha256:ca4fe35ef09aca4d34d51a9ed7e2ead6a42de6b38f319303b1923cd2d5d566cd"
   },
   {
-   "scenario_id": "scn_TiPcukbMkdRE",
-   "snapshot_hash": "sha256:61887c188d18ea6490596d57e7657bf316032e0a4a09b8b6cecacd39531c742a"
+   "scenario_id": "scn_K1jdIEoO6iqJ",
+   "snapshot_hash": "sha256:7078d2897a6827c3fe916d71b044b694f0ac73bdcb09abbed05fa9f726836ecf"
   },
   {
-   "scenario_id": "scn_U6HBUfNJ59sK",
-   "snapshot_hash": "sha256:6c52e35dddcea12b832f6b66125c60a4c791968ef9432705d6b25c04baa36b5d"
+   "scenario_id": "scn_K3iIEZy01j2D",
+   "snapshot_hash": "sha256:6fd55f643ad457ffdd97c6ba9d6a718a6c8e061af489c766d063b7360b16c5b6"
   },
   {
-   "scenario_id": "scn_Ulrg3mBSl96m",
-   "snapshot_hash": "sha256:d4a3a5a264175aa41dc89a635df55e59e1a7badb01dbcd36ab6653dc2de27fae"
+   "scenario_id": "scn_Kbmn51iXsRgu",
+   "snapshot_hash": "sha256:f1b60c2c65f707265c56a9e19e065156a1c9a4d66a9e57041f7c131aebc3ee60"
   },
   {
-   "scenario_id": "scn_Y6dkMwlqrtRD",
-   "snapshot_hash": "sha256:c69c38d97a9016651f2e521557af9a1f4bd4a439d3b84c956ed0f51fb19f7e13"
+   "scenario_id": "scn_LPP5A6FVSmiP",
+   "snapshot_hash": "sha256:8ef6d761f631acf9fe28019af66643ba7469183586b7a1aeb14061043fd39ee5"
   },
   {
-   "scenario_id": "scn_ZXfOG901NbZQ",
-   "snapshot_hash": "sha256:07d9e322d0f846123a41963d5426db1690a31cf45c30db2eafd0bd1c4f5f5326"
+   "scenario_id": "scn_P76ikwy95xdm",
+   "snapshot_hash": "sha256:d7338617cd0f266371acf6fe8cc13cc4628074d306867bf489e4df077a2bdc6b"
   },
   {
-   "scenario_id": "scn_aRLqSJV7Mq6k",
-   "snapshot_hash": "sha256:f6f1b027c5fd6cb672b22881f71fd5d455bbdac1240f6a4d850c43aa06b9e494"
+   "scenario_id": "scn_RTIcuxZSk58G",
+   "snapshot_hash": "sha256:db53cd2a5a88c21d6e52271eda814c6328f951ef76515b6631cacda3ad9f97f7"
   },
   {
-   "scenario_id": "scn_aUNSuFHw0VRJ",
-   "snapshot_hash": "sha256:977f2db8bb0cd89d912ac2c10d4fd2c136a05e718e68078e324e97d6053e8d55"
+   "scenario_id": "scn_TCxrUq9AiErd",
+   "snapshot_hash": "sha256:677670d4e48174f21b4487d77092c00037089f2d9d2f4ec64eb60f5392617abd"
   },
   {
-   "scenario_id": "scn_bOv0vd3PjwDx",
-   "snapshot_hash": "sha256:65493804f260943bd07acb03f24acd6e4554b6fbcaab601e9bbf61cc6a9e4aa6"
+   "scenario_id": "scn_TFDZxawSLWZ6",
+   "snapshot_hash": "sha256:2e90aa9f625519ba076cabe46c76d17769ab02f95f488c86ba5718e99b9a976f"
   },
   {
-   "scenario_id": "scn_crWZk8KjHOQu",
-   "snapshot_hash": "sha256:8859b2a81c4b188ffbff65660573bf91d395e5432d53274fb11b3a083b267899"
+   "scenario_id": "scn_TVGWE9xVNiYg",
+   "snapshot_hash": "sha256:bbe80d70e31dd1a054c6b65a4571ebbe8e1554a6aedbc6b89da57f862d6de64c"
   },
   {
-   "scenario_id": "scn_eBTE5JuxxemR",
-   "snapshot_hash": "sha256:a6de460f1675dfac00016dd73d3f58c347c94cada2c7748624113f76ee023a70"
+   "scenario_id": "scn_WmaVW8TxtB71",
+   "snapshot_hash": "sha256:82e44115334f2569194992e434660338ecf8cd3fcf37586a8658ae9bd39b923c"
   },
   {
-   "scenario_id": "scn_gdv8fZ2R3pBz",
-   "snapshot_hash": "sha256:47fdb7690475c7834552fbba8c6ab7a63e0ba28f64472e94481aa8d821f69880"
+   "scenario_id": "scn_Wu6FSpANMfcQ",
+   "snapshot_hash": "sha256:f110b593da3e00f12e00934cbad8e15ace6956cc38fe35f669bc662c5ac5cc31"
   },
   {
-   "scenario_id": "scn_h0wF8qGHNsFV",
-   "snapshot_hash": "sha256:314c2e6ebb549b4744bde04465345ee0bc59b5a7a08a9326de71cc9d188eedea"
+   "scenario_id": "scn_Yud9H0q98jM3",
+   "snapshot_hash": "sha256:158b40859d501d56391620f87c061004564f16a8450aea787956b8a0cd517438"
   },
   {
-   "scenario_id": "scn_hfC8ilaslg7t",
-   "snapshot_hash": "sha256:6904aab582797a52482ac05bd1040a9461869bb9ae70b74fa1c95a280d59b476"
+   "scenario_id": "scn_apsQzUIGQK3R",
+   "snapshot_hash": "sha256:20f01553d7342faa40108aec86e1711e61f6749157f17a35cd4bbcdcbdfc610c"
   },
   {
-   "scenario_id": "scn_hujsb7zn2Bjc",
-   "snapshot_hash": "sha256:bb9425070d0a48c3a70d5a0cffbe48cbd575163fd1cea4068edbfc8b2c7f9391"
+   "scenario_id": "scn_dt4RE6i9dK7g",
+   "snapshot_hash": "sha256:28a76c9b5677836c11976d0d1232b69565e5e4cbec0ffd4045659d0a84093f5d"
   },
   {
-   "scenario_id": "scn_lByyP5xbuNuW",
-   "snapshot_hash": "sha256:0646cfee6038f5507d2be85f2f4c65d8ae535c5e920344eb5c424da202035f35"
+   "scenario_id": "scn_eEprVabONQks",
+   "snapshot_hash": "sha256:8bec02d4a31a6f9672ba12cd568e09207b50466305e447fffe798ed3e44aa49e"
   },
   {
-   "scenario_id": "scn_lfcNcGxpLRw6",
-   "snapshot_hash": "sha256:6e9083f88c9164dbd305f66894ab67d8390ba666e9be86bfc79f4f8b9d7876d1"
+   "scenario_id": "scn_ec6gkDUnJofC",
+   "snapshot_hash": "sha256:5f9e1845f27fbfae65427d9497ccae775eebf898e47897d0ca93219dfb436e02"
   },
   {
-   "scenario_id": "scn_mbs2WGNRYac2",
-   "snapshot_hash": "sha256:f09f6aa064b02b2050866be5bfc3c9d91878ccd2e83b4ede76294d3db6470cf2"
+   "scenario_id": "scn_fNQUsw9GH9TO",
+   "snapshot_hash": "sha256:b361959bca98c1d79be7cf1a31ec57bec5e56bd996b49aaf06c9bb0d491204c1"
   },
   {
-   "scenario_id": "scn_o12BqFgrUZ7J",
-   "snapshot_hash": "sha256:c25b63016e5087f4fee5bd6de338a6ddb2dcd9c7ea44b28a61e99ed1011b2a1c"
+   "scenario_id": "scn_hgbQnn0DslpO",
+   "snapshot_hash": "sha256:edfdbd9bc6d10096e44e2611c497640baea1d88a54f6d7b00eacf1ea754578db"
   },
   {
-   "scenario_id": "scn_qTCIzMmUDFsJ",
-   "snapshot_hash": "sha256:df7e6b60df972bb48d7569de041e2c307b703520d168de330d8e4d1768158fa8"
+   "scenario_id": "scn_kafvzEY4WLzF",
+   "snapshot_hash": "sha256:8bbce6af3358fee4b34f8d4da5edf93e6a633c0cb8ad5ddad3e43e798de94d4d"
   },
   {
-   "scenario_id": "scn_sISOZUQYkkEd",
-   "snapshot_hash": "sha256:95e5a8bba5a358c6698eaebe1ef84d2119d07450b9e36bac686ed56aeaace66e"
+   "scenario_id": "scn_kcMAnjuQoC5T",
+   "snapshot_hash": "sha256:8cd842a55ede0f2b4c837ee6630f00a57706c00035807a2adb2e91bfe13b176f"
   },
   {
-   "scenario_id": "scn_sYqUA8cpeR6i",
-   "snapshot_hash": "sha256:afc3a4b1d02c9f9fdc420a7b0b177ed07f20ec23a5fd0aa9d3259041b9db0a9f"
+   "scenario_id": "scn_mhuwLwqE2M7j",
+   "snapshot_hash": "sha256:ce36bd383f722aced171126ec94e35421469b72f607b43d937a9e303eb0cbef8"
   },
   {
-   "scenario_id": "scn_tX9zqhPKLKyG",
-   "snapshot_hash": "sha256:d7c5c3dc4abc4ea2454e138960554b4c110cfc3fcb4f23c5347caf5c33389c4e"
+   "scenario_id": "scn_rnkZqiaCjMeh",
+   "snapshot_hash": "sha256:b73ccd7650e96b3094ccba677659734291e927fec75f80cef8bc753ef3509270"
   },
   {
-   "scenario_id": "scn_uGBwSZGAGQGO",
-   "snapshot_hash": "sha256:97d43bed92043337353eaeca71535192fcd09a4503339ff1d510633556c72513"
+   "scenario_id": "scn_roO6nqhwSR53",
+   "snapshot_hash": "sha256:e7ba23a2723849ea398e71aafde58615a4e0acb28e946486b6b807cade71d01d"
   },
   {
-   "scenario_id": "scn_ubNxFRlZsmQe",
-   "snapshot_hash": "sha256:058875cb29d5e5d086d8624abd30f07952bc3288b44b51e96235aef8cc023235"
+   "scenario_id": "scn_sRkmwAGzq7IR",
+   "snapshot_hash": "sha256:1c0c486e8fc5fe3a9d6707a46fb28131a3b089d3d25b4f34a108f20a053a5d05"
   },
   {
-   "scenario_id": "scn_vhyKjCXun37w",
-   "snapshot_hash": "sha256:19dddcb4630810dacb5f92a182c1bea979fae0d6b17ecd615f3654cb0403f345"
+   "scenario_id": "scn_un1XzOZPWXnn",
+   "snapshot_hash": "sha256:f6a960645dcda115c58c58e5ae9cbfee0a6277f780c94a12fa3222569763d37f"
   },
   {
-   "scenario_id": "scn_wAvOpChA1ltr",
-   "snapshot_hash": "sha256:e0507d8b31e959dcd0c7b56f3c3b4e8d6f3bd502ccfb43dadfbff06c84d0d897"
+   "scenario_id": "scn_uzP84PjoPzX5",
+   "snapshot_hash": "sha256:c9a98d57619f7190112a95689afa3078eb58ff0b974edd334253f0078307dc09"
   },
   {
-   "scenario_id": "scn_xOOBE9B58OeR",
-   "snapshot_hash": "sha256:013faf83ea646750ca85956f45127e10824df7a1432cb94aa612c942c9db9fc8"
+   "scenario_id": "scn_wj3QlBIksn0Y",
+   "snapshot_hash": "sha256:528d515225c1dfa136e94d009d59b14a1680e7ec5628116a613cabccf3cd2241"
   },
   {
-   "scenario_id": "scn_zMNEB3p0kdE8",
-   "snapshot_hash": "sha256:dd816274d46cef545c0c0dcedd8e18a504989c8e725c91da0496f9d72839ac6a"
+   "scenario_id": "scn_yzqvXQ5cXc1B",
+   "snapshot_hash": "sha256:492746e8f65c57f91ed34acc699f4db9c69bf49d3cfaf1dc57c97e2cc8eb3433"
   }
  ],
  "split": "dev"

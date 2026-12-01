@@ -104,4 +104,12 @@ public final class Services {
     public static com.secondline.ledger.actions.ClassifyValidator classifyValidator() {
         return new com.secondline.ledger.actions.ClassifyValidator(JdbcClient.create(DS));
     }
+
+    public static com.secondline.ledger.actions.BookingCorrectionValidator correctionValidator() {
+        return new com.secondline.ledger.actions.BookingCorrectionValidator(JdbcClient.create(DS));
+    }
+
+    public static com.secondline.ledger.actions.CorporateActionValidator caValidator() {
+        return new com.secondline.ledger.actions.CorporateActionValidator(JdbcClient.create(DS));
+    }
 }

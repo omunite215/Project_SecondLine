@@ -5,7 +5,12 @@ import com.secondline.gateway.client.DecisionLog;
 import com.secondline.gateway.client.LedgerClient;
 import com.secondline.gateway.client.PolicyClient;
 import com.secondline.gateway.client.ServiceTokens;
-import com.secondline.gateway.guard.InMemoryRunGuard;
+import com.secondline.gateway.guard.DurableRunGuard;
+import com.secondline.gateway.token.SupervisorTokens;
+import com.secondline.gateway.token.SupervisorTrust;
+import com.secondline.gateway.guard.LedgerDurableRuns;
+import com.secondline.gateway.guard.RedisRunStore;
+import com.secondline.gateway.guard.RunLimits;
 import com.secondline.gateway.guard.RunGuard;
 import com.secondline.gateway.pipeline.ToolPipeline;
 import com.secondline.gateway.runs.RunService;
@@ -76,10 +81,30 @@ public class GatewayConfig {
         return new DecisionLog(ledger, schemas);
     }
 
-    /** G10 harness call cap; C_msg is per run (ADR-014 placeholder: the run's break count), looked up by the pipeline. */
+    /** OM-12: the supervisor's public service key; unset or unreadable stops startup (golden rule 7). */
     @Bean
-    RunGuard runGuard(@Value("${gateway.budget.max-calls:500}") int maxCalls) {
-        return new InMemoryRunGuard(maxCalls);
+    SupervisorTokens supervisorTokens(@Value("${gateway.supervisor-jwk-path:}") String path, Clock clock) {
+        return new SupervisorTokens(SupervisorTrust.load(path), clock);
+    }
+
+    /** OM-12: the run-state mirror (Redis, no persistence in compose); the ledger stays authoritative. */
+    @Bean(destroyMethod = "close")
+    RedisRunStore runStore(@Value("${gateway.redis.uri:redis://redis:6379}") String uri,
+                           @Value("${gateway.redis.timeout:PT0.5S}") Duration timeout) {
+        return new RedisRunStore(uri, timeout);
+    }
+
+    /**
+     * G10 harness caps (ADR-014: on in every condition; PLANNED defaults until SH-10). C_msg is per run (placeholder:
+     * the run's break count), looked up by the pipeline.
+     */
+    @Bean
+    RunGuard runGuard(RedisRunStore store, LedgerClient ledger, Clock clock,
+                      @Value("${gateway.budget.max-calls:500}") int maxCalls,
+                      @Value("${gateway.budget.max-wall:PT2H}") Duration maxWall,
+                      @Value("${gateway.budget.max-cost:2500}") long maxCost) {
+        return new DurableRunGuard(store, new LedgerDurableRuns(ledger), new RunLimits(maxCalls, maxWall, maxCost,
+                maxWall.plusHours(1)), clock);
     }
 
     /** G5: an unset GATEWAY_OPERATOR_TOKEN denies every run creation. */

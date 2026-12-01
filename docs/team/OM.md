@@ -59,6 +59,20 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - done: load → export → hash identical across two loads and both machines; a bundle containing a truth field is rejected; read endpoints contract-tested against openapi/ledger-internal.yaml; KG-06 consumes the export.
 - evidence: ledger 208/208 + contracts-java 36/36 (gradle 2026-11-01); tests/kit 239 OK; contracts-check OK; board-check OK; T_EVAL_03_minimalBundleMatchesGoldenVector: Java state hash == Python vector sha256:8f8c6722…ae9e; OM_04_ReadContractTest: 11 read routes validate; leakage-auditor x2 + contract-guardian findings fixed; PENDING: Kunal's Mac run (both machines), KG-06 consumes vector, leakage-check is TODO(KG-05)
 
+### OM-28 · contracts-java ships no privileged schemas
+- meta: P0 | M-1 | 0.5d | deps: OM-02, OM-04, KG-05 | status: todo
+- refs: §9 §11 §15 | REQ-006 | T-SEC-06 | SEC-11
+- skills: insecure-defaults
+- build: found by the KG-05 leakage scan (PR #55 review, 2026-11-30). `libs/contracts-java` bundles every schema under `contracts/` as a jar resource, so the `x-privileged` schemas (`scenario/truth.schema.json`, `manifest.schema.json`, `run_manifest.schema.json`) and an `SLCANARY-` string end up in the ledger and gateway jars and images. That conflicts with golden rule 4 and with KG-01's split, which keeps the same schemas out of the unprivileged Python images. Fix: (1) exclude `x-privileged` schemas from the jar resources; (2) generate at build time a names-only truth-key denylist (truth.schema property names minus WorldBundle names), which OM-04's BundleGuard reads instead of truth.schema; (3) the build fails if an `x-privileged` schema or any `SLCANARY` string reaches `build/resources/main`.
+- done: failing-first OM_28_* tests: the jar listing has no `x-privileged` schema and no `SLCANARY` bytes; BundleGuard still rejects every truth key (OM-04 tests green); `./gradlew build && make leakage-check` reports no contracts-java findings.
+
+### OM-29 · break_type enum out of unprivileged contracts
+- meta: P0 | M-1 | 0.5d | deps: SH-02, KG-05 | status: todo
+- refs: §9 §15 | REQ-006 | T-DOM-03 T-SEC-06 | SEC-11
+- skills: insecure-defaults
+- build: found by the KG-05 leakage scan (PR #55, currently waived in scripts/leakage.py). The B1–B8 `break_type` enum sits in unprivileged `packages/contracts/common.schema.json` and is generated into `sl_contracts` and contracts-java. Separately, `scenario/manifest.schema.json`'s description names the excluded truth fields. Fix: move the enum to `truth.schema.json` `$defs` (only privileged schemas use it) and reword the manifest description. This is a contract change, so it needs a version bump, `make codegen`, a `/handoff` (the factory then imports it from `sl_contracts_privileged`) and approval from both. Then remove the four leakage waivers.
+- done: `make leakage-check` passes with the four waivers deleted; contracts-check, test-py, test-factory and ledger tests green; handoff note filed.
+
 ## M-2 Real agent (tool boundary)
 
 ### OM-05 · Gateway: REST tool API, run tokens, OPA hook, decision log
@@ -114,11 +128,12 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - done: T-SEC-04: expired approval, changed payload or bumped state_version ⇒ no commit (APPROVAL_EXPIRED / STATE_CONFLICT); same-identity approval rejected.
 
 ### OM-12 · Run budgets, halt flags, degraded mode
-- meta: P1 | M-3 | 1.5d | mcs | deps: OM-05 | status: todo
+- meta: P1 | M-3 | 1.5d | mcs | deps: OM-05 | status: review
 - refs: §11 §8 | REQ-008 | T-SEC-07 | SEC-13 | U11 | F9
-- build: Redis per-run counters (tool calls, wall time, cost units) + advisory halt:{run}; durable agent_runs.status checked inside the ledger commit transaction (authoritative); POST /internal/v1/runs/{id}:halt for the supervisor (service auth); monitor-degraded state when Kafka/supervisor is down restricts supervision-dependent actions (ADR-014). Limits from SH-10.
+- build: Redis per-run counters (tool calls, wall time, cost units) + advisory halt:{run}; durable agent_runs.status (authoritative; the in-commit check is `RunState.requireActive`, called by OM-08's action commit — deferred to OM-08); POST /internal/v1/ns/{ns}/runs/{run_id}:halt on the gateway for the supervisor (own Ed25519 service key; ADR-014 Addendum B); monitor-degraded state when Kafka/supervisor is down restricts supervision-dependent actions (ADR-014) — deferred to OM-13 (needs Kafka). Limits from SH-10.
 - done: T-SEC-07: budget exceeded or halt ⇒ later calls RUN_HALTED; Redis down ⇒ the durable check still blocks; docs state that halts never undo earlier commits.
 - notes: from the OM-10 security review: ToolPipeline keeps a per-run lock for policy-evaluated writes and a "decision history incomplete" set in memory (single gateway instance only). Move both into ledger-backed run state here (e.g. a history_incomplete flag on agent_runs that the decisions GET and the policy context fail closed on, plus SELECT … FOR UPDATE on the run row instead of the JVM monitor), with a restart test.
+- evidence: T-SEC-07: OM_12_DurableRunGuardTest 13 (budget calls/wall/cost ⇒ durable RUN_HALTED; supervisor halt monitor/full not off; Redis down ⇒ durable halt still blocks; restart forgets no halt; cold-call ledger blip retried; wall from agent_runs.created_at; admit returns halt atomically), OM_12_RedisRunStoreTest 5 (real Redis), OM_12_LedgerDurableRunsTest 4, OM_12_HaltControllerTest 3; ledger OM_12_RunStateTest 7 (durable, monotonic trigger, never undoes commits, requireActive) + e2e gateway↔real ledger halt 423; make test-gateway 124/0, make test-ledger 249/0. Deferred: in-commit check (OM-08 calls RunState.requireActive), degraded mode (OM-13)
 
 ### OM-13 · Transactional outbox & Kafka relay
 - meta: P1 | M-3 | 2d | mcs | learn | deps: OM-08 | status: todo

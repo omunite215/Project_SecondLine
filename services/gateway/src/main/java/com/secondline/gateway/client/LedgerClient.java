@@ -88,6 +88,22 @@ public class LedgerClient {
         return call(json(Http.uri(base, "/internal/v1/ns/" + ns + "/decisions"), entry), "decision log", ns);
     }
 
+    /** OM-12: the run's durable status (ledger-internal GET …/runs/{run_id}). */
+    public LedgerResponse runStatus(UUID ns, UUID runId) {
+        return call(HttpRequest.newBuilder(Http.uri(base, "/internal/v1/ns/" + ns + "/runs/" + runId)).GET(), "run state", ns);
+    }
+
+    /** OM-12: durable halt (idempotent; the ledger keeps the first reason). */
+    public LedgerResponse haltRun(UUID ns, UUID runId, JsonNode haltRequest) {
+        return call(json(Http.uri(base, "/internal/v1/ns/" + ns + "/runs/" + runId + ":halt"), haltRequest), "run state", ns);
+    }
+
+    /** OM-12: a decision-log write for this run was lost; the ledger's flag makes the policy context fail closed. */
+    public LedgerResponse markHistoryIncomplete(UUID ns, UUID runId) {
+        return call(HttpRequest.newBuilder(Http.uri(base, "/internal/v1/ns/" + ns + "/runs/" + runId + ":history-incomplete"))
+                .POST(HttpRequest.BodyPublishers.noBody()), "run state", ns);
+    }
+
     private HttpRequest.Builder json(java.net.URI uri, JsonNode body) {
         return HttpRequest.newBuilder(uri).header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(CanonicalJson.canonicalize(body), StandardCharsets.UTF_8));

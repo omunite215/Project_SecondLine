@@ -29,7 +29,6 @@ import com.secondline.gateway.client.LedgerClient;
 import com.secondline.gateway.client.LedgerResponse;
 import com.secondline.gateway.client.PolicyClient;
 import com.secondline.gateway.client.PolicyDecision;
-import com.secondline.gateway.guard.InMemoryRunGuard;
 import com.secondline.gateway.route.ToolRoute;
 import com.secondline.gateway.schema.InputSchemas;
 import com.secondline.gateway.token.RunClaims;
@@ -55,7 +54,7 @@ class OM_10_PolicyContextTest {
 
     @BeforeEach
     void wire() {
-        pipeline = new ToolPipeline(tokens, new InputSchemas(SchemaRegistry.load()), new InMemoryRunGuard(100), policy, ledger, log,
+        pipeline = new ToolPipeline(tokens, new InputSchemas(SchemaRegistry.load()), com.secondline.gateway.guard.Guards.memory(100), policy, ledger, log,
                 Clock.fixed(NOW, ZoneOffset.UTC), new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
     }
 
@@ -69,7 +68,7 @@ class OM_10_PolicyContextTest {
     }
 
     static JsonNode page(JsonNode... entries) {
-        ObjectNode p = Contracts.MAPPER.createObjectNode();
+        ObjectNode p = Contracts.MAPPER.createObjectNode().put("history_incomplete", false); // OM-12: the ledger always sends it
         var arr = p.putArray("decisions");
         for (JsonNode e : entries) arr.add(e);
         return p;

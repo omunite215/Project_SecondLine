@@ -8,8 +8,10 @@ dependencies {
     implementation(libs.spring.boot.starter.actuator)
     implementation(libs.nimbus.jose.jwt)
     implementation(libs.tink)
+    implementation(libs.lettuce.core) // OM-12 run budgets/halt mirror in Redis
     implementation(libs.micrometer.tracing.bridge.otel)
     testImplementation(libs.opentelemetry.sdk.testing)
+    testImplementation(libs.testcontainers.junit.jupiter) // OM-12: one Redis container for RedisRunStore
     testImplementation("org.yaml:snakeyaml") // version from the Boot BOM; reads ledger-internal.yaml in a parity test
 }
 

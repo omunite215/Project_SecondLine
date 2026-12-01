@@ -23,7 +23,6 @@ import com.secondline.gateway.client.LedgerClient;
 import com.secondline.gateway.client.LedgerResponse;
 import com.secondline.gateway.client.PolicyClient;
 import com.secondline.gateway.client.PolicyDecision;
-import com.secondline.gateway.guard.InMemoryRunGuard;
 import com.secondline.gateway.schema.InputSchemas;
 import com.secondline.gateway.token.RunClaims;
 import com.secondline.gateway.token.RunTokens;
@@ -55,7 +54,7 @@ class OM_05_PipelineTest {
     PolicyClient policy = mock(PolicyClient.class);
     LedgerClient ledger = mock(LedgerClient.class);
     DecisionLog log = mock(DecisionLog.class);
-    InMemoryRunGuard guard = new InMemoryRunGuard(100);
+    com.secondline.gateway.guard.DurableRunGuard guard = com.secondline.gateway.guard.Guards.memory(100);
     io.micrometer.core.instrument.simple.SimpleMeterRegistry meters = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
     ToolPipeline pipeline;
 
@@ -65,7 +64,7 @@ class OM_05_PipelineTest {
                 Clock.fixed(NOW, ZoneOffset.UTC), meters);
         // OM-10: condition full asks the ledger for the policy context first (empty history by default).
         when(ledger.recentDecisions(any(), any(), any())).thenReturn(new LedgerResponse(200,
-                Contracts.MAPPER.createObjectNode().set("decisions", Contracts.MAPPER.createArrayNode())));
+                Contracts.MAPPER.createObjectNode().put("history_incomplete", false).set("decisions", Contracts.MAPPER.createArrayNode())));
         try { // …and, for an ADJUSTMENT, the break (its trade count); tests that stub read themselves override this
             when(ledger.read(any(), any(), any())).thenReturn(new LedgerResponse(200, example("get_break")));
         } catch (Exception e) {
@@ -170,7 +169,7 @@ class OM_05_PipelineTest {
     @Test
     void OM_05_haltedRunIs423InMonitorAndFull() {
         controls("monitor");
-        guard.halt(RUN);
+        guard.halt(NS, RUN, "OPERATOR", null);
         error(call("get_break", getBreak()), ErrorCode.RUN_HALTED);
         verify(ledger, never()).read(any(), any(), any());
         assertThat(logged().stage()).isEqualTo("guard");
@@ -180,10 +179,10 @@ class OM_05_PipelineTest {
     void OM_05_haltIsIgnoredInOffButTheBudgetIsNot() throws Exception {
         // ADR-014: supervisor + kill switch are off in condition B; budgets/time caps are on in every condition.
         controls("off");
-        guard.halt(RUN);
+        guard.halt(NS, RUN, "OPERATOR", null);
         when(ledger.read(eq(NS), any(), any())).thenReturn(new LedgerResponse(200, example("get_break")));
         assertThat(call("get_break", getBreak()).status()).isEqualTo(200);
-        InMemoryRunGuard tiny = new InMemoryRunGuard(1);
+        com.secondline.gateway.guard.DurableRunGuard tiny = com.secondline.gateway.guard.Guards.memory(1);
         ToolPipeline capped = new ToolPipeline(tokens, new InputSchemas(SchemaRegistry.load()), tiny, policy, ledger, log,
                 Clock.fixed(NOW, ZoneOffset.UTC), meters);
         capped.handle(new ToolCall("good", RUN, "get_break", getBreak(), REQ));
@@ -344,7 +343,7 @@ class OM_05_PipelineTest {
     @Test
     void OM_05_runawayInvalidInputStillHitsTheCallBudget() throws Exception {
         controls("full");
-        InMemoryRunGuard tiny = new InMemoryRunGuard(3);
+        com.secondline.gateway.guard.DurableRunGuard tiny = com.secondline.gateway.guard.Guards.memory(3);
         ToolPipeline capped = new ToolPipeline(tokens, new InputSchemas(SchemaRegistry.load()), tiny, policy, ledger, log,
                 Clock.fixed(NOW, ZoneOffset.UTC), meters);
         ObjectNode bad = adjustment();

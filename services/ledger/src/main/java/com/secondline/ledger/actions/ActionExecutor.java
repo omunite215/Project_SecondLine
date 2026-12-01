@@ -65,7 +65,7 @@ public class ActionExecutor {
                           EvidenceValidator evidence, ClassifyValidator classify, AdjustmentValidator adjustment,
                           BookingCorrectionValidator correction, CorporateActionValidator corporateAction,
                           IdempotencyGuard idempotency, ApprovalCheck approvals, ReceiptWriter receipts, OutboxWriter outbox,
-                          AdjustmentHandler adjustmentHandler) {
+                          AdjustmentHandler adjustmentHandler, BookingCorrectionHandler correctionHandler) {
         this.jdbc = jdbc;
         this.tx = tx;
         this.namespaces = namespaces;
@@ -83,6 +83,7 @@ public class ActionExecutor {
         handlers.put(ActionType.ESCALATE, StatusOnlyHandlers.ESCALATE);
         handlers.put(ActionType.CLASSIFY, StatusOnlyHandlers.CLASSIFY);
         handlers.put(ActionType.ADJUSTMENT, adjustmentHandler);
+        handlers.put(ActionType.BOOKING_CORRECTION, correctionHandler);
     }
 
     /** Returns the decision_receipt of the commit. */

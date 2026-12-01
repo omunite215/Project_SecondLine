@@ -1,8 +1,8 @@
-# Handoff: Om → Kunal · contracts 2.4.0 for OM-29 (break_type out of unprivileged contracts)
+# Handoff: Om → Kunal · contracts 2.5.0 for OM-29 (break_type out of unprivileged contracts)
 Branch `om/OM-29-break-type-privileged` · §9 §15 · ADR-015 · REQ-006 · T-DOM-03 T-SEC-06 · SEC-11 · found by your KG-05 scan (#55)
 
 ## What changed
-- `VERSION` **2.4.0** (minor). It skips 2.2.0 (#81, OM-16) and 2.3.0 (#82, OM-10), which are in flight; whichever lands later rebases its VERSION line.
+- `VERSION` **2.5.0** (minor). It skips 2.2.0 (#81, OM-16), 2.3.0 (#82, OM-10) and 2.4.0 (#83, OM-15), which are in flight; whichever lands later rebases its VERSION line.
 - The B1–B8 `break_type` enum moved from `common.schema.json#/$defs/break_type` to **`scenario/run_manifest.schema.json#/$defs/break_type`** (x-privileged). `run_manifest.properties.break_type` and `truth.schema.json` ref it there.
   - Not `truth.schema.json $defs` as the card said: truth already refs run_manifest, and a run_manifest → truth ref made datamodel-codegen emit a shared `scenario/_internal.py` (RunManifest, Truth, BreakType) into the **unprivileged** `sl_contracts`. `test_OM_29_generated_unprivileged_python_has_no_break_type` now guards that.
 - `scenario/manifest.schema.json` description no longer names the excluded truth fields.

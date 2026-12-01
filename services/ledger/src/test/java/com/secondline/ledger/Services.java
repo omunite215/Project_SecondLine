@@ -92,4 +92,12 @@ public final class Services {
     public static com.secondline.ledger.actions.EvidenceValidator evidenceValidator() {
         return new com.secondline.ledger.actions.EvidenceValidator(JdbcClient.create(DS));
     }
+
+    public static com.secondline.ledger.actions.Breaks breaks() {
+        return new com.secondline.ledger.actions.Breaks(JdbcClient.create(DS));
+    }
+
+    public static com.secondline.ledger.actions.AdjustmentValidator adjustmentValidator() {
+        return new com.secondline.ledger.actions.AdjustmentValidator(JdbcClient.create(DS));
+    }
 }

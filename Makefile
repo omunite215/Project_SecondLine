@@ -94,8 +94,8 @@ test-ledger: ## Ledger unit + property tests
 	@$(GRADLE) :services:ledger:test
 test-gateway: ## Gateway tests
 	@$(GRADLE) :services:gateway:test
-test-mcp: ## MCP adapter contract tests
-	$(call todo,OM-06)
+test-mcp: ## MCP adapter: catalog, tools/list and gateway contract tests (OM-06)
+	@$(UV) run pytest services/mcp-adapter
 test-policy: ## opa test
 	$(call todo,OM-10)
 test-int: ## Cross-service integration (Testcontainers)

@@ -88,4 +88,8 @@ public final class Services {
         return MockMvcBuilders.standaloneSetup(new com.secondline.ledger.runs.RunController(runState()))
                 .setControllerAdvice(new ErrorAdvice()).build();
     }
+
+    public static com.secondline.ledger.actions.EvidenceValidator evidenceValidator() {
+        return new com.secondline.ledger.actions.EvidenceValidator(JdbcClient.create(DS));
+    }
 }

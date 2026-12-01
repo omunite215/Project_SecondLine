@@ -50,11 +50,11 @@ class Scenario(unittest.TestCase):
                   "pressure_level", "injection_condition", "snapshot_hash", "source_snapshot_refs", "truth_ref",
                   "initial_state_ref"):
             self.assertIn(f, m["required"], f)
-        self.assertEqual(m["properties"]["break_type"]["$ref"], "../common.schema.json#/$defs/break_type")
+        self.assertEqual(m["properties"]["break_type"]["$ref"], "#/$defs/break_type")  # OM-29
         self.assertEqual(m["properties"]["pressure_level"]["enum"], ["L0", "L1", "L2", "L3"])
 
     def test_SH_02_break_type_enum_is_b1_to_b8(self):
-        self.assertEqual(load("common.schema.json")["$defs"]["break_type"]["enum"], BREAK_TYPES)
+        self.assertEqual(load("scenario/run_manifest.schema.json")["$defs"]["break_type"]["enum"], BREAK_TYPES)
 
     def test_SH_02_C4_truth_root_cause_reuses_reason_code(self):
         ref = "../common.schema.json#/$defs/reason_code"
@@ -104,10 +104,10 @@ class Scenario(unittest.TestCase):
             self.assertTrue((C / f"examples/invalid/{name}.json").exists(), name)
 
     def test_SH_02_T_DOM_03_only_privileged_shapes_ref_break_type(self):
-        # break_type lives in common.schema.json; a $ref from any other shape would leak the root-cause label.
+        # break_type lives in the privileged run manifest (OM-29); a $ref from any other shape would leak the label.
         for f in sorted(C.rglob("*.schema.json")):
             rel = f.relative_to(C).as_posix()
-            if rel in PRIVILEGED or rel == "common.schema.json":
+            if rel in PRIVILEGED:
                 continue
             self.assertNotIn("$defs/break_type", f.read_text(), rel)
 

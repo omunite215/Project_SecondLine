@@ -1,6 +1,8 @@
 # Handoff: Om → Kunal · contracts 2.1.0 for OM-05 (gateway)
 Branch `om/OM-05-gateway` (stacked on `om/OM-04-ledger-reads`, i.e. on #37 2.0.0) · §8 §11 · ADR-013 ADR-014 · REQ-004 REQ-005
 
+**Update 2026-12-01:** SH-08 (#33) took 2.1.0 and OM-16 (#81) 2.2.0 on main first, so this lands as an additive **2.3.0**. Every in-flight claim after it moves up one when it merges (OM-10 → 2.4.0, OM-15 → 2.5.0, …); each PR renumbers at its own merge.
+
 ## What changed (additive on 2.0.0, so a minor bump)
 - `runs/run_request.schema.json`: requires **`scenario_id`** (opaque_id; the run token carries it) and **`manifest_ref`** (passed on to the ledger run registry).
 - `common.schema.json`:

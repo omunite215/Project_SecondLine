@@ -54,7 +54,10 @@ class DecisionLog(unittest.TestCase):
             self.assertIn(status, block, status)
 
     def test_OM_05_version(self):
-        self.assertEqual((C / "VERSION").read_text().strip(), "2.1.0")
+        # OM-05 landed as 2.3.0 (SH-08 took 2.1.0 and OM-16 2.2.0 on main first); later additive minors stay 2.x.
+        major, minor, _ = map(int, (C / "VERSION").read_text().strip().split("."))
+        self.assertEqual(major, 2)
+        self.assertGreaterEqual(minor, 3)
 
 
 if __name__ == "__main__":

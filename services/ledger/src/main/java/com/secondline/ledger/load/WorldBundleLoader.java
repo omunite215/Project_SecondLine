@@ -74,7 +74,7 @@ public class WorldBundleLoader {
                 return new LoadResult(ns, snapshot, row.stateVersion(), true);
             }
             write(ns, bundle);
-            namespaces.markLoaded(ns, snapshot);
+            namespaces.markLoaded(ns, snapshot, bundle.get("scenario_id").asText());
             return new LoadResult(ns, snapshot, row.stateVersion(), false);
         }));
     }

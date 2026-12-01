@@ -55,6 +55,15 @@ class OM_08_SchemaTest {
                 .hasMessageContaining("permission denied");
     }
 
+    /** D7(c): the §12 envelope names the scenario; the loader records it once, from the bundle. */
+    @Test
+    void OM_08_loadRecordsTheScenarioOnce() throws Exception {
+        UUID[] nr = OM_05_DecisionLogTest.loadedRun();
+        assertThat(query(app(), "SELECT scenario_id FROM ledger.namespaces WHERE ns = ?", nr[0])).isEqualTo("scn_0000A001");
+        assertThatThrownBy(() -> exec(app(), "UPDATE ledger.namespaces SET scenario_id = 'scn_0000A002' WHERE ns = ?", nr[0]))
+                .hasMessageContaining("write-once");
+    }
+
     @Test
     void OM_08_breakStatusOnlyMovesForward() throws Exception {
         UUID[] nr = OM_05_DecisionLogTest.loadedRun();

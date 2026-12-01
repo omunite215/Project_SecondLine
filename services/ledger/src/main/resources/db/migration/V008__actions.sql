@@ -68,3 +68,18 @@ BEGIN
 END $$;
 CREATE TRIGGER breaks_guard BEFORE UPDATE ON ledger.breaks
     FOR EACH ROW EXECUTE FUNCTION ledger.break_guard();
+
+-- OM-08 D7(c): the §12 envelope names the scenario. The loader records it from the bundle, once (like snapshot_id).
+ALTER TABLE ledger.namespaces ADD COLUMN scenario_id text NULL CHECK (scenario_id ~ '^scn_[0-9A-Za-z]{8,32}$'),
+    ADD CHECK (status <> 'LOADED' OR scenario_id IS NOT NULL);
+GRANT UPDATE (scenario_id) ON ledger.namespaces TO ledger_app;
+
+CREATE FUNCTION ledger.namespace_scenario_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.scenario_id IS NOT NULL AND NEW.scenario_id IS DISTINCT FROM OLD.scenario_id THEN
+        RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'namespace scenario_id is write-once (ADR-015)';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER namespaces_scenario_guard BEFORE UPDATE ON ledger.namespaces
+    FOR EACH ROW EXECUTE FUNCTION ledger.namespace_scenario_guard();

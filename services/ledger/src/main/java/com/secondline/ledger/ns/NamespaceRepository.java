@@ -48,9 +48,15 @@ public class NamespaceRepository {
                 .orElseThrow(() -> new LedgerException(ErrorCode.PERMISSION_DENIED, "namespace not available"));
     }
 
-    public void markLoaded(UUID ns, String snapshotId) {
-        jdbc.sql("UPDATE ledger.namespaces SET snapshot_id = ?, status = 'LOADED', loaded_at = now() WHERE ns = ?")
-                .params(snapshotId, ns).update();
+    public void markLoaded(UUID ns, String snapshotId, String scenarioId) {
+        jdbc.sql("UPDATE ledger.namespaces SET snapshot_id = ?, scenario_id = ?, status = 'LOADED', loaded_at = now() WHERE ns = ?")
+                .params(snapshotId, scenarioId, ns).update();
+    }
+
+    /** The scenario the loaded bundle named (OM-08 D7(c): the §12 envelope's scenario_id). */
+    public String scenarioId(UUID ns) {
+        return jdbc.sql("SELECT scenario_id FROM ledger.namespaces WHERE ns = ?").param(ns).query(String.class).optional()
+                .orElseThrow(() -> new LedgerException(ErrorCode.PERMISSION_DENIED, "namespace not available"));
     }
 
     /** Next ns state version; call once per committed domain transaction, inside it (OM-08). */

@@ -112,4 +112,23 @@ public final class Services {
     public static com.secondline.ledger.actions.CorporateActionValidator caValidator() {
         return new com.secondline.ledger.actions.CorporateActionValidator(JdbcClient.create(DS));
     }
+
+    public static com.secondline.ledger.actions.ActionExecutor executor(com.secondline.ledger.actions.OutboxWriter outbox) {
+        JdbcClient jdbc = JdbcClient.create(DS);
+        return new com.secondline.ledger.actions.ActionExecutor(jdbc, TX, namespaces(), runState(), breaks(), evidenceValidator(),
+                classifyValidator(), adjustmentValidator(), correctionValidator(), caValidator(),
+                com.secondline.ledger.actions.IdempotencyGuard.PASS_THROUGH, com.secondline.ledger.actions.ApprovalCheck.NONE_YET,
+                new com.secondline.ledger.actions.ReceiptWriter(jdbc), outbox);
+    }
+
+    /** OM-08: POST …/actions with the real ErrorAdvice and the real outbox. */
+    public static MockMvc actionsMvc() {
+        return actionsMvc(new com.secondline.ledger.actions.JdbcOutboxWriter(JdbcClient.create(DS)));
+    }
+
+    /** OM-08: the same route with a given outbox writer (a failing one proves the rollback). */
+    public static MockMvc actionsMvc(com.secondline.ledger.actions.OutboxWriter outbox) {
+        return MockMvcBuilders.standaloneSetup(new com.secondline.ledger.actions.ActionController(executor(outbox)))
+                .setControllerAdvice(new ErrorAdvice()).build();
+    }
 }

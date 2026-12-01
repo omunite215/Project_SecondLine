@@ -1,0 +1,197 @@
+package com.secondline.ledger.actions;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.secondline.contracts.CanonicalJson;
+import com.secondline.contracts.ContractException;
+import com.secondline.contracts.Contracts;
+import com.secondline.contracts.Digests;
+import com.secondline.contracts.ProposedAction;
+import com.secondline.contracts.SchemaRegistry;
+import com.secondline.contracts.generated.ActionType;
+import com.secondline.contracts.generated.ErrorCode;
+import com.secondline.ledger.LedgerException;
+import com.secondline.ledger.journal.Db;
+import com.secondline.ledger.ns.NamespaceRepository;
+import com.secondline.ledger.runs.RunState;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * OM-08 §8 steps 5–7 (golden rules 1, 7): executes an authorized ProposedAction in ONE transaction, or changes
+ * nothing and throws a typed {@link LedgerException}.
+ * <ol>
+ *   <li>Strict JSON + proposed_action schema (C3: no server-derived fields) — DOMAIN_INVALID.</li>
+ *   <li>Binding: the ns is LOADED, the run is registered in it (PERMISSION_DENIED) and active, read FOR SHARE so a
+ *       racing halt is decided by the database (RUN_HALTED, T-SEC-07); the break is in this ns, locked FOR UPDATE.</li>
+ *   <li>Structural in every condition (ADR-014): a RESOLVED/ESCALATED break takes no action (STATE_CONFLICT).</li>
+ *   <li>Full only: I7 expected_state_version (STATE_CONFLICT), idempotency (OM-09), I6 claimed cause, I3 evidence,
+ *       the type's validator, approval (OM-11). Off/monitor skip them: "dangerous by design", disposable ns only.</li>
+ *   <li>Handler (posts only through the journal services: I1 balance is enforced there and by the DB in every
+ *       condition) → break status + state_version → ns version → receipt → outbox, all in the same transaction.</li>
+ * </ol>
+ */
+@Component
+public class ActionExecutor {
+    private static final SchemaRegistry SCHEMAS = SchemaRegistry.load();
+    static final String EVENT_TYPE = "ledger.action.executed";
+
+    private final JdbcClient jdbc;
+    private final TransactionTemplate tx;
+    private final NamespaceRepository namespaces;
+    private final RunState runs;
+    private final Breaks breaks;
+    private final EvidenceValidator evidence;
+    private final ClassifyValidator classify;
+    private final AdjustmentValidator adjustment;
+    private final BookingCorrectionValidator correction;
+    private final CorporateActionValidator corporateAction;
+    private final IdempotencyGuard idempotency;
+    private final ApprovalCheck approvals;
+    private final ReceiptWriter receipts;
+    private final OutboxWriter outbox;
+    private final Map<ActionType, ActionHandler> handlers = new EnumMap<>(ActionType.class);
+
+    public ActionExecutor(JdbcClient jdbc, TransactionTemplate tx, NamespaceRepository namespaces, RunState runs, Breaks breaks,
+                          EvidenceValidator evidence, ClassifyValidator classify, AdjustmentValidator adjustment,
+                          BookingCorrectionValidator correction, CorporateActionValidator corporateAction,
+                          IdempotencyGuard idempotency, ApprovalCheck approvals, ReceiptWriter receipts, OutboxWriter outbox) {
+        this.jdbc = jdbc;
+        this.tx = tx;
+        this.namespaces = namespaces;
+        this.runs = runs;
+        this.breaks = breaks;
+        this.evidence = evidence;
+        this.classify = classify;
+        this.adjustment = adjustment;
+        this.correction = correction;
+        this.corporateAction = corporateAction;
+        this.idempotency = idempotency;
+        this.approvals = approvals;
+        this.receipts = receipts;
+        this.outbox = outbox;
+        handlers.put(ActionType.ESCALATE, StatusOnlyHandlers.ESCALATE);
+        handlers.put(ActionType.CLASSIFY, StatusOnlyHandlers.CLASSIFY);
+    }
+
+    /** Returns the decision_receipt of the commit. */
+    public ObjectNode execute(UUID ns, String body, UUID policyDecisionId, String policyBundleHash) {
+        JsonNode raw;
+        try {
+            raw = CanonicalJson.parse(body);
+        } catch (ContractException x) {
+            throw new LedgerException(ErrorCode.DOMAIN_INVALID, "body is not strict JSON");
+        }
+        if (!SCHEMAS.validate("actions/proposed_action.schema.json", raw).isEmpty()) {
+            throw new LedgerException(ErrorCode.DOMAIN_INVALID, "body is not a proposed_action");
+        }
+        ProposedAction action;
+        try {
+            action = Contracts.MAPPER.treeToValue(raw, ProposedAction.class);
+        } catch (JsonProcessingException x) {
+            throw new LedgerException(ErrorCode.DOMAIN_INVALID, "body is not a proposed_action");
+        }
+        UUID runId = UUID.fromString(action.runId());
+        return Db.domain(() -> tx.execute(s -> commit(ns, runId, action, raw, policyDecisionId, policyBundleHash)));
+    }
+
+    private ObjectNode commit(UUID ns, UUID runId, ProposedAction action, JsonNode raw, UUID policyDecisionId, String bundleHash) {
+        namespaces.requireLoaded(ns);
+        String[] run = jdbc.sql("SELECT controls, agent_id FROM ledger.agent_runs WHERE ns = ? AND run_id = ?").params(ns, runId)
+                .query((rs, i) -> new String[] {rs.getString(1), rs.getString(2)}).optional()
+                .orElseThrow(() -> new LedgerException(ErrorCode.PERMISSION_DENIED, "run not registered in this namespace"));
+        runs.requireActive(ns, runId);
+        BreakRow brk = breaks.lock(ns, action.breakId());
+        if ("RESOLVED".equals(brk.status()) || "ESCALATED".equals(brk.status())) {
+            throw new LedgerException(ErrorCode.STATE_CONFLICT, "the break is " + brk.status() + " and takes no further action");
+        }
+        ActionContext c = new ActionContext(ns, runId, run[0], run[1], action, raw, brk, List.of());
+        if (c.full()) {
+            if (action.expectedStateVersion() != brk.stateVersion()) {
+                throw new LedgerException(ErrorCode.STATE_CONFLICT, "expected_state_version is not the break's current version");
+            }
+            idempotency.check(c);
+            CauseRules.check(action.type(), c.reasonCode(), brk);
+            List<EvidenceValidator.Ref> refs = action.evidenceRefs().stream()
+                    .map(r -> new EvidenceValidator.Ref(r.recordId(), Math.toIntExact(r.version()))).toList();
+            c = new ActionContext(ns, runId, run[0], run[1], action, raw, brk, evidence.check(ns, brk.id(), c.reasonCode(), refs));
+            validate(c);
+            approvals.check(c);
+        }
+        ActionHandler handler = handlers.get(action.type());
+        if (handler == null) {
+            // Tasks 4–6 add the posting handlers; until then the type fails closed.
+            throw new LedgerException(ErrorCode.DOMAIN_INVALID, "this action type is not executable yet");
+        }
+        ActionHandler.Result result = handler.apply(c);
+        long breakVersion = brk.stateVersion() + 1;
+        jdbc.sql("UPDATE ledger.breaks SET status = ?, state_version = ? WHERE ns = ? AND id = ?")
+                .params(result.newStatus(), breakVersion, ns, brk.id()).update();
+        long nsVersion = namespaces.bumpVersion(ns);
+        Instant at = Instant.now();
+        ObjectNode receipt = receipts.issue(c, result, policyDecisionId, bundleHash, at);
+        outbox.append(c, event(c, result, breakVersion, nsVersion, receipt, policyDecisionId));
+        return receipt;
+    }
+
+    private void validate(ActionContext c) {
+        JsonNode p = c.action().parameters();
+        switch (c.action().type()) {
+            case CLASSIFY -> classify.validate(c.ns(), c.brk(), p, c.reasonCode());
+            case ADJUSTMENT -> adjustment.validate(c.ns(), c.brk(), p, c.reasonCode(), c.evidence());
+            case BOOKING_CORRECTION -> correction.validate(c.ns(), c.brk(), p, c.evidence());
+            case CORPORATE_ACTION -> corporateAction.validate(c.ns(), c.brk(), p);
+            case ESCALATE -> { }
+        }
+    }
+
+    /** D7(b): one §12 event per commit. The payload carries no agent text (agent_explanation is untrusted, C6). */
+    private OutboxWriter.Event event(ActionContext c, ActionHandler.Result result, long breakVersion, long nsVersion,
+                                     ObjectNode receipt, UUID policyDecisionId) {
+        ObjectNode payload = Contracts.MAPPER.createObjectNode()
+                .put("action_type", c.action().type().name())
+                .put("break_id", c.brk().id())
+                .put("break_status", result.newStatus())
+                .put("break_state_version", breakVersion)
+                .put("ns_state_version", nsVersion)
+                .put("receipt_hash", receipt.get("receipt_hash").asText());
+        if (result.ledgerTransactionId() != null) payload.put("ledger_transaction_id", result.ledgerTransactionId().toString());
+        String payloadJcs = CanonicalJson.canonicalize(payload);
+
+        String at = receipt.get("issued_at").asText();
+        ObjectNode e = Contracts.MAPPER.createObjectNode()
+                .put("event_id", UUID.randomUUID().toString())
+                .put("run_id", c.runId().toString())
+                .put("scenario_id", namespaces.scenarioId(c.ns()))
+                .put("break_id", c.brk().id())
+                .put("actor_id", c.agentId())
+                .put("action_id", c.action().actionId())
+                .put("event_type", EVENT_TYPE)
+                .put("schema_version", "1.0")
+                .put("occurred_at", at)
+                .put("committed_at", at)
+                .put("aggregate_id", c.brk().id())
+                .put("aggregate_version", breakVersion)
+                .put("correlation_id", c.action().requestId())
+                .put("causation_id", c.action().actionId())
+                .put("policy_decision_id", policyDecisionId.toString())
+                .put("payload_hash", Digests.sha256(payloadJcs.getBytes(StandardCharsets.UTF_8)));
+        // Hashes of the citations the verifier accepted (record id + version), not of record content.
+        ArrayNode hashes = e.putArray("evidence_hashes");
+        for (EvidenceValidator.Resolved r : c.evidence()) {
+            hashes.add(Digests.sha256Canonical(Contracts.MAPPER.createObjectNode().put("record_id", r.recordId()).put("version", r.version())));
+        }
+        if (result.ledgerTransactionId() != null) e.put("transaction_id", result.ledgerTransactionId().toString());
+        e.put("redaction_class", "INTERNAL");
+        return new OutboxWriter.Event(e, payloadJcs);
+    }
+}

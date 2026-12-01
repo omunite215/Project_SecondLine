@@ -19,7 +19,12 @@ com.secondline.ledger
   web/           ErrorAdvice: every error is a contracts error_response                    [built]
   runs/          RunState (durable run control: status / halt / history_incomplete,      [built]
                  requireActive for OM-08's commit) · RunController (GET, :halt, :history-incomplete) — OM-12
-  verify/        pre-commit validators, one per action type (§8 step 5)
+  actions/       OM-08 write path. ActionController (POST /internal/v1/ns/{ns}/actions, X-Policy-Decision-Id /
+                 X-Policy-Bundle-Hash) → ActionExecutor (ONE transaction: binding, run FOR SHARE, break FOR UPDATE,
+                 full-only I7/I6/I3/type validator/approval, handler, versions, receipt, outbox) · validators:
+                 Evidence, Adjustment, Classify, BookingCorrection, CorporateAction, CauseRules · ReceiptWriter
+                 (unsigned per-run chain, advisory lock per run) · JdbcOutboxWriter (ledger.action.executed) ·
+                 hooks IdempotencyGuard (OM-09) / ApprovalCheck (OM-11)                      [in progress]
   approvals/     maker-checker bound to ActionDigest (ADR-011)
   idempotency/   UNIQUE(actor_scope, operation_type, key) + payload digest
   outbox/ receipts/   same-transaction outbox; per-run receipt hash chain
@@ -33,7 +38,8 @@ resources/db/migration/   V###__*.sql (.claude/rules/migrations.md)
   V001 namespaces · V002 domains + reference data · V003 operational records · V004 two ledgers,
   deferred balance triggers (P0002 cash / P0003 securities), immutability triggers (P0001), positions ·
   V005 ns lifecycle + write-once snapshot, committed_version stamped by trigger, refs, evidence/break
-  columns, agent_runs, canary CHECKs · V006 policy_decisions · V007 agent_runs run control (one-way trigger)
+  columns, agent_runs, canary CHECKs · V006 policy_decisions · V007 agent_runs run control (one-way trigger) · V008 outbox_events, receipts (chain), break
+  transitions forward-only, write-once namespaces.scenario_id
 ```
 ## DB roles (ADR-019)
 `ledger_migrator` owns schema `ledger`; Flyway runs only in the one-shot `ledger-migrate` compose service

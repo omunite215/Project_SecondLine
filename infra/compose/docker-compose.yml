@@ -4,7 +4,7 @@ name: secondline
 
 services:
   postgres:
-    image: postgres:17.11-alpine
+    image: postgres:17.12-alpine
     profiles: [core]
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?run make bootstrap}
@@ -37,7 +37,7 @@ services:
       retries: 30
 
   opa:
-    image: openpolicyagent/opa:1.22.3-static
+    image: openpolicyagent/opa:1.23.0-static
     profiles: [core]
     command: ["run", "--server", "--addr", "0.0.0.0:8181", "--log-level", "error"]
     ports: ["127.0.0.1:8181:8181"]
@@ -131,7 +131,7 @@ services:
 
   # ---- obs: OTel collector → Jaeger + Prometheus → Grafana (OM-17 extends).
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.165.0
+    image: otel/opentelemetry-collector-contrib:0.166.0
     profiles: [obs]
     command: ["--config", "/etc/otelcol/config.yaml"]
     volumes: ["../observability/otel-collector.yaml:/etc/otelcol/config.yaml:ro"]
@@ -145,7 +145,7 @@ services:
       retries: 20
 
   jaeger:
-    image: jaegertracing/jaeger:2.22.0
+    image: jaegertracing/jaeger:2.23.0
     profiles: [obs]
     ports: ["127.0.0.1:16686:16686"]
     mem_limit: 256m
@@ -168,7 +168,7 @@ services:
       retries: 20
 
   grafana:
-    image: grafana/grafana:13.3.0
+    image: grafana/grafana:13.3.2
     profiles: [obs]
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?run make bootstrap}

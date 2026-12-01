@@ -18,7 +18,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pytest>=8",
-    "hypothesis>=6",
+    "hypothesis>=6.170.23",
     "ruff>=0.17.6",
     "mypy>=2.4.1",
     "datamodel-code-generator>=0.26",

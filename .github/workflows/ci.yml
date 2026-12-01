@@ -18,6 +18,7 @@ jobs:
       java: ${{ steps.c.outputs.java }}
       stack: ${{ steps.c.outputs.stack }}
       python: ${{ steps.c.outputs.python }}
+      leakage: ${{ steps.c.outputs.leakage }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -120,3 +121,21 @@ jobs:
           assert files and not bad, bad
           print("ok", len(files), "contract modules, no truth shape")'
           done
+
+  leakage:
+    # KG-05 (review #55 item 7): behind `changes` like every required job; the output is always true because any
+    # path can leak. Generates the dev split so the scan collects real canaries; eval/blind are never generated here.
+    needs: changes
+    if: needs.changes.outputs.leakage == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          enable-cache: true
+      - name: Sync
+        run: uv sync --frozen
+      - name: Generate dev split
+        run: make factory SPLIT=dev N=40
+      - name: Leakage check
+        run: make leakage-check

@@ -5,7 +5,8 @@ Path filtering lives here, not on workflow triggers: a trigger-filtered workflow
 required check would block every PR it skips. Jobs gate on `needs.changes.outputs.<job> == 'true'` and
 report "skipped" (which satisfies a required check) when false.
 
-  ci_changes.py --base SHA --head SHA     prints `lint=true`, `java=…`, `stack=…`, `python=…` (append to $GITHUB_OUTPUT)
+  ci_changes.py --base SHA --head SHA     prints `lint=true`, `leakage=true`, `java=…`, `stack=…`, `python=…`
+                                          (append to $GITHUB_OUTPUT)
 Fail closed: a git error or an empty diff runs every job.
 """
 from __future__ import annotations
@@ -30,12 +31,15 @@ JOBS: dict[str, tuple[str, ...]] = {
                "Makefile", ".dockerignore"),
 }
 RUN_ALL = (".github/workflows/*", "scripts/ci_changes.py")
+# Always run: any path can leak (a console, gateway, trace or doc change), so leakage has no filter (KG-05, #55).
+ALWAYS = ("lint", "leakage")
 
 
 def classify(paths: list[str]) -> dict[str, bool]:
     if not paths or any(fnmatch(p, g) for p in paths for g in RUN_ALL):
-        return {"lint": True, **{job: True for job in JOBS}}
-    return {"lint": True, **{job: any(fnmatch(p, g) for p in paths for g in globs) for job, globs in JOBS.items()}}
+        return {**dict.fromkeys(ALWAYS, True), **{job: True for job in JOBS}}
+    return {**dict.fromkeys(ALWAYS, True),
+            **{job: any(fnmatch(p, g) for p in paths for g in globs) for job, globs in JOBS.items()}}
 
 
 REF = re.compile(r"[0-9a-fA-F]{7,40}|HEAD|[A-Za-z0-9][\w./-]*")  # never starts with "-"

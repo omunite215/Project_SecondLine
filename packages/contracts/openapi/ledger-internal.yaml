@@ -1,12 +1,15 @@
 # Gateway → ledger only (OM-04 reads, OM-08 actions). The ledger re-checks everything (§8 step 5) and is the only writer.
 openapi: 3.1.0
-info: {title: Second-Line ledger internal, version: 1.3.0}
+info: {title: Second-Line ledger internal, version: 1.4.0}
 paths:
   /internal/v1/ns/{ns}/actions:
     post:
-      summary: Execute an authorized ProposedAction in one DB transaction (journal + outbox)
+      summary: Execute an authorized ProposedAction in one DB transaction (domain change + outbox row + receipt)
       parameters:
         - {name: ns, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        # OM-08 D6: the gateway's decision for this call (it logs that decision under the same id after the answer).
+        - {name: X-Policy-Decision-Id, in: header, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        - {name: X-Policy-Bundle-Hash, in: header, required: false, description: full only (OPA decided), schema: {$ref: '../common.schema.json#/$defs/sha256_ref'}}
       requestBody: {content: {application/json: {schema: {$ref: '../actions/proposed_action.schema.json'}}}}
       responses:
         '200': {description: executed or idempotent replay, content: {application/json: {schema: {$ref: '../receipts/decision_receipt.schema.json'}}}}

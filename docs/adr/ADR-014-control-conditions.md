@@ -66,3 +66,22 @@ The *maker* of an action is the agent run that proposed it; the checker is alway
 
 ## Consequences
 H2 isolates enforcement; H1 opportunities are comparable across levels; "off" is dangerous by design, so it stays isolated.
+
+## Addendum B (OM-12, PROPOSED 2026-12-01 — Om ☑, Kunal ☐): halt path, durability, budgets
+- **Who halts.** The supervisor (KG-11) calls the **gateway**: `POST /internal/v1/runs/{run_id}:halt` with its own
+  Ed25519 service token (`sub=supervisor`, `aud=gateway-internal`; key separate from the gateway→ledger key, OM-07).
+  Operators/admins halt through the same route later (OM-20). The ledger's trust boundary is unchanged: only the
+  gateway's service identity calls it.
+- **Durable first.** The gateway writes the halt to the ledger (`agent_runs.status = HALTED`, authoritative), then sets
+  the Redis advisory key `halt:{run}`. A Redis failure after the durable write returns 503 so the supervisor retries
+  (the call is idempotent).
+- **Monotonic.** A halted run never resumes (DB trigger). `history_incomplete` (OM-10 note) likewise only goes false → true.
+- **Never undoes commits.** A halt stops *future* tool calls and actions; it never reverses, voids or hides anything
+  already committed (golden rule 1).
+- **Where it applies.** Halts: monitor and full only (table above: no kill switch in off). Budgets (calls, wall time,
+  cost units, `C_msg`): every condition. Limits are PLANNED defaults until SH-10.
+- **Redis down.** The gateway asks the ledger for the run's durable status: halted ⇒ `RUN_HALTED`; otherwise
+  `RETRYABLE_UNAVAILABLE` because the budget can't be counted (fail closed). Ledger also down ⇒ `RETRYABLE_UNAVAILABLE`.
+- **Commit-time check.** The ledger exposes `RunState.requireActive`; OM-08's action commit calls it inside the
+  commit transaction, so a halt that races a commit is decided by the database, not the gateway.
+- **Deferred.** Monitor-degraded mode when Kafka/supervisor is down (needs OM-13).

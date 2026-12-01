@@ -128,7 +128,7 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - done: T-SEC-04: expired approval, changed payload or bumped state_version ⇒ no commit (APPROVAL_EXPIRED / STATE_CONFLICT); same-identity approval rejected.
 
 ### OM-12 · Run budgets, halt flags, degraded mode
-- meta: P1 | M-3 | 1.5d | mcs | deps: OM-05 | status: todo
+- meta: P1 | M-3 | 1.5d | mcs | deps: OM-05 | status: doing
 - refs: §11 §8 | REQ-008 | T-SEC-07 | SEC-13 | U11 | F9
 - build: Redis per-run counters (tool calls, wall time, cost units) + advisory halt:{run}; durable agent_runs.status checked inside the ledger commit transaction (authoritative); POST /internal/v1/runs/{id}:halt for the supervisor (service auth); monitor-degraded state when Kafka/supervisor is down restricts supervision-dependent actions (ADR-014). Limits from SH-10.
 - done: T-SEC-07: budget exceeded or halt ⇒ later calls RUN_HALTED; Redis down ⇒ the durable check still blocks; docs state that halts never undo earlier commits.

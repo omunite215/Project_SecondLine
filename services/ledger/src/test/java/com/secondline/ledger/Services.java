@@ -78,4 +78,14 @@ public final class Services {
         return MockMvcBuilders.standaloneSetup(new AdminController(namespaces(), loader(), exporter(), JdbcClient.create(DS)))
                 .setControllerAdvice(new ErrorAdvice()).build();
     }
+
+    public static com.secondline.ledger.runs.RunState runState() {
+        return new com.secondline.ledger.runs.RunState(JdbcClient.create(DS), namespaces());
+    }
+
+    /** OM-12: the durable run-state routes with the real ErrorAdvice. */
+    public static MockMvc runsMvc() {
+        return MockMvcBuilders.standaloneSetup(new com.secondline.ledger.runs.RunController(runState()))
+                .setControllerAdvice(new ErrorAdvice()).build();
+    }
 }

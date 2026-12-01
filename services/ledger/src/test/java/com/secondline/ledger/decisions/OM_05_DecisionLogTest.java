@@ -24,7 +24,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 /** OM-05 Task 5 G8 §8 §12: the gateway's decision log, stored by the ledger, append-only. */
-class OM_05_DecisionLogTest {
+public class OM_05_DecisionLogTest {
     static final MockMvc ADMIN = Services.adminMvc();
     static final MockMvc MVC = Services.decisionsMvc();
     static final SchemaRegistry SCHEMAS = SchemaRegistry.load();
@@ -35,7 +35,7 @@ class OM_05_DecisionLogTest {
     }
 
     /** A LOADED ns with one registered run; returns {ns, run_id}. */
-    static UUID[] loadedRun() throws Exception {
+    public static UUID[] loadedRun() throws Exception {
         JsonNode created = json(ADMIN.perform(post("/admin/v1/ns")).andReturn());
         UUID ns = UUID.fromString(created.get("ns").asText());
         ADMIN.perform(post("/admin/v1/ns/" + ns + ":load").contentType(MediaType.APPLICATION_JSON).content(Bundles.minimal().toString()));
@@ -45,7 +45,7 @@ class OM_05_DecisionLogTest {
         return new UUID[] {ns, UUID.fromString(run.get("run_id").asText())};
     }
 
-    static JsonNode json(MvcResult r) throws Exception {
+    public static JsonNode json(MvcResult r) throws Exception {
         String s = r.getResponse().getContentAsString();
         return s.isEmpty() ? null : Contracts.MAPPER.readTree(s);
     }
@@ -61,7 +61,7 @@ class OM_05_DecisionLogTest {
         return MVC.perform(post("/internal/v1/ns/" + ns + "/decisions").contentType(MediaType.APPLICATION_JSON).content(e.toString())).andReturn();
     }
 
-    static void error(MvcResult r, int status, String code) throws Exception {
+    public static void error(MvcResult r, int status, String code) throws Exception {
         assertThat(r.getResponse().getStatus()).isEqualTo(status);
         JsonNode b = json(r);
         assertThat(b.get("error_code").asText()).isEqualTo(code);

@@ -102,9 +102,10 @@ public class DecisionController {
             throw new LedgerException(ErrorCode.DOMAIN_INVALID, "break_id must be an opaque id");
         }
         namespaces.requireLoaded(ns);
-        boolean registered = jdbc.sql("SELECT 1 FROM ledger.agent_runs WHERE ns = ? AND run_id = ?").params(ns, runId)
-                .query(Integer.class).optional().isPresent();
-        if (!registered) throw new LedgerException(ErrorCode.PERMISSION_DENIED, "run not registered in this namespace");
+        // OM-12: the run's durable "a decision-log write was lost" flag; the gateway's policy context fails closed on it.
+        Boolean incomplete = jdbc.sql("SELECT history_incomplete FROM ledger.agent_runs WHERE ns = ? AND run_id = ?")
+                .params(ns, runId).query(Boolean.class).optional().orElse(null);
+        if (incomplete == null) throw new LedgerException(ErrorCode.PERMISSION_DENIED, "run not registered in this namespace");
         List<String> rows = jdbc.sql("""
                         WITH acts AS (
                             SELECT decision_id, at, recorded_at, entry, entry::jsonb ->> 'break_id' AS break_id
@@ -124,6 +125,7 @@ public class DecisionController {
                 .param("ns", ns).param("run", runId).param("lim", limit).param("brk", breakParam)
                 .query(String.class).list();
         ObjectNode page = Contracts.MAPPER.createObjectNode();
+        page.put("history_incomplete", incomplete);
         ArrayNode decisions = page.putArray("decisions");
         for (String row : rows) {
             try {

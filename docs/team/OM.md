@@ -101,7 +101,7 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - evidence: T_SEC_01_LedgerRealmsTest 7/7 (agent run token 403 on every ledger-*.yaml route, state hash unchanged; cross-ns read/write denied; forged/expired/wrong-key tokens denied) + T_SEC_01_RealmConfigTest 3/3; gateway 78/78, ledger 224/224, contracts-java 36/36; mutation check: dropping the ns or typ check fails T-SEC-01
 
 ### OM-08 · Pre-commit verifier & domain write transactions
-- meta: P0 | M-3 | 4d | mcs | learn | deps: OM-04, SH-04 | status: todo
+- meta: P0 | M-3 | 4d | mcs | learn | deps: OM-04, SH-04 | status: doing
 - refs: §8 §5 §9 | REQ-005 REQ-002 | T-DOM-04 T-SEC-02 | I3 I4 I5 I6 I7 I8 | F2 F3 | SEC-05 | ADR-004 | NFR-01
 - build: services/ledger/…/verify: one validator + @Transactional handler per action type (classification, booking correction, corporate action, adjustment, escalation): evidence ids exist, belong to the break and match the cited version; currency/amount/quantity precision; permitted source/target accounts; no reference-data mutation; closure needs supporting state (I5); B7/B8 escalate-only (I6); expected_state_version (I7); approval-digest (OM-11) and idempotency (OM-09) hooks. Any failure ⇒ typed error and zero mutation; success ⇒ domain change + receipt + outbox row in ONE transaction. Condition-specific behavior from ADR-014.
 - done: unit test per validator; integration: stale evidence ⇒ EVIDENCE_STALE with state-hash unchanged; reference-data write attempt denied; the known balanced-but-wrong case is blocked OR listed as an oracle-only gap per SH-04 (T-DOM-04 reports the actual outcome).

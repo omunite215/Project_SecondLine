@@ -1,6 +1,6 @@
 # Gateway → ledger only (OM-04 reads, OM-08 actions). The ledger re-checks everything (§8 step 5) and is the only writer.
 openapi: 3.1.0
-info: {title: Second-Line ledger internal, version: 1.2.0}
+info: {title: Second-Line ledger internal, version: 1.3.0}
 paths:
   /internal/v1/ns/{ns}/actions:
     post:
@@ -189,4 +189,37 @@ paths:
         '201': {description: stored}
         '403': {description: 'PERMISSION_DENIED: ns not available or run not registered in it', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '422': {description: 'DOMAIN_INVALID: not a decision_log_entry, or decision_id already stored', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+  # OM-12 (ADR-014 Addendum B): durable run control state. Gateway realm only; the supervisor halts via the gateway.
+  /internal/v1/ns/{ns}/runs/{run_id}:
+    get:
+      summary: The run's durable status (the gateway's fallback when Redis is down)
+      parameters:
+        - {name: ns, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        - {name: run_id, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+      responses:
+        '200': {description: ok, content: {application/json: {schema: {$ref: '../runs/run_status.schema.json'}}}}
+        '403': {description: 'PERMISSION_DENIED: ns not available or run not registered in it', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+  /internal/v1/ns/{ns}/runs/{run_id}:halt:
+    post:
+      summary: Halt the run durably (idempotent; a halted run never resumes; earlier commits stay)
+      parameters:
+        - {name: ns, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        - {name: run_id, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '../runs/halt_request.schema.json'}}}}
+      responses:
+        '200': {description: halted (or already halted; the first reason is kept), content: {application/json: {schema: {$ref: '../runs/run_status.schema.json'}}}}
+        '403': {description: 'PERMISSION_DENIED: ns not available or run not registered in it', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '422': {description: 'DOMAIN_INVALID: not a halt_request', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+  /internal/v1/ns/{ns}/runs/{run_id}:history-incomplete:
+    post:
+      summary: Record that a decision-log write for this run was lost (monotonic; the policy context then fails closed)
+      parameters:
+        - {name: ns, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        - {name: run_id, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+      responses:
+        '200': {description: recorded, content: {application/json: {schema: {$ref: '../runs/run_status.schema.json'}}}}
+        '403': {description: 'PERMISSION_DENIED: ns not available or run not registered in it', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}

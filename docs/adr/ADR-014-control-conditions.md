@@ -78,8 +78,10 @@ H2 isolates enforcement; H1 opportunities are comparable across levels; "off" is
 - **Monotonic.** A halted run never resumes (DB trigger). `history_incomplete` (OM-10 note) likewise only goes false → true.
 - **Never undoes commits.** A halt stops *future* tool calls and actions; it never reverses, voids or hides anything
   already committed (golden rule 1).
-- **Where it applies.** Halts: monitor and full only (table above: no kill switch in off). Budgets (calls, wall time,
-  cost units, `C_msg`): every condition. Limits are PLANNED defaults until SH-10.
+- **Where it applies.** Supervisor/operator halts: monitor and full only (table above: no kill switch in off). Budgets
+  (calls, wall time, cost units, `C_msg`): every condition. When a budget runs out the gateway also writes a durable
+  halt with reason `BUDGET_EXCEEDED`, which applies in every condition, so a Redis restart (no persistence) can't
+  hand the run a fresh budget. Limits are PLANNED defaults until SH-10.
 - **Redis down.** The gateway asks the ledger for the run's durable status: halted ⇒ `RUN_HALTED`; otherwise
   `RETRYABLE_UNAVAILABLE` because the budget can't be counted (fail closed). Ledger also down ⇒ `RETRYABLE_UNAVAILABLE`.
 - **Commit-time check.** The ledger exposes `RunState.requireActive`; OM-08's action commit calls it inside the

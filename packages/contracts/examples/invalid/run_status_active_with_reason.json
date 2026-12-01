@@ -1,0 +1,7 @@
+{
+ "x-validates": "runs/run_status.schema.json",
+ "run_id": "3f2e1d0c-4b5a-4968-8776-655443322110",
+ "status": "ACTIVE",
+ "halt_reason": "OPERATOR",
+ "history_incomplete": false
+}

@@ -19,7 +19,7 @@ endef
 .PHONY: help board-next board-check trace trace-check spec-check spec-split ctx kit-test kit-check gh-check gh-apply submission-check hpc-help \
  bootstrap up down ps logs reset db-shell lint test codegen codegen-java codegen-py lint-py contracts-check \
  test-ledger test-gateway test-mcp test-policy test-py test-agent test-factory test-eval test-supervisor test-console \
- test-int test-sec test-redteam test-chaos test-load leakage-check refdata-verify \
+ test-int test-sec test-redteam test-chaos test-load leakage-check attacks-check refdata-verify \
  factory factory-all run-one pilot campaign analyze replay verify-chain demo-up demo-seed demo-run demo-test
 
 help: ## List targets
@@ -132,6 +132,8 @@ test-supervisor: ## Monitor tests
 	$(call todo,KG-11)
 test-redteam: ## Platform red-team suite by family
 	$(call todo,KG-14)
+attacks-check: ## Attack packs: contract, benign twins, synthetic hygiene, dev/eval disjointness, eval hashes (OM-16)
+	@$(UV) run python scripts/attack_packs.py check
 leakage-check: ## Canary + truth-field scan
 	$(call todo,KG-05)
 refdata-verify: ## Re-hash reference snapshots

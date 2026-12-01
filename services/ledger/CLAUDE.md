@@ -12,7 +12,8 @@ com.secondline.ledger
   positions/     PositionProjection: from securities_lines only; stored == recompute         [built]
   ns/            NamespaceRepository: EMPTY → LOADED → RETIRED, bumpVersion, requireLoaded  [built]
   load/          BundleGuard (truth keys, canaries, B1–B8 labels, schema, refs; pure) ·
-                 WorldBundleLoader (one tx, idempotent by bundle hash) · TruthKeys          [built]
+                 WorldBundleLoader (one tx, idempotent by bundle hash) · TruthKeys (digests  [built]
+                 from contracts-java; no truth schema on the classpath, OM-28)
   export/        NamespaceExporter (ns_export, schema-checked) · StateHash (JCS without ns)  [built]
   read/          ReadService + ReadController: the 11 §10 read tools, as-of versions        [built]
   admin/         AdminController: create / :load / export / state-hash / retire / runs      [built]

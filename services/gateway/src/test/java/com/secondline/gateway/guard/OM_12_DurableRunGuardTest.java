@@ -120,6 +120,61 @@ class OM_12_DurableRunGuardTest {
     }
 
     @Test
+    void OM_12_aLedgerBlipOnTheColdCallIsRetriedOnTheNextCall() {
+        // security review (HIGH): the re-mirror must not hang on calls == 1; until the ledger answered once, ask again.
+        DurableRunGuard g = guard(100, Duration.ofHours(1), 1000);
+        RunClaims r = run("full");
+        g.admit(r, READ);
+        g.halt(NS, r.runId(), "OPERATOR", null);
+        store.wipe();
+        durable.down = true;
+        unavailable(() -> g.admit(r, READ)); // cold call, ledger blip: denied, nothing marked as mirrored
+        durable.down = false;
+        g.admit(r, READ); // second call after the restart: mirrors now
+        assertThat(g.halted(r)).isTrue();
+        int reads = durable.statusReads.get();
+        g.admit(r, READ);
+        assertThat(durable.statusReads.get()).isEqualTo(reads); // once mirrored, no ledger read per call
+    }
+
+    @Test
+    void OM_12_wallTimeCountsFromTheLedgersRunCreationNotFromRedis() {
+        // security review (MEDIUM): a Redis restart must not extend the run's wall-clock budget.
+        DurableRunGuard g = guard(100, Duration.ofMinutes(30), 1000);
+        RunClaims r = run("full");
+        durable.created(r.runId(), T0);
+        g.admit(r, READ);
+        now.set(T0.plus(Duration.ofMinutes(31)));
+        store.wipe();
+        halted(() -> g.admit(r, READ));
+    }
+
+    @Test
+    void OM_12_admitReturnsTheHaltReadInTheSameStep() {
+        // contract review: the pipeline applies the halt admit() saw; a restart between two reads can't hide it.
+        DurableRunGuard g = guard(100, Duration.ofHours(1), 1000);
+        RunClaims r = run("full");
+        g.admit(r, READ);
+        g.halt(NS, r.runId(), "OPERATOR", null);
+        assertThat(g.admit(r, READ).haltedIn("full")).isTrue();
+        store.wipe(); // restart: the cold call gets the halt from the ledger and returns it
+        assertThat(g.admit(r, READ).haltedIn("full")).isTrue();
+        assertThat(g.admit(r, READ).haltedIn("off")).isFalse(); // ADR-014: no kill switch in off
+    }
+
+    @Test
+    void OM_12_withoutTheMirrorMarkerTheLedgerAnswers() {
+        // contract review: "no halt key" means nothing unless the mirror marker says the store was loaded.
+        DurableRunGuard g = guard(100, Duration.ofHours(1), 1000);
+        RunClaims r = run("full");
+        g.admit(r, READ);
+        durable.halt(NS, r.runId(), "OPERATOR", null); // halted in the ledger only
+        store.dropMarker(r.runId());
+        assertThat(g.halted(r)).isTrue();
+        assertThat(g.admit(r, READ).haltedIn("full")).isTrue(); // admit re-mirrors and sees it too
+    }
+
+    @Test
     void OM_12_aNewGatewayInstanceSeesBudgetsAndHalts() {
         DurableRunGuard first = guard(3, Duration.ofHours(1), 1000);
         RunClaims r = run("full");

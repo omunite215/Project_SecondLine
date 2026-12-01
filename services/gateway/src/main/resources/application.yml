@@ -7,6 +7,9 @@ server:
 gateway:
   signing-jwk-path: ${GATEWAY_SIGNING_JWK_PATH:}
   service-jwk-path: ${GATEWAY_SERVICE_JWK_PATH:}  # OM-07: gateway → ledger service JWTs; a different key
+  supervisor-jwk-path: ${GATEWAY_SUPERVISOR_JWK_PATH:}  # OM-12: PUBLIC half of the supervisor's key (halt route); unset → no start
+  redis:
+    uri: ${GATEWAY_REDIS_URI:redis://localhost:6379}  # OM-12: run-state mirror; the ledger stays authoritative
   operator-token: ${GATEWAY_OPERATOR_TOKEN:}
   ledger-url: ${GATEWAY_LEDGER_URL:http://localhost:8081}
   opa-url: ${GATEWAY_OPA_URL:http://localhost:8181}

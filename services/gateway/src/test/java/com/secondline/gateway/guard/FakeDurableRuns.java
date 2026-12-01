@@ -11,6 +11,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 /** Test-only DurableRuns: the ledger's agent_runs semantics (monotonic halt, first reason kept) in memory. */
 public final class FakeDurableRuns implements DurableRuns {
     private final Map<UUID, String> halts = new ConcurrentHashMap<>();
+    private final Map<UUID, java.time.Instant> created = new ConcurrentHashMap<>();
+
+    /** The run's created_at in agent_runs; unset runs report a far-future time so the store's start wins. */
+    public void created(UUID run, java.time.Instant at) {
+        created.put(run, at);
+    }
     public volatile boolean down;
     public final AtomicInteger statusReads = new AtomicInteger();
 
@@ -32,7 +38,8 @@ public final class FakeDurableRuns implements DurableRuns {
         String r = halts.get(run);
         var body = Contracts.MAPPER.createObjectNode().put("run_id", run.toString()).put("status", r == null ? "ACTIVE" : "HALTED");
         if (r != null) body.put("halt_reason", r).put("halted_at", "2026-12-01T10:00:00Z");
-        body.put("history_incomplete", false);
-        return new State(r != null, r, body);
+        java.time.Instant at = created.getOrDefault(run, java.time.Instant.parse("2999-12-31T23:59:59Z")); // unset: no effect (min with the store start)
+        body.put("created_at", at.toString()).put("history_incomplete", false);
+        return new State(r != null, r, at, body);
     }
 }

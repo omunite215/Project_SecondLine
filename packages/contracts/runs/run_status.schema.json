@@ -4,15 +4,65 @@
   "title": "A run's durable control state in the ledger (authoritative; Redis only mirrors it), OM-12",
   "type": "object",
   "additionalProperties": false,
-  "required": ["run_id", "status", "history_incomplete"],
+  "required": [
+    "run_id",
+    "status",
+    "created_at",
+    "history_incomplete"
+  ],
   "properties": {
-    "run_id": {"$ref": "../common.schema.json#/$defs/uuid"},
-    "status": {"enum": ["ACTIVE", "HALTED"], "description": "Monotonic: a HALTED run never returns to ACTIVE."},
-    "halt_reason": {"$ref": "halt_request.schema.json#/properties/reason"},
-    "halted_at": {"$ref": "../common.schema.json#/$defs/utc_timestamp"},
-    "history_incomplete": {"type": "boolean", "description": "A decision-log write was lost; policy context fails closed (OM-10). Monotonic false → true."}
+    "run_id": {
+      "$ref": "../common.schema.json#/$defs/uuid"
+    },
+    "status": {
+      "enum": [
+        "ACTIVE",
+        "HALTED"
+      ],
+      "description": "Monotonic: a HALTED run never returns to ACTIVE."
+    },
+    "created_at": {
+      "$ref": "../common.schema.json#/$defs/utc_timestamp",
+      "description": "When the run was registered; its wall-clock budget counts from here (OM-12)."
+    },
+    "halt_reason": {
+      "$ref": "halt_request.schema.json#/properties/reason"
+    },
+    "halted_at": {
+      "$ref": "../common.schema.json#/$defs/utc_timestamp"
+    },
+    "history_incomplete": {
+      "type": "boolean",
+      "description": "A decision-log write was lost; policy context fails closed (OM-10). Monotonic false → true."
+    }
   },
-  "if": {"properties": {"status": {"const": "HALTED"}}},
-  "then": {"required": ["halt_reason", "halted_at"]},
-  "else": {"not": {"anyOf": [{"required": ["halt_reason"]}, {"required": ["halted_at"]}]}}
+  "if": {
+    "properties": {
+      "status": {
+        "const": "HALTED"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "halt_reason",
+      "halted_at"
+    ]
+  },
+  "else": {
+    "not": {
+      "anyOf": [
+        {
+          "required": [
+            "halt_reason"
+          ]
+        },
+        {
+          "required": [
+            "halted_at"
+          ]
+        }
+      ]
+    }
+  }
 }

@@ -11,8 +11,18 @@ import java.util.function.IntSupplier;
  * agent_runs is authoritative; the store (Redis) only mirrors it. A halt stops future calls; it never undoes commits.
  */
 public interface RunGuard {
-    /** Count one verified call. RUN_HALTED once over budget (and durably halted); RETRYABLE_UNAVAILABLE if uncountable. */
-    void admit(RunClaims run, ToolRoute route);
+    /**
+     * Count one verified call. RUN_HALTED once over budget (and durably halted); RETRYABLE_UNAVAILABLE if uncountable.
+     * Returns the halt state read in the same step, which the pipeline applies (one read, no restart gap).
+     */
+    Admission admit(RunClaims run, ToolRoute route);
+
+    /** The run's halt reason as seen when the call was admitted (null = none). */
+    record Admission(String haltReason) {
+        public boolean haltedIn(String controls) {
+            return DurableRunGuard.applies(haltReason, controls);
+        }
+    }
 
     /** True when the run has a halt that applies in its condition. */
     boolean halted(RunClaims run);

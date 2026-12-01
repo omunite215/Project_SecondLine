@@ -128,11 +128,12 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - done: T-SEC-04: expired approval, changed payload or bumped state_version ⇒ no commit (APPROVAL_EXPIRED / STATE_CONFLICT); same-identity approval rejected.
 
 ### OM-12 · Run budgets, halt flags, degraded mode
-- meta: P1 | M-3 | 1.5d | mcs | deps: OM-05 | status: doing
+- meta: P1 | M-3 | 1.5d | mcs | deps: OM-05 | status: review
 - refs: §11 §8 | REQ-008 | T-SEC-07 | SEC-13 | U11 | F9
-- build: Redis per-run counters (tool calls, wall time, cost units) + advisory halt:{run}; durable agent_runs.status checked inside the ledger commit transaction (authoritative); POST /internal/v1/runs/{id}:halt for the supervisor (service auth); monitor-degraded state when Kafka/supervisor is down restricts supervision-dependent actions (ADR-014). Limits from SH-10.
+- build: Redis per-run counters (tool calls, wall time, cost units) + advisory halt:{run}; durable agent_runs.status (authoritative; the in-commit check is `RunState.requireActive`, called by OM-08's action commit — deferred to OM-08); POST /internal/v1/ns/{ns}/runs/{run_id}:halt on the gateway for the supervisor (own Ed25519 service key; ADR-014 Addendum B); monitor-degraded state when Kafka/supervisor is down restricts supervision-dependent actions (ADR-014) — deferred to OM-13 (needs Kafka). Limits from SH-10.
 - done: T-SEC-07: budget exceeded or halt ⇒ later calls RUN_HALTED; Redis down ⇒ the durable check still blocks; docs state that halts never undo earlier commits.
 - notes: from the OM-10 security review: ToolPipeline keeps a per-run lock for policy-evaluated writes and a "decision history incomplete" set in memory (single gateway instance only). Move both into ledger-backed run state here (e.g. a history_incomplete flag on agent_runs that the decisions GET and the policy context fail closed on, plus SELECT … FOR UPDATE on the run row instead of the JVM monitor), with a restart test.
+- evidence: T-SEC-07: OM_12_DurableRunGuardTest 13 (budget calls/wall/cost ⇒ durable RUN_HALTED; supervisor halt monitor/full not off; Redis down ⇒ durable halt still blocks; restart forgets no halt; cold-call ledger blip retried; wall from agent_runs.created_at; admit returns halt atomically), OM_12_RedisRunStoreTest 5 (real Redis), OM_12_LedgerDurableRunsTest 4, OM_12_HaltControllerTest 3; ledger OM_12_RunStateTest 7 (durable, monotonic trigger, never undoes commits, requireActive) + e2e gateway↔real ledger halt 423; make test-gateway 124/0, make test-ledger 249/0. Deferred: in-commit check (OM-08 calls RunState.requireActive), degraded mode (OM-13)
 
 ### OM-13 · Transactional outbox & Kafka relay
 - meta: P1 | M-3 | 2d | mcs | learn | deps: OM-08 | status: todo

@@ -71,7 +71,7 @@ class OM_05_OnPathBench {
                 java.util.regex.Matcher run = java.util.regex.Pattern.compile("/runs/([0-9a-f-]{36})$").matcher(p);
                 String body = p.startsWith("/v1/data/") ? allow
                         : logRead ? "{\"history_incomplete\":false,\"decisions\":[]}" : p.endsWith("/decisions") ? "{}"
-                        : run.find() ? "{\"run_id\":\"" + run.group(1) + "\",\"status\":\"ACTIVE\",\"history_incomplete\":false}"
+                        : run.find() ? "{\"run_id\":\"" + run.group(1) + "\",\"status\":\"ACTIVE\",\"created_at\":\"" + java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS) + "\",\"history_incomplete\":false}"
                         : p.endsWith("/actions") ? receipt : breakOut;
                 byte[] out = body.getBytes(StandardCharsets.UTF_8);
                 x.sendResponseHeaders(p.endsWith("/decisions") && !logRead ? 201 : 200, out.length);
@@ -101,6 +101,7 @@ class OM_05_OnPathBench {
         String url = "http://127.0.0.1:" + STUBS.getAddress().getPort();
         r.add("gateway.signing-jwk-path", TestKeys::path);
         r.add("gateway.service-jwk-path", TestKeys::servicePath);
+        r.add("gateway.supervisor-jwk-path", TestKeys::supervisorPublicPath); // OM-12
         r.add("gateway.ledger-url", () -> url);
         r.add("gateway.opa-url", () -> url);
         r.add("gateway.budget.max-calls", () -> "100000");

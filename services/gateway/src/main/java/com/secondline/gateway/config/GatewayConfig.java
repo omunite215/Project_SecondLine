@@ -6,6 +6,8 @@ import com.secondline.gateway.client.LedgerClient;
 import com.secondline.gateway.client.PolicyClient;
 import com.secondline.gateway.client.ServiceTokens;
 import com.secondline.gateway.guard.DurableRunGuard;
+import com.secondline.gateway.token.SupervisorTokens;
+import com.secondline.gateway.token.SupervisorTrust;
 import com.secondline.gateway.guard.LedgerDurableRuns;
 import com.secondline.gateway.guard.RedisRunStore;
 import com.secondline.gateway.guard.RunLimits;
@@ -77,6 +79,12 @@ public class GatewayConfig {
     @Bean
     DecisionLog decisionLog(LedgerClient ledger, SchemaRegistry schemas) {
         return new DecisionLog(ledger, schemas);
+    }
+
+    /** OM-12: the supervisor's public service key; unset or unreadable stops startup (golden rule 7). */
+    @Bean
+    SupervisorTokens supervisorTokens(@Value("${gateway.supervisor-jwk-path:}") String path, Clock clock) {
+        return new SupervisorTokens(SupervisorTrust.load(path), clock);
     }
 
     /** OM-12: the run-state mirror (Redis, no persistence in compose); the ledger stays authoritative. */

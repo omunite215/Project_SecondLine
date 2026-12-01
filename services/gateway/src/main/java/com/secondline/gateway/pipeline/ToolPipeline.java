@@ -85,8 +85,9 @@ public class ToolPipeline {
             return error(e, call, null);
         }
         Decision d = new Decision(call, claims);
+        RunGuard.Admission admitted;
         try {
-            guard.admit(claims, ToolRoutes.of(call.tool())); // every verified call counts, valid or not
+            admitted = guard.admit(claims, ToolRoutes.of(call.tool())); // every verified call counts, valid or not
         } catch (GatewayException e) {
             return d.deny(Stage.GUARD, e);
         }
@@ -103,12 +104,10 @@ public class ToolPipeline {
         } catch (GatewayException e) {
             return d.deny(Stage.SCHEMA, e);
         }
-        try {
-            if (guard.halted(claims)) { // ADR-014 Addendum B: supervisor halts in monitor/full, budget halts always
-                return d.deny(Stage.GUARD, new GatewayException(ErrorCode.RUN_HALTED, "run halted"));
-            }
-        } catch (GatewayException e) {
-            return d.deny(Stage.GUARD, e); // halt state unknown: fail closed
+        // ADR-014 Addendum B: supervisor halts in monitor/full, budget halts always. The halt state is the one read
+        // atomically with the budget count (contract review: no second read, no Redis-restart gap between them).
+        if (admitted.haltedIn(claims.controls())) {
+            return d.deny(Stage.GUARD, new GatewayException(ErrorCode.RUN_HALTED, "run halted"));
         }
 
         ToolRoute route = ToolRoutes.of(call.tool());

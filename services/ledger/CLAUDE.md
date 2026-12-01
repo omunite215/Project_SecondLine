@@ -17,6 +17,8 @@ com.secondline.ledger
   read/          ReadService + ReadController: the 11 §10 read tools, as-of versions        [built]
   admin/         AdminController: create / :load / export / state-hash / retire / runs      [built]
   web/           ErrorAdvice: every error is a contracts error_response                    [built]
+  runs/          RunState (durable run control: status / halt / history_incomplete,      [built]
+                 requireActive for OM-08's commit) · RunController (GET, :halt, :history-incomplete) — OM-12
   verify/        pre-commit validators, one per action type (§8 step 5)
   approvals/     maker-checker bound to ActionDigest (ADR-011)
   idempotency/   UNIQUE(actor_scope, operation_type, key) + payload digest
@@ -31,13 +33,13 @@ resources/db/migration/   V###__*.sql (.claude/rules/migrations.md)
   V001 namespaces · V002 domains + reference data · V003 operational records · V004 two ledgers,
   deferred balance triggers (P0002 cash / P0003 securities), immutability triggers (P0001), positions ·
   V005 ns lifecycle + write-once snapshot, committed_version stamped by trigger, refs, evidence/break
-  columns, agent_runs, canary CHECKs
+  columns, agent_runs, canary CHECKs · V006 policy_decisions · V007 agent_runs run control (one-way trigger)
 ```
 ## DB roles (ADR-019)
 `ledger_migrator` owns schema `ledger`; Flyway runs only in the one-shot `ledger-migrate` compose service
 (profile `migrate`). The running ledger is `ledger_svc` (role `ledger_app`): SELECT/INSERT everywhere,
-UPDATE only on `breaks(status, state_version)`, `positions` and `namespaces(snapshot_id, status, loaded_at,
-state_version)` (guarded by trigger), never DELETE/CREATE. Retiring a namespace keeps its rows (ADR-019 Addendum A). Tests use
+UPDATE only on `breaks(status, state_version)`, `positions`, `namespaces(snapshot_id, status, loaded_at,
+state_version)` and `agent_runs(status, halt_*, halted_at, history_incomplete)` (both guarded by trigger), never DELETE/CREATE. Retiring a namespace keeps its rows (ADR-019 Addendum A). Tests use
 `LedgerDb` (one Testcontainers Postgres initialised with the shipped `infra/db/init`), `Services` (real
 services + standalone MockMvc for the read/admin routes) and `Bundles` (the contracts WorldBundle example). Booted contexts also need `LedgerAuth.register(r)` (OM-07 test
 credentials; `LedgerAuth.service(ns)` / `operator()` for requests).
@@ -45,6 +47,7 @@ credentials; `LedgerAuth.service(ns)` / `operator()` for requests).
 `make test-ledger` (Testcontainers; ~5 min incl. the jqwik properties) · `make test-int` · `./gradlew :services:ledger:bootRun`
 ## Conventions
 - Write path = validate → approval/idempotency → ONE @Transactional commit (domain change + receipt + outbox) → typed result. Errors only from the contracts ErrorCode enum.
+- OM-08: call `RunState.requireActive(ns, run)` inside the commit transaction (RUN_HALTED). A halt never undoes an earlier commit.
 - Test names carry spec IDs: `T_SWE_02_concurrentDuplicatesHaveOneEffect`, `T_DOM_01_…`.
 - Testcontainers singleton containers (one Postgres/Kafka per test JVM) — Om's laptop has 16 GB. Local runs -Xmx512m, Gradle workers ≤ 4.
 - Logs: `src/main/resources/logback.xml` masks credentials (OM-15). `:load?bundle_sha256=` (OM-15 SEC-14) loads only the fixture the split MANIFEST names (sha256 of the bundle's JCS).

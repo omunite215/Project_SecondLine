@@ -27,7 +27,26 @@ public final class MemoryRunStore implements RunStore {
         long calls = nums.merge(run + ":calls", 1L, Long::sum);
         long total = nums.merge(run + ":cost", (long) cost, Long::sum);
         long start = nums.computeIfAbsent(run + ":start", k -> nowMillis);
-        return new Counts(calls, total, start);
+        return new Counts(calls, total, start, strs.containsKey(run + ":mirrored"), strs.get(run + ":halt"));
+    }
+
+    @Override
+    public synchronized void markMirrored(UUID run, long createdMillis, String haltReason, Duration ttl) {
+        check();
+        nums.merge(run + ":start", createdMillis, Math::min);
+        if (haltReason != null) strs.putIfAbsent(run + ":halt", haltReason);
+        strs.put(run + ":mirrored", "1");
+    }
+
+    @Override
+    public synchronized HaltState haltState(UUID run) {
+        check();
+        return new HaltState(strs.containsKey(run + ":mirrored"), strs.get(run + ":halt"));
+    }
+
+    /** Drop only the mirror marker (as if it expired or was evicted on its own). */
+    public void dropMarker(UUID run) {
+        strs.remove(run + ":mirrored");
     }
 
     @Override

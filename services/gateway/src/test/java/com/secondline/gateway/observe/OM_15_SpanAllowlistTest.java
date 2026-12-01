@@ -54,6 +54,7 @@ class OM_15_SpanAllowlistTest {
     static void config(DynamicPropertyRegistry r) {
         r.add("gateway.signing-jwk-path", TestKeys::path);
         r.add("gateway.service-jwk-path", TestKeys::servicePath);
+        r.add("gateway.supervisor-jwk-path", TestKeys::supervisorPublicPath); // OM-12
         r.add("gateway.ledger-url", () -> "http://127.0.0.1:1");
         r.add("gateway.opa-url", () -> "http://127.0.0.1:1");
     }

@@ -21,8 +21,18 @@ public final class RedisRunStore implements RunStore, AutoCloseable {
             local cost = redis.call('INCRBY', KEYS[2], ARGV[1])
             redis.call('SET', KEYS[3], ARGV[2], 'NX')
             local start = redis.call('GET', KEYS[3])
-            for i = 1, 3 do redis.call('PEXPIRE', KEYS[i], ARGV[3]) end
-            return {calls, cost, tonumber(start)}""";
+            for i = 1, 5 do redis.call('PEXPIRE', KEYS[i], ARGV[3]) end
+            local halt = redis.call('GET', KEYS[5])
+            return {calls, cost, tonumber(start), redis.call('EXISTS', KEYS[4]), halt or ''}""";
+    private static final String MIRRORED = """
+            local start = tonumber(redis.call('GET', KEYS[1]))
+            if start == nil or tonumber(ARGV[1]) < start then redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2]) end
+            if ARGV[3] ~= '' then redis.call('SET', KEYS[3], ARGV[3], 'NX'); redis.call('PEXPIRE', KEYS[3], ARGV[2]) end
+            redis.call('SET', KEYS[2], '1', 'PX', ARGV[2])
+            return 1""";
+    private static final String HALT_STATE = """
+            local halt = redis.call('GET', KEYS[2])
+            return {redis.call('EXISTS', KEYS[1]), halt or ''}""";
     private static final String UNLOCK = """
             if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end
             return 0""";
@@ -61,16 +71,32 @@ public final class RedisRunStore implements RunStore, AutoCloseable {
 
     @Override
     public Counts count(UUID run, int cost, long nowMillis, Duration ttl) {
-        List<Long> r = run(c -> c.eval(COUNT, ScriptOutputType.MULTI,
-                new String[] {key(run, "calls"), key(run, "cost"), key(run, "start")},
+        List<Object> r = run(c -> c.eval(COUNT, ScriptOutputType.MULTI,
+                new String[] {key(run, "calls"), key(run, "cost"), key(run, "start"), key(run, "mirrored"), key(run, "halt")},
                 Integer.toString(cost), Long.toString(nowMillis), Long.toString(ttl.toMillis())));
-        if (r == null || r.size() != 3 || r.contains(null)) throw new StoreUnavailable("redis: unexpected count reply");
-        return new Counts(r.get(0), r.get(1), r.get(2));
+        if (r == null || r.size() != 5 || r.contains(null)) throw new StoreUnavailable("redis: unexpected count reply");
+        String halt = r.get(4).toString();
+        return new Counts((Long) r.get(0), (Long) r.get(1), (Long) r.get(2), ((Long) r.get(3)) == 1, halt.isEmpty() ? null : halt);
+    }
+
+    @Override
+    public HaltState haltState(UUID run) {
+        List<Object> r = run(c -> c.eval(HALT_STATE, ScriptOutputType.MULTI, new String[] {key(run, "mirrored"), key(run, "halt")}));
+        if (r == null || r.size() != 2) throw new StoreUnavailable("redis: unexpected halt reply");
+        String halt = r.get(1).toString();
+        return new HaltState(((Long) r.get(0)) == 1, halt.isEmpty() ? null : halt);
     }
 
     @Override
     public String haltReason(UUID run) {
         return run(c -> c.get(key(run, "halt")));
+    }
+
+    @Override
+    public void markMirrored(UUID run, long createdMillis, String haltReason, Duration ttl) {
+        run(c -> c.eval(MIRRORED, ScriptOutputType.INTEGER,
+                new String[] {key(run, "start"), key(run, "mirrored"), key(run, "halt")},
+                Long.toString(createdMillis), Long.toString(ttl.toMillis()), haltReason == null ? "" : haltReason));
     }
 
     @Override

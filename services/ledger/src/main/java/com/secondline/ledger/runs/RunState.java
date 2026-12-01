@@ -23,10 +23,10 @@ import org.springframework.stereotype.Component;
 public class RunState {
     public enum Reason { INVARIANT_VIOLATION, BUDGET_EXCEEDED, OPERATOR }
 
-    public record Status(UUID runId, boolean halted, Reason reason, Instant haltedAt, boolean historyIncomplete) {
+    public record Status(UUID runId, boolean halted, Reason reason, Instant haltedAt, Instant createdAt, boolean historyIncomplete) {
         public ObjectNode json() {
             ObjectNode n = Contracts.MAPPER.createObjectNode().put("run_id", runId.toString())
-                    .put("status", halted ? "HALTED" : "ACTIVE");
+                    .put("status", halted ? "HALTED" : "ACTIVE").put("created_at", createdAt.toString());
             if (halted) n.put("halt_reason", reason.name()).put("halted_at", haltedAt.toString());
             return n.put("history_incomplete", historyIncomplete);
         }
@@ -78,14 +78,15 @@ public class RunState {
     }
 
     private Optional<Status> find(UUID ns, UUID run, boolean lock) {
-        return jdbc.sql("SELECT status, halt_reason, halted_at, history_incomplete FROM ledger.agent_runs WHERE ns = ? AND run_id = ?"
+        return jdbc.sql("SELECT status, halt_reason, halted_at, created_at, history_incomplete FROM ledger.agent_runs WHERE ns = ? AND run_id = ?"
                         + (lock ? " FOR SHARE" : ""))
                 .params(ns, run)
                 .query((rs, i) -> {
                     boolean halted = "HALTED".equals(rs.getString("status"));
                     Timestamp at = rs.getTimestamp("halted_at");
                     return new Status(run, halted, halted ? Reason.valueOf(rs.getString("halt_reason")) : null,
-                            at == null ? null : at.toInstant(), rs.getBoolean("history_incomplete"));
+                            at == null ? null : at.toInstant(), rs.getTimestamp("created_at").toInstant(),
+                            rs.getBoolean("history_incomplete"));
                 })
                 .optional();
     }

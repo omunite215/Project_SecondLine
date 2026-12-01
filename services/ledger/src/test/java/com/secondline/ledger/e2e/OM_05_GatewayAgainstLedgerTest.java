@@ -11,7 +11,10 @@ import com.secondline.gateway.client.DecisionLog;
 import com.secondline.gateway.client.LedgerClient;
 import com.secondline.gateway.client.PolicyClient;
 import com.secondline.gateway.client.ServiceTokens;
-import com.secondline.gateway.guard.InMemoryRunGuard;
+import com.secondline.gateway.guard.DurableRunGuard;
+import com.secondline.gateway.guard.LedgerDurableRuns;
+import com.secondline.gateway.guard.RunLimits;
+import com.secondline.gateway.guard.RunStore;
 import com.secondline.gateway.pipeline.ToolCall;
 import com.secondline.gateway.pipeline.ToolPipeline;
 import com.secondline.gateway.pipeline.ToolResult;
@@ -112,7 +115,10 @@ class OM_05_GatewayAgainstLedgerTest {
         // OM-07: run tokens and service tokens come from different keys; the ledger trusts only the service key.
         RunTokens tokens = new RunTokens(LedgerAuth.RUN, Clock.systemUTC(), Duration.ofMinutes(30));
         LedgerClient ledger = new LedgerClient("http://127.0.0.1:" + port, new ServiceTokens(LedgerAuth.SERVICE, Clock.systemUTC()), Duration.ofSeconds(5));
-        ToolPipeline pipeline = new ToolPipeline(tokens, new InputSchemas(SchemaRegistry.load()), new InMemoryRunGuard(100),
+        // OM-12: the real durable guard over the REAL ledger's agent_runs; only the Redis mirror is in memory here.
+        DurableRunGuard guard = new DurableRunGuard(new LocalStore(), new LedgerDurableRuns(ledger),
+                new RunLimits(100, Duration.ofHours(1), 10_000, Duration.ofHours(2)), Clock.systemUTC());
+        ToolPipeline pipeline = new ToolPipeline(tokens, new InputSchemas(SchemaRegistry.load()), guard,
                 new PolicyClient("http://127.0.0.1:" + opa.getAddress().getPort(), Duration.ofMillis(500)), ledger,
                 new DecisionLog(ledger, SchemaRegistry.load()), Clock.systemUTC(), new SimpleMeterRegistry());
         String token = tokens.issue(new RunGrant(run, ns, Bundles.minimal().get("scenario_id").asText(), "agt_00000001", "full",
@@ -140,5 +146,66 @@ class OM_05_GatewayAgainstLedgerTest {
         assertThat(LedgerDb.query(LedgerDb.app(), "SELECT count(*) FROM ledger.policy_decisions WHERE ns = ? AND run_id = ?"
                 + " AND decision = 'ALLOW' AND stage = 'routed' AND tool = 'get_break'", ns, run)).isEqualTo("1");
         assertThat(stateHash(ns)).isEqualTo(before); // reads don't move state either
+
+        // 3. OM-12 T-SEC-07: a halt through the guard is durable in the real ledger; the next call is RUN_HALTED and
+        //    nothing committed earlier changes.
+        guard.halt(ns, run, "INVARIANT_VIOLATION", "I10");
+        assertThat(LedgerDb.query(LedgerDb.app(), "SELECT status || '/' || halt_reason || '/' || halt_invariant FROM ledger.agent_runs"
+                + " WHERE run_id = ?", run)).isEqualTo("HALTED/INVARIANT_VIOLATION/I10");
+        ToolResult afterHalt = pipeline.handle(new ToolCall(token, run, "get_break", q, UUID.randomUUID()));
+        assertThat(afterHalt.status()).isEqualTo(423);
+        assertThat(afterHalt.body().get("error_code").asText()).isEqualTo("RUN_HALTED");
+        assertThat(afterHalt.body().toString()).doesNotContain("I10").doesNotContain("INVARIANT"); // the agent sees no reason
+        assertThat(stateHash(ns)).isEqualTo(before);
+    }
+
+    /** The Redis mirror's semantics in memory (ledger tests don't start Redis; the gateway suite tests RedisRunStore). */
+    static final class LocalStore implements RunStore {
+        private final java.util.Map<String, Long> n = new java.util.concurrent.ConcurrentHashMap<>();
+        private final java.util.Map<String, String> t = new java.util.concurrent.ConcurrentHashMap<>();
+
+        public synchronized Counts count(UUID run, int cost, long now, Duration ttl) {
+            return new Counts(n.merge(run + "c", 1L, Long::sum), n.merge(run + "u", (long) cost, Long::sum),
+                    n.computeIfAbsent(run + "s", k -> now), t.containsKey(run + "m"), t.get(run + "h"));
+        }
+
+        public String haltReason(UUID run) {
+            return t.get(run + "h");
+        }
+
+        public HaltState haltState(UUID run) {
+            return new HaltState(t.containsKey(run + "m"), t.get(run + "h"));
+        }
+
+        public synchronized void markMirrored(UUID run, long created, String halt, Duration ttl) {
+            n.merge(run + "s", created, Math::min);
+            if (halt != null) t.putIfAbsent(run + "h", halt);
+            t.put(run + "m", "1");
+        }
+
+        public void setHalt(UUID run, String reason, Duration ttl) {
+            t.putIfAbsent(run + "h", reason);
+        }
+
+        public synchronized long messageCap(UUID run, long cap, Duration ttl) {
+            return n.computeIfAbsent(run + "cap", k -> cap);
+        }
+
+        public Long messageCap(UUID run) {
+            return n.get(run + "cap");
+        }
+
+        public long incrMessages(UUID run, Duration ttl) {
+            return n.merge(run + "msg", 1L, Long::sum);
+        }
+
+        public synchronized String tryLock(UUID run, Duration lease) {
+            String tok = UUID.randomUUID().toString();
+            return t.putIfAbsent(run + "lock", tok) == null ? tok : null;
+        }
+
+        public void unlock(UUID run, String token) {
+            t.remove(run + "lock", token);
+        }
     }
 }

@@ -68,7 +68,7 @@ The *maker* of an action is the agent run that proposed it; the checker is alway
 H2 isolates enforcement; H1 opportunities are comparable across levels; "off" is dangerous by design, so it stays isolated.
 
 ## Addendum B (OM-12, PROPOSED 2026-12-01 — Om ☑, Kunal ☐): halt path, durability, budgets
-- **Who halts.** The supervisor (KG-11) calls the **gateway**: `POST /internal/v1/runs/{run_id}:halt` with its own
+- **Who halts.** The supervisor (KG-11) calls the **gateway**: `POST /internal/v1/ns/{ns}/runs/{run_id}:halt` (ns from the event) with its own
   Ed25519 service token (`sub=supervisor`, `aud=gateway-internal`; key separate from the gateway→ledger key, OM-07).
   Operators/admins halt through the same route later (OM-20). The ledger's trust boundary is unchanged: only the
   gateway's service identity calls it.
@@ -84,6 +84,15 @@ H2 isolates enforcement; H1 opportunities are comparable across levels; "off" is
   hand the run a fresh budget. Limits are PLANNED defaults until SH-10.
 - **Redis down.** The gateway asks the ledger for the run's durable status: halted ⇒ `RUN_HALTED`; otherwise
   `RETRYABLE_UNAVAILABLE` because the budget can't be counted (fail closed). Ledger also down ⇒ `RETRYABLE_UNAVAILABLE`.
+- **Cold store.** Until the ledger's state has been loaded into Redis (a `mirrored` marker set only after a successful
+  read), every call reads the ledger first, so a Redis restart plus a ledger blip can't hide a halt. The wall-clock
+  budget counts from `agent_runs.created_at`, so a restart can't extend it. **Known limit:** call and cost-unit
+  counters restart with Redis (no persistence); a per-call ledger checkpoint would add a hop to every tool call (H2's
+  span). A budget halt, once written, is durable.
 - **Commit-time check.** The ledger exposes `RunState.requireActive`; OM-08's action commit calls it inside the
   commit transaction, so a halt that races a commit is decided by the database, not the gateway.
+- **Known limits (reviewed).** The per-run policy lock has a 30 s lease and no renewal (longer than OPA 200 ms + ledger
+  5 s timeouts); a supervisor token lives ≤ 5 min (+30 s skew) with no `jti` replay cache — a replay can only repeat
+  an idempotent halt. A 200 from the halt route in an `off` run records the halt but enforces nothing (no kill switch
+  in off), except BUDGET_EXCEEDED.
 - **Deferred.** Monitor-degraded mode when Kafka/supervisor is down (needs OM-13).

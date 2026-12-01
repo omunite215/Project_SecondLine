@@ -16,6 +16,7 @@ import org.slf4j.LoggerFactory;
 public class DurableRunGuard implements RunGuard {
     private static final Logger LOG = LoggerFactory.getLogger(DurableRunGuard.class);
     static final String BUDGET = "BUDGET_EXCEEDED";
+    /** Longer than the slowest serialized write (OPA 200 ms + ledger 5 s timeouts + log); no renewal (documented). */
     static final Duration LOCK_LEASE = Duration.ofSeconds(30);
     static final Duration LOCK_WAIT = Duration.ofSeconds(2);
 
@@ -42,44 +43,63 @@ public class DurableRunGuard implements RunGuard {
     }
 
     @Override
-    public void admit(RunClaims run, ToolRoute route) {
+    public Admission admit(RunClaims run, ToolRoute route) {
         RunStore.Counts c;
         try {
             c = store.count(run.runId(), cost(route), clock.millis(), limits.ttl());
         } catch (StoreUnavailable e) {
             DurableRuns.State s = durable.status(run.ns(), run.runId()); // ledger down too → RETRYABLE_UNAVAILABLE
-            if (s.halted() && applies(s.reason(), run.controls())) throw halted("run halted");
-            throw new GatewayException(ErrorCode.RETRYABLE_UNAVAILABLE, "run budget can't be counted; retry");
+            if (s.halted() && applies(s.reason(), run.controls())) throw halted();
+            throw new GatewayException(ErrorCode.RETRYABLE_UNAVAILABLE, "temporarily unavailable; retry");
         }
-        if (c.calls() == 1) mirrorDurable(run); // first call in this store's lifetime: maybe a restart lost a halt
+        long start = c.startMillis();
+        String reason = c.haltReason();
+        if (!c.mirrored()) { // cold store (new run, or a restart lost the mirror): the ledger decides first
+            DurableRuns.State s = mirrorDurable(run, start);
+            start = Math.min(start, s.createdAt().toEpochMilli());
+            reason = s.halted() ? s.reason() : null;
+        }
         boolean over = c.calls() > limits.maxCalls() || c.cost() > limits.maxCost()
-                || clock.millis() - c.startMillis() > limits.maxWall().toMillis();
+                || clock.millis() - start > limits.maxWall().toMillis();
         if (over) {
             try {
                 halt(run.ns(), run.runId(), BUDGET, null);
             } catch (GatewayException e) {
                 LOG.error("budget halt not recorded run_id={} code={}", run.runId(), e.code()); // still denied below
             }
-            throw halted("run over its budget");
+            LOG.info("run over its budget run_id={}", run.runId()); // the agent only sees "run halted"
+            throw halted();
         }
+        return new Admission(reason);
     }
 
-    private void mirrorDurable(RunClaims run) {
+    /**
+     * Load the ledger's state into the store (security review: a failed read leaves the marker unset, so the next
+     * call asks again; halt + marker + start are written in one atomic step).
+     */
+    private DurableRuns.State mirrorDurable(RunClaims run, long storeStart) {
         DurableRuns.State s = durable.status(run.ns(), run.runId()); // fail closed: an unknown state is not "active"
-        if (s.halted()) {
-            try {
-                store.setHalt(run.runId(), s.reason(), limits.ttl());
-            } catch (StoreUnavailable e) {
-                // halted() below asks the ledger again when the store can't answer
-            }
+        try {
+            store.markMirrored(run.runId(), Math.min(storeStart, s.createdAt().toEpochMilli()), s.halted() ? s.reason() : null,
+                    limits.ttl());
+        } catch (StoreUnavailable e) {
+            throw new GatewayException(ErrorCode.RETRYABLE_UNAVAILABLE, "temporarily unavailable; retry");
         }
+        return s;
     }
 
+    /** Marker-aware: without the mirror marker the store's "no halt" means nothing, so the ledger answers. */
     @Override
     public boolean halted(RunClaims run) {
         String reason;
         try {
-            reason = store.haltReason(run.runId());
+            RunStore.HaltState h = store.haltState(run.runId());
+            if (h.mirrored()) {
+                reason = h.haltReason();
+            } else {
+                DurableRuns.State s = durable.status(run.ns(), run.runId());
+                reason = s.halted() ? s.reason() : null;
+            }
         } catch (StoreUnavailable e) {
             DurableRuns.State s = durable.status(run.ns(), run.runId());
             reason = s.halted() ? s.reason() : null;
@@ -135,7 +155,8 @@ public class DurableRunGuard implements RunGuard {
         throw new GatewayException(ErrorCode.RETRYABLE_UNAVAILABLE, "another policy-evaluated write of this run is in progress; retry");
     }
 
-    private static GatewayException halted(String message) {
-        return new GatewayException(ErrorCode.RUN_HALTED, message);
+    /** One message for every halt: the agent can't tell a budget halt from a supervisor one (leakage review). */
+    private static GatewayException halted() {
+        return new GatewayException(ErrorCode.RUN_HALTED, "run halted");
     }
 }

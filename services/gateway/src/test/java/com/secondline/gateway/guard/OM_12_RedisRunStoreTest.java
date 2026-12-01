@@ -23,8 +23,14 @@ class OM_12_RedisRunStoreTest {
         UUID run = UUID.randomUUID();
         RunStore.Counts a = STORE.count(run, 5, 1_000, TTL);
         RunStore.Counts b = STORE.count(run, 1, 9_000, TTL);
-        assertThat(a).isEqualTo(new RunStore.Counts(1, 5, 1_000));
-        assertThat(b).isEqualTo(new RunStore.Counts(2, 6, 1_000));
+        assertThat(a).isEqualTo(new RunStore.Counts(1, 5, 1_000, false, null));
+        assertThat(b).isEqualTo(new RunStore.Counts(2, 6, 1_000, false, null));
+        STORE.markMirrored(run, 500, "OPERATOR", TTL); // the ledger's earlier creation time wins; halt + marker together
+        assertThat(STORE.count(run, 1, 9_000, TTL)).isEqualTo(new RunStore.Counts(3, 7, 500, true, "OPERATOR"));
+        assertThat(STORE.haltState(run)).isEqualTo(new RunStore.HaltState(true, "OPERATOR"));
+        STORE.markMirrored(run, 800, "BUDGET_EXCEEDED", TTL); // never moves the start later; first halt reason kept
+        assertThat(STORE.haltReason(run)).isEqualTo("OPERATOR");
+        assertThat(STORE.count(run, 1, 9_000, TTL).startMillis()).isEqualTo(500);
     }
 
     @Test

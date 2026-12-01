@@ -12,7 +12,6 @@ import com.secondline.contracts.Contracts;
 import com.secondline.contracts.SchemaRegistry;
 import com.secondline.contracts.generated.ErrorCode;
 import com.secondline.gateway.GatewayException;
-import com.secondline.gateway.guard.InMemoryRunGuard;
 import com.secondline.gateway.route.RouteKind;
 import com.secondline.gateway.route.ToolRoute;
 import com.secondline.gateway.route.ToolRoutes;
@@ -243,23 +242,6 @@ class OM_05_ClientsTest {
     }
 
     // ---- guard, schemas, decision log -------------------------------------------------------------
-
-    @Test
-    void OM_05_budgetExhaustionAndHaltAreRunHalted() {
-        InMemoryRunGuard guard = new InMemoryRunGuard(2);
-        guard.admit(RUN);
-        guard.admit(RUN);
-        code(ErrorCode.RUN_HALTED, () -> guard.admit(RUN)); // the call budget, every condition
-        UUID other = UUID.randomUUID();
-        guard.halt(other);
-        assertThat(guard.halted(other)).isTrue(); // the pipeline applies halts only in monitor/full (ADR-014)
-        assertThat(guard.halted(RUN)).isFalse();
-        java.util.concurrent.atomic.AtomicInteger lookups = new java.util.concurrent.atomic.AtomicInteger();
-        java.util.function.IntSupplier oneBreak = () -> { lookups.incrementAndGet(); return 1; };
-        assertThat(guard.tryConsumeMessage(RUN, oneBreak)).isTrue();
-        assertThat(guard.tryConsumeMessage(RUN, oneBreak)).isFalse(); // C_msg exhausted → POLICY_DENIED (ADR-014)
-        assertThat(lookups.get()).isEqualTo(1); // the run's budget is looked up once
-    }
 
     @Test
     void OM_05_schemaErrorsAreDomainInvalidAndNeverEchoInput() {

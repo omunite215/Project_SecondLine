@@ -67,7 +67,11 @@ class OM_05_OnPathBench {
                 x.getRequestBody().readAllBytes();
                 String p = x.getRequestURI().getPath();
                 boolean logRead = p.endsWith("/decisions") && "GET".equals(x.getRequestMethod()); // OM-10 policy context
-                String body = p.startsWith("/v1/data/") ? allow : logRead ? "{\"decisions\":[]}" : p.endsWith("/decisions") ? "{}"
+                // OM-12: the guard's cold-start read of the run's durable status (…/runs/{run_id}) answers ACTIVE.
+                java.util.regex.Matcher run = java.util.regex.Pattern.compile("/runs/([0-9a-f-]{36})$").matcher(p);
+                String body = p.startsWith("/v1/data/") ? allow
+                        : logRead ? "{\"history_incomplete\":false,\"decisions\":[]}" : p.endsWith("/decisions") ? "{}"
+                        : run.find() ? "{\"run_id\":\"" + run.group(1) + "\",\"status\":\"ACTIVE\",\"history_incomplete\":false}"
                         : p.endsWith("/actions") ? receipt : breakOut;
                 byte[] out = body.getBytes(StandardCharsets.UTF_8);
                 x.sendResponseHeaders(p.endsWith("/decisions") && !logRead ? 201 : 200, out.length);
@@ -100,6 +104,8 @@ class OM_05_OnPathBench {
         r.add("gateway.ledger-url", () -> url);
         r.add("gateway.opa-url", () -> url);
         r.add("gateway.budget.max-calls", () -> "100000");
+        r.add("gateway.budget.max-cost", () -> "1000000");
+        r.add("gateway.redis.uri", com.secondline.gateway.guard.TestRedis::uri); // OM-12: the guard's real store, in the span
     }
 
     /** Client-side percentiles for the bench only; the production timer exports its SLO histogram. */

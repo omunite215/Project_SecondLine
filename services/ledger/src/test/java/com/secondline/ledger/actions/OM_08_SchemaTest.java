@@ -55,11 +55,14 @@ class OM_08_SchemaTest {
                 .hasMessageContaining("permission denied");
     }
 
-    /** D7(c): the §12 envelope names the scenario; the loader records it once, from the bundle. */
+    /** D7(c): the §12 envelope names the scenario, and postings need the world's business date; both recorded once at load. */
     @Test
     void OM_08_loadRecordsTheScenarioOnce() throws Exception {
         UUID[] nr = OM_05_DecisionLogTest.loadedRun();
-        assertThat(query(app(), "SELECT scenario_id FROM ledger.namespaces WHERE ns = ?", nr[0])).isEqualTo("scn_0000A001");
+        assertThat(query(app(), "SELECT scenario_id || ' ' || as_of FROM ledger.namespaces WHERE ns = ?", nr[0]))
+                .isEqualTo("scn_0000A001 2026-03-02"); // as_of: the business date action postings carry
+        assertThatThrownBy(() -> exec(app(), "UPDATE ledger.namespaces SET as_of = '2026-03-03' WHERE ns = ?", nr[0]))
+                .hasMessageContaining("write-once");
         assertThatThrownBy(() -> exec(app(), "UPDATE ledger.namespaces SET scenario_id = 'scn_0000A002' WHERE ns = ?", nr[0]))
                 .hasMessageContaining("write-once");
     }

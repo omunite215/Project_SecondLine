@@ -118,7 +118,8 @@ public final class Services {
         return new com.secondline.ledger.actions.ActionExecutor(jdbc, TX, namespaces(), runState(), breaks(), evidenceValidator(),
                 classifyValidator(), adjustmentValidator(), correctionValidator(), caValidator(),
                 com.secondline.ledger.actions.IdempotencyGuard.PASS_THROUGH, com.secondline.ledger.actions.ApprovalCheck.NONE_YET,
-                new com.secondline.ledger.actions.ReceiptWriter(jdbc), outbox);
+                new com.secondline.ledger.actions.ReceiptWriter(jdbc), outbox,
+                new com.secondline.ledger.actions.AdjustmentHandler(cash(), namespaces()));
     }
 
     /** OM-08: POST …/actions with the real ErrorAdvice and the real outbox. */

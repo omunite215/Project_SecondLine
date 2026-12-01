@@ -74,7 +74,7 @@ class OM_04_SchemaTest {
         assertThat(query(app(), "SELECT status FROM ledger.namespaces WHERE ns = ?", ns)).isEqualTo("EMPTY");
         sqlState("23514", () -> exec(app(), "UPDATE ledger.namespaces SET status = 'LOADED' WHERE ns = ?", ns));
         // since OM-08 V008 a LOADED ns also names its scenario (D7(c))
-        exec(app(), "UPDATE ledger.namespaces SET snapshot_id = ?, scenario_id = 'scn_0000A001', status = 'LOADED', loaded_at = now() WHERE ns = ?",
+        exec(app(), "UPDATE ledger.namespaces SET snapshot_id = ?, scenario_id = 'scn_0000A001', as_of = '2026-03-02', status = 'LOADED', loaded_at = now() WHERE ns = ?",
                 "sha256:" + "a".repeat(64), ns);
         sqlState("P0001", () -> exec(app(), "UPDATE ledger.namespaces SET snapshot_id = ? WHERE ns = ?",
                 "sha256:" + "b".repeat(64), ns));

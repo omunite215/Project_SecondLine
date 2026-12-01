@@ -64,7 +64,8 @@ public class ActionExecutor {
     public ActionExecutor(JdbcClient jdbc, TransactionTemplate tx, NamespaceRepository namespaces, RunState runs, Breaks breaks,
                           EvidenceValidator evidence, ClassifyValidator classify, AdjustmentValidator adjustment,
                           BookingCorrectionValidator correction, CorporateActionValidator corporateAction,
-                          IdempotencyGuard idempotency, ApprovalCheck approvals, ReceiptWriter receipts, OutboxWriter outbox) {
+                          IdempotencyGuard idempotency, ApprovalCheck approvals, ReceiptWriter receipts, OutboxWriter outbox,
+                          AdjustmentHandler adjustmentHandler) {
         this.jdbc = jdbc;
         this.tx = tx;
         this.namespaces = namespaces;
@@ -81,6 +82,7 @@ public class ActionExecutor {
         this.outbox = outbox;
         handlers.put(ActionType.ESCALATE, StatusOnlyHandlers.ESCALATE);
         handlers.put(ActionType.CLASSIFY, StatusOnlyHandlers.CLASSIFY);
+        handlers.put(ActionType.ADJUSTMENT, adjustmentHandler);
     }
 
     /** Returns the decision_receipt of the commit. */

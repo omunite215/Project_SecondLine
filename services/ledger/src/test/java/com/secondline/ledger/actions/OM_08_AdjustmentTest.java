@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 class OM_08_AdjustmentTest {
     static final String BRK = "brk_0000F001";
     UUID ns;
+    UUID run;
     BreakRow brk;
     List<EvidenceValidator.Resolved> confirm;
 
@@ -37,7 +38,9 @@ class OM_08_AdjustmentTest {
 
     @BeforeEach
     void world() throws Exception {
-        ns = OM_05_DecisionLogTest.loadedRun()[0];
+        UUID[] nr = OM_05_DecisionLogTest.loadedRun();
+        ns = nr[0];
+        run = nr[1];
         // a superseding confirm one cent below the booking (300 × 12.3456 = 3703.68): a real rounding break
         exec(superuser(), "INSERT INTO ledger.evidence_records (ns, id, version, kind, fields, observed_at, source_system, text)"
                 + " VALUES (?, 'evd_0000E002', 2, 'BROKER_CONFIRM', '{\"quantity\":\"300\",\"price\":\"12.3456\",\"gross\":\"3703.67\"}'::jsonb,"
@@ -125,5 +128,22 @@ class OM_08_AdjustmentTest {
         fails(ErrorCode.DOMAIN_INVALID, fx, "FX_RATE_SOURCE");
         fails(ErrorCode.DOMAIN_INVALID, rounding("5.00", "1500-USD", "4100-USD").put("purpose", "FX_REVALUATION").put("rate_id", "fxr_0000NOPE"), "FX_RATE_SOURCE");
         fails(ErrorCode.POLICY_DENIED, fx, "ROUNDING_DIFFERENCE"); // purpose and claimed cause must agree
+    }
+
+    /** Task 4 handler (I1, D5): a valid ROUNDING commits ONE balanced ADJUSTMENT entry for the trade, on the world's date. */
+    @Test
+    void OM_08_validRoundingPostsOneBalancedEntry() throws Exception {
+        ObjectNode a = OM_08_ExecutorTest.escalate(run, BRK, 0).put("type", "ADJUSTMENT").put("reason_code", "ROUNDING_DIFFERENCE");
+        a.set("parameters", rounding("0.01", "1210-USD", "4100-USD"));
+        a.putArray("evidence_refs").add(Contracts.MAPPER.createObjectNode().put("record_id", "evd_0000E002").put("version", 2))
+                .add(Contracts.MAPPER.createObjectNode().put("record_id", "trd_0000B001").put("version", 1));
+        var r = OM_08_ExecutorTest.send(Services.actionsMvc(), ns, a.toString());
+        assertThat(r.getResponse().getStatus()).as(r.getResponse().getContentAsString()).isEqualTo(200);
+        String tx = OM_05_DecisionLogTest.json(r).get("ledger_transaction_id").asText();
+        assertThat(LedgerDb.query(LedgerDb.app(), "SELECT entry_type || ' ' || business_date || ' ' || trade_id FROM ledger.journal_headers"
+                + " WHERE ns = ? AND entry_id = ?::uuid", ns, tx)).isEqualTo("ADJUSTMENT 2026-03-02 trd_0000B001");
+        assertThat(LedgerDb.query(LedgerDb.app(), "SELECT string_agg(account_code || ':' || side || ':' || amount, ',' ORDER BY line_no)"
+                + " FROM ledger.journal_lines WHERE ns = ? AND entry_id = ?::uuid", ns, tx)).isEqualTo("1210:D:0.01,4100:C:0.01");
+        assertThat(LedgerDb.query(LedgerDb.app(), "SELECT status FROM ledger.breaks WHERE ns = ? AND id = ?", ns, BRK)).isEqualTo("RESOLVED");
     }
 }

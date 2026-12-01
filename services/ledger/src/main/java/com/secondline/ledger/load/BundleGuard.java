@@ -27,7 +27,7 @@ public class BundleGuard {
     private static final java.util.regex.Pattern LABEL = java.util.regex.Pattern.compile("(?i)\\bB[1-8]_[A-Z]");
 
     private final SchemaRegistry schemas = SchemaRegistry.load();
-    private final Set<String> truthKeys = TruthKeys.load();
+    private final TruthKeys truthKeys = TruthKeys.load();
 
     public void check(JsonNode bundle) {
         if (bundle == null || !bundle.isObject()) throw LedgerException.domainInvalid("bundle is not a JSON object");
@@ -60,7 +60,7 @@ public class BundleGuard {
                         throw LedgerException.domainInvalid("canary in a key under " + (cur.ptr().isEmpty() ? "/" : cur.ptr()));
                     }
                     String ptr = cur.ptr() + "/" + e.getKey();
-                    if (truthKeys.contains(e.getKey().toLowerCase(Locale.ROOT))) {
+                    if (truthKeys.contains(e.getKey())) {
                         throw LedgerException.domainInvalid("truth field in bundle at " + ptr);
                     }
                     todo.push(new Node(e.getValue(), ptr, cur.depth() + 1));

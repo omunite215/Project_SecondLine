@@ -69,3 +69,20 @@ def test_KG_08_outputs_are_valid_and_carry_hashes_without_reasoning(bundle, tmp_
 def test_KG_08_run_report_rejects_unknown_fields():
     with pytest.raises(ValidationError):
         RunReport.model_validate({"run_id": RUN_ID, "chain_of_thought": "x"})
+
+
+def test_KG_08_decide_schema_shows_the_contract_parameters_per_type():
+    # T-AI-01 finding: with `parameters: object` the model could not see that ESCALATE needs `queue`.
+    from sl_agent.decisions import decision_schema
+
+    s = json.dumps(decision_schema())
+    for needle in (
+        '"queue"',
+        '"OPERATIONS"',
+        '"classification"',
+        '"debit_account"',
+        '"corrected_quantity"',
+        '"ca_event_id"',
+    ):
+        assert needle in s, needle
+    assert '"ESCALATE"' in s and '"INSUFFICIENT_EVIDENCE"' in s  # type and reason enums are spelled out

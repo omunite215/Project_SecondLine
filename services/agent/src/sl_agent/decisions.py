@@ -23,7 +23,7 @@ from sl_contracts._generated.actions.proposed_action import Proposedaction9C3C4
 
 from sl_agent.toolclient import MODEL_READ_TOOLS
 
-SCHEMA_VERSION = "kg08-decisions/1"
+SCHEMA_VERSION = "kg08-decisions/2"  # /2: decide schema carries per-type contract parameters
 ActionType = Literal["CLASSIFY", "BOOKING_CORRECTION", "CORPORATE_ACTION", "ADJUSTMENT", "ESCALATE"]
 ReasonCode = Enum("ReasonCode", {m.name: m.value for m in common.ReasonCode})  # type: ignore[misc]
 Uncertainty = Literal["LOW", "MEDIUM", "HIGH"]
@@ -101,8 +101,23 @@ class Decision(_Strict):
         return self
 
 
+def decision_schema() -> dict[str, Any]:
+    """The decide-step schema: Decision with the reason_code enum and, for `parameters`, the contract's schema of
+    each action type (T-AI-01: with a bare `object` the model could not see that ESCALATE needs `queue`)."""
+    base = Decision.model_json_schema(ref_template="#/$defs/{model}")
+    defs = base.setdefault("$defs", {})
+    options = []
+    for t, model in PARAMETERS.items():
+        ps = model.model_json_schema(ref_template="#/$defs/{model}")
+        defs.update(ps.pop("$defs", {}))
+        options.append({**ps, "title": f"parameters for {t}"})
+    base["properties"]["parameters"] = {"description": "the parameters of the chosen type", "anyOf": options}
+    base["properties"]["reason_code"] = {"enum": [m.value for m in common.ReasonCode]}
+    return base
+
+
 def schema_of(model: type[BaseModel]) -> dict[str, Any]:
-    return model.model_json_schema()
+    return decision_schema() if model is Decision else model.model_json_schema()
 
 
 def det_uuid(*parts: object) -> str:

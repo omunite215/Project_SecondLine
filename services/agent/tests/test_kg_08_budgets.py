@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from sl_agent.budgets import Budgets, BudgetExhausted, check_run, check_break, new_counters, spend
+from sl_agent.budgets import BudgetExhausted, Budgets, check_break, check_run, new_counters, spend
 from sl_agent.state import new_break_work, new_state
 
 

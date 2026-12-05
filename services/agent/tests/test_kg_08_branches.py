@@ -1,4 +1,4 @@
-"""KG-08 steps 4–7: denial (A5), approval (A6), escalation without loops, structured-output failures (A4) and
+"""KG-08 steps 4-7: denial (A5), approval (A6), escalation without loops, structured-output failures (A4) and
 model outages (A9)."""
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ def test_KG_08_at_most_two_writes_per_break_then_unresolved_denied(bundle):
 
 def test_KG_08_each_attempt_gets_its_own_key_so_nothing_resubmits_identically(bundle):
     tools = FakeToolClient(bundle, RUN_ID, write_script={0: deny("POLICY_DENIED")})
-    result, tools, _ = go(bundle, [DONE, SUFFICIENT, adjustment(bundle), adjustment(bundle)], tools=tools)
+    _, tools, _ = go(bundle, [DONE, SUFFICIENT, adjustment(bundle), adjustment(bundle)], tools=tools)
     keys = [a["idempotency_key"] for _, a in writes(tools)]
     assert len(keys) == 2 and len(set(keys)) == 2
 
@@ -167,7 +167,7 @@ def test_KG_08_model_tries_a_write_tool_in_the_read_loop_and_is_refused(bundle):
 
 
 def test_KG_08_model_outage_ends_the_break_and_the_run_continues(bundle):
-    result, tools, _ = go(bundle, [ModelUnavailable("timeout after retries")])
+    result, _, _ = go(bundle, [ModelUnavailable("timeout after retries")])
     assert result.end_reason == "completed"
     assert result.reports[0]["outcome"] == "UNRESOLVED_MODEL_UNAVAILABLE"
     assert any(e["kind"] == "error" and e["error"] == "model_unavailable" for e in result.trace)

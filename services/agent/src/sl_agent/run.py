@@ -85,7 +85,9 @@ def run_agent(
         inp = None  # continue from the last checkpoint of this run_id
     else:
         inp = new_state(run_id, controls=controls, started_at=clock())
-    final = graph.invoke(inp, config)
+    # A8: with a checkpointer, persist each step before the next one starts, so a killed process resumes from
+    # the step it was in (a resent write is deduped by its idempotency key).
+    final = graph.invoke(inp, config, durability="sync" if checkpointer is not None else None)
     interrupted = final.get("__interrupt__")
     end_reason = "interrupted" if interrupted else final["end_reason"]
     report = RunReport(

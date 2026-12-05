@@ -56,7 +56,7 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 ## M-2 Real agent
 
 ### KG-08 · LangGraph agent (graph, budgets, approvals, model-agnostic)
-- meta: P0 | M-2 | 4d | mcs | learn | deps: KG-01, SH-02 | status: todo
+- meta: P0 | M-2 | 4d | mcs | learn | deps: KG-01, SH-02 | status: doing
 - refs: §10 §8 | REQ-004 | T-AI-01 | ADR-003 | F8 | SEC-13
 - skills: langgraph-fundamentals, langgraph-persistence
 - build: services/agent/sl_agent/graph: START → retrieve_case → reconcile_facts → evaluate_sufficiency → choose (classify | correct | escalate) → call_tool → {approval_wait (interrupt + poll) | denial branch | commit} → verify_result → finalize with evidence + uncertainty. Structured ProposedAction from sl_contracts (schema errors recorded); max tool calls / time / tokens, no escalation loops; checkpoint/resume by run_id; a denial is never treated as permission; model client = OpenAI-compatible endpoint (Ollama / vLLM) or provider SDK, settings recorded; model-timeout handling (chaos row); store a structured plan + justification, not hidden chain-of-thought. Build on a fake ToolClient + fake LLM; switch to the OM-06 MCP adapter when it lands.

@@ -35,8 +35,8 @@ def client(session: FakeSession) -> McpToolClient:
 
     return McpToolClient(  # placeholder, not a credential
         "http://mcp-adapter:8000/mcp",
-        run_token="test-token",
-        session_factory=factory,  # noqa: S106
+        run_token="test-token",  # noqa: S106
+        session_factory=factory,
     )
 
 

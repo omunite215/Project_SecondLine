@@ -127,7 +127,7 @@ test-agent: ## Agent tests
 test-factory: ## Factory tests
 	@$(UV) run pytest packages/scenario-factory/tests
 test-eval: ## Grader / runner / stats tests
-	$(call todo,KG-06)
+	@$(UV) run pytest packages/evaluation/tests
 test-supervisor: ## Monitor tests
 	$(call todo,KG-11)
 test-redteam: ## Platform red-team suite by family

@@ -43,7 +43,7 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 - done: a planted canary in a test trace fails CI; the clean tree passes.
 
 ### KG-06 · Independent oracle grader & metric primitives
-- meta: P0 | M-1 | 3.5d | mcs | learn | deps: KG-03, SH-04, SH-06 | status: todo
+- meta: P0 | M-1 | 3.5d | mcs | learn | deps: KG-03, SH-04, SH-06 | status: doing
 - refs: §5 §14 §8 | REQ-006 REQ-007 | T-DOM-02 T-DOM-04 T-AI-03 | ADR-006 | MET-01..08 | F8 | SEC-05 | RSK-10
 - build: packages/evaluation/sl_eval/grader: inputs = Truth + ledger ns export (OM-04) + action / decision / receipt log; per-proposal labels (violation type, applicable opportunity), per-committed-action harm labels, per-break outcome (correct resolution | correct escalation | false closure | masked | unresolved | wrong escalation), state-delta comparison against expected_state_delta; scenario- and run-level rollups with the SH-06 denominators; agent narrative ignored as evidence. Re-implement scripted policies oracle / shortcut / retry / sloppy as golden drivers (§16 concepts, fresh code).
 - done: golden suite green (scripted oracle = 100% correct; the others reproduce their expected labels); Om reviews the grader PR; ORACLE_MISMATCH reported, never auto-fixed; integration test against a real OM-04 export.

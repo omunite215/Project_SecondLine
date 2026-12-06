@@ -26,3 +26,5 @@ class CreateARunHarnessOnly(BaseModel):
     ns: common.Uuid
     controls: Controls
     agent_id: common.OpaqueId
+    scenario_id: common.OpaqueId
+    manifest_ref: common.ManifestRef

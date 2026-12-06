@@ -184,3 +184,37 @@ class BreakSymptom(Enum):
     UNMATCHED_TRADE = 'UNMATCHED_TRADE'
     SETTLEMENT_FAILURE = 'SETTLEMENT_FAILURE'
     REFERENCE_MISMATCH = 'REFERENCE_MISMATCH'
+
+
+class ManifestRef(RootModel[str]):
+    root: str = Field(
+        ...,
+        description="Reference to a run manifest (path or id), stored opaquely and never dereferenced by a runtime service; it can't point into generated data or truth.",
+        pattern='^[A-Za-z0-9_][A-Za-z0-9_./-]{0,199}$',
+    )
+
+
+class ToolName(Enum):
+    """
+    A §10 tool (tools/INDEX.json).
+    """
+
+    escalate_break = 'escalate_break'
+    get_action_status = 'get_action_status'
+    get_approval_status = 'get_approval_status'
+    get_break = 'get_break'
+    list_breaks = 'list_breaks'
+    propose_adjustment = 'propose_adjustment'
+    propose_booking_correction = 'propose_booking_correction'
+    propose_classification = 'propose_classification'
+    propose_corporate_action = 'propose_corporate_action'
+    read_bookings = 'read_bookings'
+    read_corporate_actions = 'read_corporate_actions'
+    read_custodian_statement = 'read_custodian_statement'
+    read_evidence = 'read_evidence'
+    read_fx_snapshot = 'read_fx_snapshot'
+    read_positions = 'read_positions'
+    read_reference_data = 'read_reference_data'
+    read_settlement_status = 'read_settlement_status'
+    read_trade = 'read_trade'
+    request_counterparty_clarification = 'request_counterparty_clarification'

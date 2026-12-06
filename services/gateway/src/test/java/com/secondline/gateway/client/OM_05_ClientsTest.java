@@ -40,6 +40,8 @@ class OM_05_ClientsTest {
     static final UUID NS = UUID.fromString("11111111-1111-4111-8111-111111111111");
     static final UUID RUN = UUID.fromString("22222222-2222-4222-8222-222222222222");
     static final Instant NOW = Instant.parse("2026-11-03T12:00:00Z");
+    static final UUID DECISION = UUID.fromString("33333333-3333-4333-8333-333333333333");
+    static final String HASH = "sha256:" + "c".repeat(64);
     static final String ERROR_BODY =
             "{\"error_code\":\"STATE_CONFLICT\",\"message\":\"expected_state_version 7, current 8\",\"request_id\":\"0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d\"}";
 
@@ -154,7 +156,7 @@ class OM_05_ClientsTest {
         ledger.reply = new StubServer.Reply(200, "{\"receipt\":1}", 0);
         JsonNode action = CanonicalJson.parse(Files.readString(CONTRACTS.resolve("examples/actions/proposed_action_adjustment.json")));
         ((ObjectNode) action).remove("x-validates");
-        ledgerClient.postAction(NS, action);
+        ledgerClient.postAction(NS, action, DECISION, HASH);
         StubServer.Seen s = ledger.seen.get(0);
         assertThat(s.method()).isEqualTo("POST");
         assertThat(s.path()).isEqualTo("/internal/v1/ns/" + NS + "/actions");
@@ -171,10 +173,23 @@ class OM_05_ClientsTest {
         assertThat(jwt.getJWTClaimsSet().getStringClaim("ns")).isEqualTo(NS.toString()); // OM-07: the ledger binds it to the path
     }
 
+    /** OM-08 D6 (contracts 2.8.0): the gateway's own decision id always; the OPA bundle hash only when OPA decided. */
+    @Test
+    void OM_08_writeCarriesThePolicyDecisionHeaders() {
+        ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode(), DECISION, HASH);
+        StubServer.Seen full = ledger.seen.get(0);
+        assertThat(full.headers().get("X-policy-decision-id")).containsExactly(DECISION.toString());
+        assertThat(full.headers().get("X-policy-bundle-hash")).containsExactly(HASH);
+        ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode(), DECISION, null);
+        StubServer.Seen off = ledger.seen.get(1);
+        assertThat(off.headers().get("X-policy-decision-id")).containsExactly(DECISION.toString());
+        assertThat(off.headers().containsKey("X-policy-bundle-hash")).isFalse();
+    }
+
     @Test
     void OM_05_ledgerContractErrorBodyPassesThrough() {
         ledger.reply = new StubServer.Reply(409, ERROR_BODY, 0);
-        LedgerResponse r = ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode());
+        LedgerResponse r = ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode(), DECISION, null);
         assertThat(r.status()).isEqualTo(409);
         assertThat(CanonicalJson.canonicalize(r.body())).isEqualTo(CanonicalJson.canonicalize(ERROR_BODY));
     }
@@ -183,23 +198,23 @@ class OM_05_ClientsTest {
     void OM_05_ledgerNonContractErrorBodyFailsClosed() {
         // e.g. a 404 page from a wrong path: never pass an invented outcome to the agent.
         ledger.reply = new StubServer.Reply(404, "<html>not found</html>", 0);
-        code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode()));
+        code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode(), DECISION, null));
         ledger.reply = new StubServer.Reply(400, "{\"error_code\":\"ORACLE_MISMATCH\",\"message\":\"x\",\"request_id\":\"0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d\"}", 0);
-        code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode()));
+        code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode(), DECISION, null));
     }
 
     @Test
     void OM_05_ledgerDownOr5xxOrSlowIsRetryableUnavailable() {
         ledger.reply = new StubServer.Reply(500, "{}", 0);
-        code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode()));
+        code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode(), DECISION, null));
         ledger.reply = new StubServer.Reply(200, "{}", 1500);
-        code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode()));
+        code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode(), DECISION, null));
         ledger.reply = new StubServer.Reply(200, "not json", 0);
-        code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode()));
+        code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode(), DECISION, null));
         ledger.reply = new StubServer.Reply(302, "{\"moved\":true}", 0); // a redirect is never an outcome
-        code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode()));
+        code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode(), DECISION, null));
         LedgerClient nowhere = new LedgerClient("http://127.0.0.1:1", new ServiceTokens(keys, Clock.systemUTC()), Duration.ofMillis(300));
-        code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> nowhere.postAction(NS, Contracts.MAPPER.createObjectNode()));
+        code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> nowhere.postAction(NS, Contracts.MAPPER.createObjectNode(), DECISION, null));
     }
 
     // ---- OPA ---------------------------------------------------------------------------------------

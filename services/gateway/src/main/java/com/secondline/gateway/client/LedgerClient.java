@@ -58,9 +58,15 @@ public class LedgerClient {
         return call(HttpRequest.newBuilder(Http.uri(base, path.toString())).GET(), route.tool(), ns);
     }
 
-    /** A write: the ProposedAction goes to the ledger byte-for-byte as JCS (the ledger re-validates it). */
-    public LedgerResponse postAction(UUID ns, JsonNode action) {
-        return call(json(Http.uri(base, "/internal/v1/ns/" + ns + "/actions"), action), "ledger", ns);
+    /**
+     * A write: the ProposedAction goes to the ledger byte-for-byte as JCS (the ledger re-validates it). OM-08 D6: the
+     * id this decision is logged under (the receipt's policy_decision_id) and, when OPA decided (full), its bundle hash.
+     */
+    public LedgerResponse postAction(UUID ns, JsonNode action, UUID decisionId, String bundleHash) {
+        HttpRequest.Builder req = json(Http.uri(base, "/internal/v1/ns/" + ns + "/actions"), action)
+                .header("X-Policy-Decision-Id", decisionId.toString());
+        if (bundleHash != null) req.header("X-Policy-Bundle-Hash", bundleHash);
+        return call(req, "ledger", ns);
     }
 
     /** ledger-admin register_run: {ns, controls, agent_id, manifest_ref} → {run_id, ns, controls}. */

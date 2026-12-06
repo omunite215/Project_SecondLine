@@ -168,7 +168,7 @@ public class ToolPipeline {
         }
         LedgerResponse r;
         try {
-            r = route.kind() == RouteKind.READ ? ledger.read(claims.ns(), route, call.body()) : ledger.postAction(claims.ns(), call.body());
+            r = route.kind() == RouteKind.READ ? ledger.read(claims.ns(), route, call.body()) : ledger.postAction(claims.ns(), call.body(), d.id, bundleHash);
         } catch (GatewayException e) {
             // A write may or may not have committed: only a retry with the same idempotency_key is safe (§8 step 6).
             GatewayException unknown = route.kind() == RouteKind.READ ? e : new GatewayException(ErrorCode.RETRYABLE_UNAVAILABLE,
@@ -291,6 +291,8 @@ public class ToolPipeline {
         private final UUID actionId;
         private final String breakId;
         private final String actionType;
+        /** Pre-generated (OM-08 D6): sent to the ledger with a write and used for this call's decision log entry. */
+        final UUID id = UUID.randomUUID();
 
         Decision(ToolCall call, RunClaims claims) {
             this.call = call;
@@ -324,7 +326,7 @@ public class ToolPipeline {
          */
         void record(String decision, String code, Stage stage, String bundleHash) {
             try {
-                log.record(claims.ns(), new DecisionLogEntry(UUID.randomUUID(), claims.runId(), call.tool(), actionId, breakId, actionType, decision,
+                log.record(claims.ns(), new DecisionLogEntry(id, claims.runId(), call.tool(), actionId, breakId, actionType, decision,
                         code, claims.controls(), bundleHash, stage.wire(), clock.instant()));
             } catch (RuntimeException e) {
                 // An action decision the policy can't see later: in full, later policy calls on this run fail closed.

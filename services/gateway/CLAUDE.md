@@ -10,7 +10,8 @@ com.secondline.gateway
   runs/      RunService: POST /v1/runs, operator token, Idempotency-Key, ledger registers the run first
   route/     ToolRoutes: every INDEX.json tool → READ | ACTION | SIMULATED | UNROUTED (parity-tested vs ledger-internal.yaml)
   client/    LedgerClient (service JWT scoped to one ns, signed by the SEPARATE service key GATEWAY_SERVICE_JWK_PATH — OM-07;
-             4xx pass-through only for contract errors), PolicyClient (OPA, 200 ms), DecisionLog
+             4xx pass-through only for contract errors; postAction sends X-Policy-Decision-Id = the call's pre-generated
+             decision-log id and, in full, X-Policy-Bundle-Hash — OM-08 D6), PolicyClient (OPA, 200 ms), DecisionLog
   guard/     RunGuard → DurableRunGuard (OM-12): budgets (calls, wall, cost units, C_msg), halts, per-run policy lock.
              RedisRunStore mirrors; LedgerDurableRuns (agent_runs) is authoritative. Redis down → durable halt still
              blocks, else RETRYABLE_UNAVAILABLE. Tests: MemoryRunStore/FakeDurableRuns/Guards, TestRedis (one container)

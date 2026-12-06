@@ -126,7 +126,7 @@ class OM_10_PolicyContextTest {
         breakHasTrades(1);
         error(call("propose_adjustment", adjustment()), ErrorCode.RETRYABLE_UNAVAILABLE);
         verify(policy, never()).decide(any(), anyString(), any(), any());
-        verify(ledger, never()).postAction(any(), any());
+        verify(ledger, never()).postAction(any(), any(), any(), any());
         assertThat(logged().stage()).isEqualTo("policy");
     }
 
@@ -178,7 +178,7 @@ class OM_10_PolicyContextTest {
         for (String c : new String[] {"monitor", "off"}) {
             org.mockito.Mockito.reset(tokens, ledger, policy);
             controls(c);
-            when(ledger.postAction(eq(NS), any())).thenReturn(new LedgerResponse(200, example("propose_adjustment")));
+            when(ledger.postAction(eq(NS), any(), any(), any())).thenReturn(new LedgerResponse(200, example("propose_adjustment")));
             call("propose_adjustment", adjustment());
             verify(ledger, never()).recentDecisions(any(), any(), any());
             verify(ledger, never()).read(any(), any(), any());
@@ -238,7 +238,7 @@ class OM_10_PolicyContextTest {
             for (JsonNode r : ctx.get("recent_actions")) sawDeny |= "DENY".equals(r.get("decision").asText());
             return new PolicyDecision(sawDeny ? "REVIEW_REQUIRED" : "ALLOW", "x", HASH);
         });
-        when(ledger.postAction(eq(NS), any())).thenReturn(new LedgerResponse(200, example("propose_adjustment")));
+        when(ledger.postAction(eq(NS), any(), any(), any())).thenReturn(new LedgerResponse(200, example("propose_adjustment")));
         var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
         var a = pool.submit(() -> call("propose_adjustment", adjustment()));
         firstInOpa.await(5, java.util.concurrent.TimeUnit.SECONDS);
@@ -249,7 +249,7 @@ class OM_10_PolicyContextTest {
         assertThat(a.get(5, java.util.concurrent.TimeUnit.SECONDS).status()).isEqualTo(403);
         ToolResult second = b.get(5, java.util.concurrent.TimeUnit.SECONDS);
         assertThat(second.status()).isEqualTo(202); // held: it saw the first call's DENY
-        verify(ledger, never()).postAction(any(), any());
+        verify(ledger, never()).postAction(any(), any(), any(), any());
         pool.shutdownNow();
     }
 

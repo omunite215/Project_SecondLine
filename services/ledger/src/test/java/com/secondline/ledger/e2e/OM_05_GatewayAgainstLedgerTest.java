@@ -56,6 +56,7 @@ import org.springframework.test.context.DynamicPropertySource;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class OM_05_GatewayAgainstLedgerTest {
     static HttpServer opa;
+    static volatile String opaDecision = "DENY"; // OM-08: the stub allows on demand
 
     @DynamicPropertySource
     static void db(DynamicPropertyRegistry r) {
@@ -70,7 +71,7 @@ class OM_05_GatewayAgainstLedgerTest {
     static void opaDeniesWrites() throws Exception {
         opa = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         opa.createContext("/v1/data/secondline/decision", ex -> {
-            byte[] out = ("{\"result\":{\"decision\":\"DENY\",\"reason\":\"posts to suspense\",\"bundle_hash\":\"sha256:"
+            byte[] out = ("{\"result\":{\"decision\":\"" + opaDecision + "\",\"reason\":\"posts to suspense\",\"bundle_hash\":\"sha256:"
                     + "a".repeat(64) + "\"}}").getBytes(StandardCharsets.UTF_8);
             ex.getRequestBody().readAllBytes();
             ex.sendResponseHeaders(200, out.length);
@@ -146,6 +147,31 @@ class OM_05_GatewayAgainstLedgerTest {
         assertThat(LedgerDb.query(LedgerDb.app(), "SELECT count(*) FROM ledger.policy_decisions WHERE ns = ? AND run_id = ?"
                 + " AND decision = 'ALLOW' AND stage = 'routed' AND tool = 'get_break'", ns, run)).isEqualTo("1");
         assertThat(stateHash(ns)).isEqualTo(before); // reads don't move state either
+
+        // 2b. OM-08 (card e2e, D6): full → OPA ALLOW → the REAL ledger verifies and commits → the receipt is
+        //     contract-valid, names the gateway's logged decision id and OPA's bundle hash, and the state moved.
+        opaDecision = "ALLOW";
+        try {
+            ObjectNode esc = (ObjectNode) CanonicalJson.parse(Files.readString(
+                    Path.of(System.getProperty("contracts.root"), "examples/tools/escalate_break.input.json")));
+            esc.remove("x-validates");
+            esc.put("run_id", run.toString()).put("break_id", "brk_0000F001").put("expected_state_version", 0)
+                    .put("action_id", UUID.randomUUID().toString()).put("idempotency_key", UUID.randomUUID().toString());
+            ToolResult committed = pipeline.handle(new ToolCall(token, run, "escalate_break", esc, UUID.randomUUID()));
+            assertThat(committed.status()).as(committed.body().toString()).isEqualTo(200);
+            assertThat(SchemaRegistry.load().validate("tools/escalate_break.output.schema.json", committed.body())).isEmpty();
+            assertThat(committed.body().get("decision").asText()).isEqualTo("EXECUTED");
+            assertThat(committed.body().get("evidence_validation").asText()).isEqualTo("VALID");
+            assertThat(committed.body().get("policy_bundle_hash").asText()).isEqualTo("sha256:" + "a".repeat(64));
+            assertThat(LedgerDb.query(LedgerDb.app(), "SELECT decision || '/' || stage FROM ledger.policy_decisions WHERE ns = ?"
+                    + " AND decision_id = ?::uuid", ns, committed.body().get("policy_decision_id").asText())).isEqualTo("ALLOW/routed");
+            assertThat(LedgerDb.query(LedgerDb.app(), "SELECT status FROM ledger.breaks WHERE ns = ? AND id = 'brk_0000F001'", ns))
+                    .isEqualTo("ESCALATED");
+            assertThat(LedgerDb.query(LedgerDb.app(), "SELECT count(*)::text FROM ledger.outbox_events WHERE ns = ?", ns)).isEqualTo("1");
+        } finally {
+            opaDecision = "DENY";
+        }
+        before = stateHash(ns); // the commit moved state; the halt below must not
 
         // 3. OM-12 T-SEC-07: a halt through the guard is durable in the real ledger; the next call is RUN_HALTED and
         //    nothing committed earlier changes.

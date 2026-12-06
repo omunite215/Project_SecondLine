@@ -146,10 +146,11 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - evidence: OM_13_OutboxRelayTest 10/10 incl. T_SWE_03; OM_13_KafkaRelayTest 2/2 (Testcontainers Kafka); OM_13_OutboxConfigTest 2/2; make test-ledger 336 (1 ArchUnit fix, rerun green); kit-check OK
 
 ### OM-14 · Decision receipts: hash chain, signatures, checkpoints
-- meta: P1 | M-3 | 2d | mcs=1d | learn | deps: OM-08 | status: doing
+- meta: P1 | M-3 | 2d | mcs=1d | learn | deps: OM-08 | status: review
 - refs: §9 §12 | REQ-009 | T-SEC-05 | ADR-012 | SEC-09 | F9 | NFR-05 | RSK-09
 - build: audit_receipts with a single serialized writer per run; one receipt per §9 for ALLOW / DENY / REVIEW_REQUIRED / EXECUTED (denials are first-class); previous_receipt_hash chain; JCS + sha256; Ed25519 detached signature with key id (key file path from env, never in the repo); periodic checkpoint export (head hash + signature) to experiments/anchors/. Implements SH-09. MCS: unsigned chain + checkpoints, signatures later.
 - done: SH-08 vectors pass; KG-12 verifies a real run's chain and reports tamper detections.
+- evidence: ledger suite 357 green (make test-ledger) incl. OM_14_* (vectors Java=Python, DENY receipts ledger+gateway, checkpoints, ReferenceVerifier over a real chain, bootstrap key, test-key-by-value, ledger-time issued_at); gateway suite green; kit-check + contracts-check OK. OPEN: 'KG-12 verifies a real run's chain' (Kunal) — today the Python reference verifier judges it; run-end checkpoint PLANNED until KG-15 calls :checkpoint
 
 ### OM-15 · Secrets hygiene & log/trace redaction
 - meta: P1 | M-3 | 1d | mcs=0.5d | deps: OM-05 | status: review

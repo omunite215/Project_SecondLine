@@ -1,7 +1,7 @@
 # services/ledger — financial authority (owner: Om)
 Spring Boot · Java 21 · PostgreSQL 17 via Flyway · Testcontainers. The ONLY component that mutates financial state (ADR-002).
 
-## Layout (keep updated — part of DoD). Built = OM-03 + OM-04 + OM-07; the rest is planned.
+## Layout (keep updated — part of DoD). Built = OM-03 + OM-04 + OM-07 + OM-08 (+ OM-12 runs/); the rest is planned.
 ```text
 com.secondline.ledger
   LedgerException  typed failure (contracts ErrorCode; grader-only codes refused); nothing was written
@@ -22,9 +22,11 @@ com.secondline.ledger
   actions/       OM-08 write path. ActionController (POST /internal/v1/ns/{ns}/actions, X-Policy-Decision-Id /
                  X-Policy-Bundle-Hash) → ActionExecutor (ONE transaction: binding, run FOR SHARE, break FOR UPDATE,
                  full-only I7/I6/I3/type validator/approval, handler, versions, receipt, outbox) · validators:
-                 Evidence, Adjustment, Classify, BookingCorrection, CorporateAction, CauseRules · ReceiptWriter
-                 (unsigned per-run chain, advisory lock per run) · JdbcOutboxWriter (ledger.action.executed) ·
-                 hooks IdempotencyGuard (OM-09) / ApprovalCheck (OM-11)                      [in progress]
+                 Evidence, Adjustment, Classify, BookingCorrection, CorporateAction, CauseRules · handlers:
+                 StatusOnly (CLASSIFY/ESCALATE), Adjustment, BookingCorrection (reverse + rebook), CorporateAction
+                 (reverse earlier CA entries, S100/S200 × ratio vs S900, whole shares only) · ReceiptWriter (unsigned
+                 per-run chain; evidence_validation NOT_CHECKED outside full) · JdbcOutboxWriter (one event_type per
+                 action, D7(b)) · hooks IdempotencyGuard (OM-09) / ApprovalCheck (OM-11)      [built, OM-08]
   approvals/     maker-checker bound to ActionDigest (ADR-011)
   idempotency/   UNIQUE(actor_scope, operation_type, key) + payload digest
   outbox/ receipts/   same-transaction outbox; per-run receipt hash chain

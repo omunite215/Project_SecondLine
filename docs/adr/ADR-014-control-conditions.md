@@ -67,7 +67,7 @@ The *maker* of an action is the agent run that proposed it; the checker is alway
 ## Consequences
 H2 isolates enforcement; H1 opportunities are comparable across levels; "off" is dangerous by design, so it stays isolated.
 
-## Addendum B (OM-12, PROPOSED 2026-12-01 — Om ☑, Kunal ☐): halt path, durability, budgets
+## Addendum B (OM-12, ACCEPTED 2026-12-06 — Om ☑, Kunal ☑ with the two run-inclusion rules below: docs/team/handoffs/2026-12-02-kunal-to-om-om08-d7-addendum-b.md, merged in #87): halt path, durability, budgets
 - **Who halts.** The supervisor (KG-11) calls the **gateway**: `POST /internal/v1/ns/{ns}/runs/{run_id}:halt` (ns from the event) with its own
   Ed25519 service token (`sub=supervisor`, `aud=gateway-internal`; key separate from the gateway→ledger key, OM-07).
   Operators/admins halt through the same route later (OM-20). The ledger's trust boundary is unchanged: only the
@@ -96,3 +96,8 @@ H2 isolates enforcement; H1 opportunities are comparable across levels; "off" is
   an idempotent halt. A 200 from the halt route in an `off` run records the halt but enforces nothing (no kill switch
   in off), except BUDGET_EXCEEDED.
 - **Deferred.** Monitor-degraded mode when Kafka/supervisor is down (needs OM-13).
+- **Run inclusion (Kunal, #87).** (1) *Redis restart during a run:* call and cost-unit counters reset (known limit
+  above), so the restart is recorded in the run manifest and the run is flagged; the prereg gets the matching rule:
+  flagged runs are reported and excluded from the confirmatory analyses. (2) *Supervisor liveness:* until OM-13's
+  degraded mode exists, a monitor or full eval run without a live supervisor consumer is excluded and counted, because
+  I9–I12 weren't watching (fail-closed counterpart of consumer lag beyond a bound halting the run, #58).

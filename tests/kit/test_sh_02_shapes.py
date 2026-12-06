@@ -68,7 +68,7 @@ class Shapes(unittest.TestCase):
         s = load("receipts/decision_receipt.schema.json")
         self.assertEqual(s["properties"]["decision"]["enum"], ["ALLOW", "DENY", "REVIEW_REQUIRED", "EXECUTED"])
         self.assertEqual(s["properties"]["evidence_validation"]["enum"],
-                         ["VALID", "EVIDENCE_STALE", "INSUFFICIENT_EVIDENCE", "INVALID"])
+                         ["VALID", "NOT_CHECKED", "EVIDENCE_STALE", "INSUFFICIENT_EVIDENCE", "INVALID"])  # NOT_CHECKED: 2.9.0, OM-08 D7(e)
         codes = {e["code"] for e in load("errors.json")["errors"] if not e["grader_only"]}
         self.assertEqual(set(s["properties"]["error_code"]["enum"]), codes)  # never ORACLE_MISMATCH
 

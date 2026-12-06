@@ -83,10 +83,11 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 - done: scripted violation sequences detected without repeat alerts; the legitimate-sequence suite raises 0 alarms; monitor-only condition works in a real run.
 
 ### KG-12 · Independent audit-chain verifier CLI
-- meta: P1 | M-3 | 1d | mcs | deps: SH-08 | status: todo
+- meta: P1 | M-3 | 1d | mcs | deps: SH-08 | status: review
 - refs: §12 §9 | REQ-009 | T-SEC-05 | SEC-09 | ADR-012 | E7 | RSK-09
 - build: packages/audit-verifier: `sl-verify <run export>` recomputes JCS hashes, chain links, signatures (published key ids), gaps / reorders / missing denials, anchors; tamper tests (modify / remove / reorder) with expected detections; documents what it cannot detect (privileged rewrite without an external anchor).
 - done: SH-08 vectors pass; T-SEC-05 report against a real OM-14 chain.
+- evidence: part 1: packages/audit-verifier sl-verify (stdlib RFC 8785 JCS + receipt_hash + GENESIS links, closed verdicts); make test-audit 57 passed: 14 SH-08 JCS vectors + 10 must_reject + 5 receipt hashes/canonical forms + 9 tamper verdicts + hypothesis edit/rehash/remove/reorder + dropped-tail limitation + CLI; test-py 126; done waits on SH-08 part 2 (Ed25519 + checkpoints) and a real OM-14 chain (T-SEC-05)
 
 ### KG-13 · Python observability & cost metrics
 - meta: P1 | M-3 | 0.5d | mcs | deps: KG-08 | status: todo

@@ -24,8 +24,20 @@ public class CorporateActionValidator {
         boolean matches = jdbc.sql("""
                         SELECT 1 FROM ledger.corporate_actions
                         WHERE ns = ? AND id = ? AND isin = ? AND ratio_num = ? AND ratio_den = ?""")
-                .params(ns, p.path("ca_event_id").asText(), isin, p.path("ratio_numerator").asInt(), p.path("ratio_denominator").asInt())
+                .params(ns, p.path("ca_event_id").asText(), isin, ratioPart(p, "ratio_numerator"), ratioPart(p, "ratio_denominator"))
                 .query(Integer.class).optional().isPresent();
         if (!matches) throw LedgerException.domainInvalid("no corporate action with this id, isin and ratio in the namespace");
+    }
+
+    /**
+     * One strict reading of a ratio part for the validator and the handler: a positive integer that fits an int. Jackson's
+     * asInt() would wrap 4294967298 to 2, so the validator could match a notice the handler then doesn't apply.
+     */
+    static int ratioPart(JsonNode p, String field) {
+        JsonNode v = p.path(field);
+        if (!v.isIntegralNumber() || !v.canConvertToInt() || v.intValue() < 1) {
+            throw LedgerException.domainInvalid(field + " must be a positive integer within int range");
+        }
+        return v.intValue();
     }
 }

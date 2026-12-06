@@ -48,8 +48,8 @@ public class CorporateActionHandler implements ActionHandler {
     public Result apply(ActionContext c) {
         JsonNode p = c.action().parameters();
         Isin isin = new Isin(p.path("isin").asText());
-        BigDecimal num = BigDecimal.valueOf(p.path("ratio_numerator").asLong());
-        BigDecimal den = BigDecimal.valueOf(p.path("ratio_denominator").asLong());
+        BigDecimal num = BigDecimal.valueOf(CorporateActionValidator.ratioPart(p, "ratio_numerator"));
+        BigDecimal den = BigDecimal.valueOf(CorporateActionValidator.ratioPart(p, "ratio_denominator"));
         String reason = "CORPORATE_ACTION " + c.action().actionId();
 
         for (UUID earlier : liveCorporateActions(c.ns(), isin)) {

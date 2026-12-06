@@ -14,9 +14,12 @@ dependencies {
     implementation(libs.flyway.core)
     implementation(libs.flyway.database.postgresql)
     runtimeOnly(libs.postgresql)
+    // OM-13: the outbox relay publishes to ledger.events (plain producer; no Spring Kafka needed).
+    implementation(libs.kafka.clients)
     testImplementation(libs.postgresql)
     testImplementation(libs.testcontainers.postgresql)
     testImplementation(libs.testcontainers.junit.jupiter)
+    testImplementation(libs.testcontainers.kafka)
     testImplementation(libs.jqwik)
     testImplementation(libs.archunit.junit5)
     // OM-05 Task 6: the real gateway pipeline driven against the real ledger (gateway → ledger only; not the reverse).

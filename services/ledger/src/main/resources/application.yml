@@ -12,6 +12,10 @@ ledger:
   auth:
     gateway-jwk-path: ${LEDGER_GATEWAY_JWK_PATH:}
     operator-token: ${LEDGER_OPERATOR_TOKEN:}
+  # OM-13: unset = relay off; committed events wait in ledger.outbox_events (the backlog metric grows), nothing is lost.
+  outbox:
+    kafka-bootstrap: ${LEDGER_KAFKA_BOOTSTRAP:}
+    poll-ms: ${LEDGER_OUTBOX_POLL_MS:200}
 management:
   endpoints:
     web:

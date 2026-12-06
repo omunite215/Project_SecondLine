@@ -89,6 +89,8 @@ services:
       # OM-07 realms: only the PUBLIC half of the gateway's service key, and the harness operator bearer.
       LEDGER_GATEWAY_JWK_PATH: /run/secrets/gateway-service.pub.jwk
       LEDGER_OPERATOR_TOKEN: ${LEDGER_OPERATOR_TOKEN:?run make bootstrap}
+      # OM-13: set to kafka:29092 when the events profile runs; empty = relay off, events wait in the outbox.
+      LEDGER_KAFKA_BOOTSTRAP: ${LEDGER_KAFKA_BOOTSTRAP:-}
     volumes:
       - ../../secrets/gateway-service.pub.jwk:/run/secrets/gateway-service.pub.jwk:ro
     ports: ["127.0.0.1:8081:8081"]

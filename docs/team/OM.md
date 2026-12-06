@@ -139,10 +139,11 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - evidence: T-SEC-07: OM_12_DurableRunGuardTest 13 (budget calls/wall/cost ⇒ durable RUN_HALTED; supervisor halt monitor/full not off; Redis down ⇒ durable halt still blocks; restart forgets no halt; cold-call ledger blip retried; wall from agent_runs.created_at; admit returns halt atomically), OM_12_RedisRunStoreTest 5 (real Redis), OM_12_LedgerDurableRunsTest 4, OM_12_HaltControllerTest 3; ledger OM_12_RunStateTest 7 (durable, monotonic trigger, never undoes commits, requireActive) + e2e gateway↔real ledger halt 423; make test-gateway 124/0, make test-ledger 249/0. Deferred: in-commit check (OM-08 calls RunState.requireActive), degraded mode (OM-13)
 
 ### OM-13 · Transactional outbox & Kafka relay
-- meta: P1 | M-3 | 2d | mcs | learn | deps: OM-08 | status: todo
+- meta: P1 | M-3 | 2d | mcs | learn | deps: OM-08 | status: review
 - refs: §12 §7 | REQ-008 | T-SWE-03 T-SWE-01 | SEC-08 | F7 | ADR-004 | NFR-03 | RSK-08
 - build: outbox row (§12 envelope fields + traceparent) in the same transaction as every committed change and every receipt; relay = scheduled poller with FOR UPDATE SKIP LOCKED, publish keyed by run_id to `ledger.events`, mark published, retry with backoff; metrics: backlog size, oldest-unpublished age.
 - done: T-SWE-03: kill the relay between commit and publish ⇒ after restart every event_id is published (duplicates allowed, deduped downstream); Testcontainers Kafka integration green; KG-11 consumes the topic.
+- evidence: OM_13_OutboxRelayTest 10/10 incl. T_SWE_03; OM_13_KafkaRelayTest 2/2 (Testcontainers Kafka); OM_13_OutboxConfigTest 2/2; make test-ledger 336 (1 ArchUnit fix, rerun green); kit-check OK
 
 ### OM-14 · Decision receipts: hash chain, signatures, checkpoints
 - meta: P1 | M-3 | 2d | mcs=1d | learn | deps: OM-08 | status: todo

@@ -108,10 +108,11 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - evidence: make test-ledger 304 passed 0 failed (incl. OM_08_* validators/handlers, OM_08_ConditionsTest: stale evidence => EVIDENCE_STALE + state hash unchanged, reference-data write denied; OM_08_T_DOM_04_KnownGapTest: balanced-but-wrong COMMITS = oracle-only gap; OM_05_GatewayAgainstLedgerTest: full -> OPA ALLOW -> real commit -> receipt valid); make test-gateway 125 passed; contracts-check OK (2.9.0); kit-check OK; contract-guardian must-fixes addressed; leakage-auditor: none
 
 ### OM-09 · Idempotency & concurrency control
-- meta: P0 | M-3 | 2d | mcs | learn | deps: OM-08 | status: todo
+- meta: P0 | M-3 | 2d | mcs | learn | deps: OM-08 | status: review
 - refs: §8 §9 | REQ-005 | T-SWE-02 | I8 | SEC-07 | ADR-011 | F6 F7 | NFR-01
 - build: idempotency_records UNIQUE(actor_scope, operation_type, idempotency_key) + payload digest; same key + same digest ⇒ stored prior result; same key + different digest ⇒ IDEMPOTENCY_CONFLICT; optimistic state_version on breaks + SELECT … FOR UPDATE where needed; write down the chosen isolation level and why (ADR note).
 - done: T-SWE-02: 20 concurrent identical requests ⇒ exactly one business effect and identical responses; mixed payloads ⇒ conflicts; runs on Testcontainers Postgres in CI.
+- evidence: make test-ledger 311 passed 0 failed; OM_09_IdempotencyTest: T_SWE_02_concurrentDuplicatesHaveOneEffect (20 threads -> 1 journal entry/receipt/outbox row, 20 identical answers), T_SWE_02_sameKeyDifferentPayloadConflicts, replay after commit, same key other break (serial + concurrent), off/monitor no dedupe, append-only; isolation level ADR-019 Addendum B
 
 ### OM-10 · OPA policy bundle (Rego v1) & policy tests
 - meta: P0 | M-3 | 2.5d | mcs | deps: OM-05, SH-05 | status: review

@@ -14,6 +14,18 @@ gateway:
   ledger-url: ${GATEWAY_LEDGER_URL:http://localhost:8081}
   opa-url: ${GATEWAY_OPA_URL:http://localhost:8181}
 management:
+  # OM-17: OTLP export to the collector, off unless SL_OTLP_ENABLED=true (make up with the obs profile sets it).
+  # The span exporter is a Spring bean, so observe/SpanExporterAllowlist wraps it; metrics are pushed, not scraped.
+  otlp:
+    tracing:
+      endpoint: ${SL_OTLP_TRACES_URL:http://localhost:4318/v1/traces}
+      export:
+        enabled: ${SL_OTLP_ENABLED:false}
+    metrics:
+      export:
+        enabled: ${SL_OTLP_ENABLED:false}
+        url: ${SL_OTLP_METRICS_URL:http://localhost:4318/v1/metrics}
+        step: 15s
   endpoints:
     web:
       exposure:

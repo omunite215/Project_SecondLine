@@ -82,7 +82,7 @@ public class ToolPipeline {
             String tool = TOOLS.contains(call.tool()) ? call.tool() : "unknown";
             meters.counter("gateway.token_denied", "tool", tool).increment();
             AUDIT.warn("decision=DENY stage=token tool={} request_id={}", tool, call.requestId()); // never the token
-            return error(e, call, null);
+            return error(e, call, null, null);
         }
         Decision d = new Decision(call, claims);
         RunGuard.Admission admitted;
@@ -122,7 +122,7 @@ public class ToolPipeline {
             if (!ok) return d.deny(Stage.POLICY, new GatewayException(ErrorCode.POLICY_DENIED, "counterparty message budget used up"));
             d.allow(null);
             return new ToolResult(200, Contracts.MAPPER.createObjectNode().put("request_id", call.requestId().toString())
-                    .put("status", "QUEUED").put("simulated", true), claims.runId());
+                    .put("status", "QUEUED").put("simulated", true), claims.runId(), claims.controls());
         }
 
         if ("full".equals(claims.controls()) && !"read".equals(route.risk())) {
@@ -177,7 +177,7 @@ public class ToolPipeline {
         }
         if (r.status() >= 400) { // a contract error_response from the ledger: passed through, recorded as its DENY
             d.record("DENY", r.body().path("error_code").asText(null), Stage.LEDGER, bundleHash);
-            return new ToolResult(r.status(), r.body(), claims.runId());
+            return new ToolResult(r.status(), r.body(), claims.runId(), claims.controls());
         }
         if (!schemas.outputMatches(call.tool(), r.body())) { // defence in depth: nothing off-contract reaches the agent
             return d.deny(Stage.LEDGER, new GatewayException(ErrorCode.RETRYABLE_UNAVAILABLE,
@@ -185,7 +185,7 @@ public class ToolPipeline {
         }
         if (review) d.review(bundleHash);
         else d.allow(bundleHash);
-        return new ToolResult(r.status(), r.body(), claims.runId());
+        return new ToolResult(r.status(), r.body(), claims.runId(), claims.controls());
     }
 
     /** ADR-014 C_msg placeholder: one message per break in the run, from the ledger's list_breaks. */
@@ -280,9 +280,9 @@ public class ToolPipeline {
         }
     }
 
-    static ToolResult error(GatewayException e, ToolCall call, UUID verifiedRunId) {
+    static ToolResult error(GatewayException e, ToolCall call, UUID verifiedRunId, String controls) {
         ObjectNode body = Contracts.MAPPER.valueToTree(new ErrorResponse(e.code(), e.detail(), call.requestId().toString(), null));
-        return new ToolResult(e.code().httpStatus().orElseThrow(), body, verifiedRunId);
+        return new ToolResult(e.code().httpStatus().orElseThrow(), body, verifiedRunId, controls);
     }
 
     /** One verified call's decision record. */
@@ -317,7 +317,7 @@ public class ToolPipeline {
 
         ToolResult deny(Stage stage, GatewayException e, String bundleHash) {
             record("DENY", e.code().name(), stage, bundleHash);
-            return error(e, call, claims.runId());
+            return error(e, call, claims.runId(), claims.controls());
         }
 
         /** OPA asked for review and the ledger answered (held, or committed under an approval): ADR-021. */
@@ -334,6 +334,9 @@ public class ToolPipeline {
          * an executed action's authoritative record is the ledger's receipt, OM-14). A miss is counted and audit-logged.
          */
         void record(String decision, String code, Stage stage, String bundleHash) {
+            // OM-17 MET-09: deny rate by reason × condition. Bounded tags only: §10 tools, contract codes, three conditions.
+            meters.counter("gateway.decisions", "tool", TOOLS.contains(call.tool()) ? call.tool() : "unknown", "decision", decision,
+                    "error_code", code == null ? "none" : code, "controls", claims.controls(), "stage", stage.wire()).increment();
             try {
                 log.record(claims.ns(), new DecisionLogEntry(id, claims.runId(), call.tool(), actionId, breakId, actionType, decision,
                         code, claims.controls(), bundleHash, digest, stage.wire(), clock.instant()));

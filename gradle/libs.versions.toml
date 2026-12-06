@@ -31,6 +31,8 @@ json-schema-validator = { module = "com.networknt:json-schema-validator", versio
 nimbus-jose-jwt = { module = "com.nimbusds:nimbus-jose-jwt", version.ref = "nimbus-jose-jwt" }
 tink = { module = "com.google.crypto.tink:tink", version.ref = "tink" }
 micrometer-tracing-bridge-otel = { module = "io.micrometer:micrometer-tracing-bridge-otel" }
+opentelemetry-exporter-otlp = { module = "io.opentelemetry:opentelemetry-exporter-otlp" }  # OM-17; version from the Boot BOM
+micrometer-registry-otlp = { module = "io.micrometer:micrometer-registry-otlp" }  # OM-17
 opentelemetry-sdk-testing = { module = "io.opentelemetry:opentelemetry-sdk-testing" }
 
 [plugins]

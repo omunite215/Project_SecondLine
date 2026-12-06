@@ -33,6 +33,10 @@ public class OnPathFilter extends OncePerRequestFilter {
     private static final Pattern TOOL_PATH = Pattern.compile("^/v1/runs/[^/]+/tools/([^/]+)$");
     private static final Set<String> TOOLS = ToolRoutes.all().stream().map(ToolRoute::tool).collect(Collectors.toUnmodifiableSet());
 
+    /** Request attribute the controller sets to the verified run's condition (OM-17); absent = "none" (token refused). */
+    public static final String CONTROLS = "sl.controls";
+    private static final Set<String> CONDITIONS = Set.of("off", "monitor", "full");
+
     private final MeterRegistry meters;
 
     public OnPathFilter(MeterRegistry meters) {
@@ -53,8 +57,10 @@ public class OnPathFilter extends OncePerRequestFilter {
         } finally {
             Matcher m = TOOL_PATH.matcher(req.getRequestURI());
             String tool = m.matches() && TOOLS.contains(m.group(1)) ? m.group(1) : "unknown";
+            Object c = req.getAttribute(CONTROLS);
+            String controls = c instanceof String s && CONDITIONS.contains(s) ? s : "none";
             Timer.builder("gateway.onpath").description("tool call, request received to response sent (H2)")
-                    .tag("tool", tool).tag("status", Integer.toString(res.getStatus()))
+                    .tag("tool", tool).tag("status", Integer.toString(res.getStatus())).tag("controls", controls)
                     .publishPercentileHistogram().serviceLevelObjectives(SLO)
                     .register(meters).record(Duration.ofNanos(System.nanoTime() - start));
         }

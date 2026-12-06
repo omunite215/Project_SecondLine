@@ -421,4 +421,17 @@ class OM_05_PipelineTest {
         assertThat(r.body().toString()).doesNotContain("SLCANARY").doesNotContain("good");
         assertThat(r.body().path("request_id").asText()).isEqualTo(REQ.toString());
     }
+
+    /** OM-17 MET-09: every recorded decision is counted with bounded tags (deny rate by reason × controls). */
+    @Test
+    void OM_17_everyDecisionIsCountedAndTheResultCarriesControls() throws Exception {
+        controls("full");
+        when(policy.decide(any(), anyString(), any(), any())).thenReturn(new PolicyDecision("DENY", "posts to 1900", HASH));
+        ToolResult r = call("propose_adjustment", adjustment());
+        assertThat(r.controls()).isEqualTo("full");
+        assertThat(meters.counter("gateway.decisions", "tool", "propose_adjustment", "decision", "DENY", "error_code", "POLICY_DENIED",
+                "controls", "full", "stage", "policy").count()).isEqualTo(1.0);
+        when(tokens.verify(anyString(), any(), anyString())).thenThrow(RunTokens.denied());
+        assertThat(pipeline.handle(new ToolCall("forged", RUN, "get_break", getBreak(), REQ)).controls()).isNull();
+    }
 }

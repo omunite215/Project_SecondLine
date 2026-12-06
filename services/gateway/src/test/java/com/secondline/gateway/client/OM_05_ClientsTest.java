@@ -308,4 +308,23 @@ class OM_05_ClientsTest {
         code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> log.record(NS, bad));
         assertThat(ledger.seen).hasSize(1);
     }
+
+    /** OM-17 §18: ledger calls carry W3C trace context so one trace spans gateway → ledger; nothing else rides along. */
+    @Test
+    void OM_17_ledgerCallsCarryOnlyTraceHeaders() throws Exception {
+        LedgerClient traced = new LedgerClient(ledger.url(), new ServiceTokens(keys, Clock.fixed(NOW, ZoneOffset.UTC)), Duration.ofMillis(500),
+                h -> {
+                    h.accept("traceparent", "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01");
+                    h.accept("baggage", "run_id=x"); // free-form: never forwarded
+                    h.accept("Authorization", "Bearer forged"); // a hook can't replace the service token
+                });
+        ledger.reply = new StubServer.Reply(200, "{\"receipt\":1}", 0);
+        JsonNode action = CanonicalJson.parse(Files.readString(CONTRACTS.resolve("examples/actions/proposed_action_adjustment.json")));
+        ((ObjectNode) action).remove("x-validates");
+        traced.postAction(NS, action, DECISION, HASH);
+        StubServer.Seen s = ledger.seen.get(0);
+        assertThat(s.headers().get("Traceparent")).containsExactly("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01");
+        assertThat(s.headers()).doesNotContainKey("Baggage");
+        assertThat(s.headers().get("Authorization")).hasSize(1).allMatch(a -> !a.contains("forged"));
+    }
 }

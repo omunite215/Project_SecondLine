@@ -39,7 +39,8 @@ public class ToolController {
     @PostMapping(path = "/v1/runs/{runId}/tools/{tool}", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<JsonNode> call(@PathVariable String runId, @PathVariable String tool,
                                          @RequestHeader(name = "Authorization", required = false) String authorization,
-                                         @RequestBody(required = false) String body) {
+                                         @RequestBody(required = false) String body,
+                                         jakarta.servlet.http.HttpServletRequest request) {
         UUID pathRunId;
         try {
             pathRunId = UUID.fromString(runId);
@@ -57,6 +58,7 @@ public class ToolController {
         // An unreadable body is judged by the pipeline AFTER the token, so it isn't an unauthenticated probe.
         ToolResult r = pipeline.handle(new ToolCall(bearer(authorization), pathRunId, tool, json, UUID.randomUUID()));
         if (r.verifiedRunId() != null) tag(r.verifiedRunId(), json); // only a run the token proved
+        if (r.controls() != null) request.setAttribute(com.secondline.gateway.observe.OnPathFilter.CONTROLS, r.controls()); // OM-17
         return ResponseEntity.status(r.status()).contentType(MediaType.APPLICATION_JSON).body(r.body());
     }
 

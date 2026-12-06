@@ -55,7 +55,8 @@ public class GatewayConfig {
 
     @Bean
     LedgerClient ledgerClient(SigningKeys runKeys, Clock clock, @Value("${gateway.service-jwk-path:}") String servicePath,
-                              @Value("${gateway.ledger-url}") String url, @Value("${gateway.ledger-timeout:2s}") Duration timeout) {
+                              @Value("${gateway.ledger-url}") String url, @Value("${gateway.ledger-timeout:2s}") Duration timeout,
+                              com.secondline.gateway.client.TraceHeaders trace) {
         // OM-07: a separate service key (the ledger trusts only its public half); one key for both would let any
         // run token's signature verify at the ledger, leaving typ/aud as the only barrier.
         if (servicePath.isBlank()) throw new IllegalStateException("gateway.service-jwk-path (GATEWAY_SERVICE_JWK_PATH) is not set");
@@ -63,7 +64,21 @@ public class GatewayConfig {
         if (serviceKeys.kid().equals(runKeys.kid()) || serviceKeys.publicJwk().getX().equals(runKeys.publicJwk().getX())) {
             throw new IllegalStateException("gateway.service-jwk-path must be a different key from gateway.signing-jwk-path");
         }
-        return new LedgerClient(url, new ServiceTokens(serviceKeys, clock), timeout);
+        return new LedgerClient(url, new ServiceTokens(serviceKeys, clock), timeout, trace);
+    }
+
+    /** OM-17: the current span's W3C context for ledger calls; no tracer (or no span) = no headers. */
+    @Bean
+    com.secondline.gateway.client.TraceHeaders traceHeaders(
+            org.springframework.beans.factory.ObjectProvider<io.micrometer.tracing.Tracer> tracer,
+            org.springframework.beans.factory.ObjectProvider<io.micrometer.tracing.propagation.Propagator> propagator) {
+        return header -> {
+            io.micrometer.tracing.Tracer t = tracer.getIfAvailable();
+            io.micrometer.tracing.propagation.Propagator p = propagator.getIfAvailable();
+            io.micrometer.tracing.Span span = t == null ? null : t.currentSpan();
+            if (p == null || span == null) return;
+            p.inject(span.context(), header, (h, k, v) -> h.accept(k, v));
+        };
     }
 
     @Bean

@@ -29,11 +29,17 @@ public class LedgerClient {
     private final String base;
     private final ServiceTokens tokens;
     private final Duration timeout;
+    private final TraceHeaders trace;
 
     public LedgerClient(String base, ServiceTokens tokens, Duration timeout) {
+        this(base, tokens, timeout, TraceHeaders.NONE);
+    }
+
+    public LedgerClient(String base, ServiceTokens tokens, Duration timeout, TraceHeaders trace) {
         this.base = base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
         this.tokens = tokens;
         this.timeout = timeout;
+        this.trace = trace;
     }
 
     /** A READ route: path variables and query values come from the (already schema-checked) tool input. */
@@ -122,6 +128,13 @@ public class LedgerClient {
     }
 
     private LedgerResponse call(HttpRequest.Builder req, String what, UUID ns) {
+        try {
+            trace.inject((k, v) -> {
+                if (("traceparent".equals(k) || "tracestate".equals(k)) && v != null && v.length() <= 512) req.setHeader(k, v);
+            });
+        } catch (RuntimeException e) {
+            // tracing never changes an outcome: the call goes out untraced
+        }
         Http.Answer a = Http.send(req.header("Authorization", "Bearer " + tokens.bearer(ns))
                 .header("Accept", "application/json"), timeout, what);
         if (a.status() >= 300 && a.status() < 400) throw Http.unavailable(what, null); // a redirect is never an outcome

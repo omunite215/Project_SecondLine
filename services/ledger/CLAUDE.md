@@ -26,9 +26,10 @@ com.secondline.ledger
                  StatusOnly (CLASSIFY/ESCALATE), Adjustment, BookingCorrection (reverse + rebook), CorporateAction
                  (reverse earlier CA entries, S100/S200 × ratio vs S900, whole shares only) · ReceiptWriter (unsigned
                  per-run chain; evidence_validation NOT_CHECKED outside full) · JdbcOutboxWriter (one event_type per
-                 action, D7(b)) · hooks IdempotencyGuard (OM-09) / ApprovalCheck (OM-11)      [built, OM-08]
+                 action, D7(b)) · JdbcIdempotencyGuard (OM-09: full only, replay before the final-status/I7
+                 checks; READ COMMITTED + break FOR UPDATE + PK, ADR-019 Addendum B) · hook ApprovalCheck (OM-11)
+                                                                                              [built, OM-08 OM-09]
   approvals/     maker-checker bound to ActionDigest (ADR-011)
-  idempotency/   UNIQUE(actor_scope, operation_type, key) + payload digest
   outbox/ receipts/   same-transaction outbox; per-run receipt hash chain
   security/      LedgerSecurityConfig: one filter chain per realm, default deny, every refusal 403
                  PERMISSION_DENIED · /internal/** gateway service JWT (ServiceTokenVerifier: EdDSA, kid of
@@ -41,7 +42,7 @@ resources/db/migration/   V###__*.sql (.claude/rules/migrations.md)
   deferred balance triggers (P0002 cash / P0003 securities), immutability triggers (P0001), positions ·
   V005 ns lifecycle + write-once snapshot, committed_version stamped by trigger, refs, evidence/break
   columns, agent_runs, canary CHECKs · V006 policy_decisions · V007 agent_runs run control (one-way trigger) · V008 outbox_events, receipts (chain), break
-  transitions forward-only, write-once namespaces.scenario_id
+  transitions forward-only, write-once namespaces.scenario_id · V009 idempotency_records (append-only)
 ```
 ## DB roles (ADR-019)
 `ledger_migrator` owns schema `ledger`; Flyway runs only in the one-shot `ledger-migrate` compose service

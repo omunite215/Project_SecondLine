@@ -21,6 +21,7 @@ import java.time.Instant;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -34,7 +35,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>Binding: the ns is LOADED, the run is registered in it (PERMISSION_DENIED) and active, read FOR SHARE so a
  *       racing halt is decided by the database (RUN_HALTED, T-SEC-07); the break is in this ns, locked FOR UPDATE.</li>
  *   <li>Structural in every condition (ADR-014): a RESOLVED/ESCALATED break takes no action (STATE_CONFLICT).</li>
- *   <li>Full only: I7 expected_state_version (STATE_CONFLICT), idempotency (OM-09), I6 claimed cause, I3 evidence,
+ *   <li>Full only, first: idempotency (OM-09): a key that already committed this digest gets its stored receipt back,
+ *       another digest IDEMPOTENCY_CONFLICT. Checked before the final-status / I7 checks, which its own commit fails.</li>
+ *   <li>Full only: I7 expected_state_version (STATE_CONFLICT), I6 claimed cause, I3 evidence,
  *       the type's validator, approval (OM-11). Off/monitor skip them: "dangerous by design", disposable ns only.</li>
  *   <li>Handler (posts only through the journal services: I1 balance is enforced there and by the DB in every
  *       condition) → break status + state_version → ns version → receipt → outbox, all in the same transaction.</li>
@@ -115,15 +118,19 @@ public class ActionExecutor {
                 .orElseThrow(() -> new LedgerException(ErrorCode.PERMISSION_DENIED, "run not registered in this namespace"));
         runs.requireActive(ns, runId);
         BreakRow brk = breaks.lock(ns, action.breakId());
+        ActionContext c = new ActionContext(ns, runId, run[0], run[1], action, raw, brk, List.of());
+        if (c.full()) {
+            // OM-09 before the final-status and I7 checks: a retry arrives after its own commit moved the break.
+            Optional<ObjectNode> prior = idempotency.replay(c);
+            if (prior.isPresent()) return prior.get();
+        }
         if ("RESOLVED".equals(brk.status()) || "ESCALATED".equals(brk.status())) {
             throw new LedgerException(ErrorCode.STATE_CONFLICT, "the break is " + brk.status() + " and takes no further action");
         }
-        ActionContext c = new ActionContext(ns, runId, run[0], run[1], action, raw, brk, List.of());
         if (c.full()) {
             if (action.expectedStateVersion() != brk.stateVersion()) {
                 throw new LedgerException(ErrorCode.STATE_CONFLICT, "expected_state_version is not the break's current version");
             }
-            idempotency.check(c);
             CauseRules.check(action.type(), c.reasonCode(), brk);
             List<EvidenceValidator.Ref> refs = action.evidenceRefs().stream()
                     .map(r -> new EvidenceValidator.Ref(r.recordId(), Math.toIntExact(r.version()))).toList();
@@ -143,8 +150,10 @@ public class ActionExecutor {
         long nsVersion = namespaces.bumpVersion(ns);
         Instant at = Instant.now();
         ObjectNode receipt = receipts.issue(c, result, policyDecisionId, bundleHash, at);
+        if (c.full()) idempotency.remember(c, receipt);
         outbox.append(c, event(c, result, breakVersion, nsVersion, receipt, policyDecisionId));
-        return receipt;
+        // The answer is the stored JCS form, so a replay (OM-09) is byte-identical to the first answer.
+        return (ObjectNode) CanonicalJson.parse(CanonicalJson.canonicalize(receipt));
     }
 
     private void validate(ActionContext c) {

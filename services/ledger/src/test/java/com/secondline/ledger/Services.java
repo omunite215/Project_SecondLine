@@ -117,7 +117,7 @@ public final class Services {
         JdbcClient jdbc = JdbcClient.create(DS);
         return new com.secondline.ledger.actions.ActionExecutor(jdbc, TX, namespaces(), runState(), breaks(), evidenceValidator(),
                 classifyValidator(), adjustmentValidator(), correctionValidator(), caValidator(),
-                com.secondline.ledger.actions.IdempotencyGuard.PASS_THROUGH, com.secondline.ledger.actions.ApprovalCheck.NONE_YET,
+                new com.secondline.ledger.actions.JdbcIdempotencyGuard(jdbc), com.secondline.ledger.actions.ApprovalCheck.NONE_YET,
                 new com.secondline.ledger.actions.ReceiptWriter(jdbc), outbox,
                 new com.secondline.ledger.actions.AdjustmentHandler(cash(), namespaces()),
                 new com.secondline.ledger.actions.BookingCorrectionHandler(jdbc, cash(), securities(), reversals()),

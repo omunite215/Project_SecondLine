@@ -19,6 +19,7 @@ Digest (ADR-011, OM-02): `action_digest` = sha256 over JCS of `x-action-digest.i
 Migration 1.x → 2.0.0 (OM-04): `$id` base is `…/contracts/2/`; WorldBundle `bundle_version` "2.0" requires `institutions`, `counterparties` and `trade.counterparty_id`; `read_settlement_status.status` uses the SETTLEMENT_STATUS evidence enum (`PARTIAL` → `PARTIALLY_SETTLED`, plus MATCHED/CANCELLED); state hash excludes `ns` (ADR-015 Amendment 1).
 
 2.10.0 (OM-11, ADR-021): `/actions` optional `X-Policy-Decision: REVIEW_REQUIRED` + `202` held receipt with approval_id; ledger read `GET …/approvals/{id}?run_id=` (get_approval_status); admin `POST /admin/v1/ns/{ns}/approvals/{id}/decision` (interim, until OM-20).
+2.11.0 (OM-14, ADR-018, SH-08 part 2): `receipts/checkpoint.schema.json` (signed chain checkpoint, `x-checkpoint-hash`); `decision_log_entry.action_digest` (optional: a gateway DENY of a schema-valid action becomes a DENY receipt); ledger-admin 1.5.0 `POST …/runs/{run_id}:checkpoint`; vectors `test-vectors/receipts/signatures.json` (TEST-ONLY key `sl-receipt-test-v1`).
 2.9.0 (OM-08 D7(e)): `decision_receipt.evidence_validation` gains `NOT_CHECKED` (off/monitor: I3 did not run).
 2.8.0 (OM-08 D6): `POST …/actions` takes `X-Policy-Decision-Id` (+ `X-Policy-Bundle-Hash` in full); `decision_receipt.policy_bundle_hash` optional (absent in off/monitor).
 2.7.0 (OM-08): `entry_type` gains `ADJUSTMENT` (an agent's ROUNDING / FX true-up; names no cause).

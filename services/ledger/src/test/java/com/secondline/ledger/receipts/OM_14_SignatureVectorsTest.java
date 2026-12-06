@@ -63,4 +63,21 @@ class OM_14_SignatureVectorsTest {
         assertThatThrownBy(() -> ReceiptSigner.fromSeed("gw-1234", seed, false)).hasMessageContaining("key id");
         assertThat(ReceiptSigner.fromSeed("sl-receipt-local-v1", seed, false).keyId()).isEqualTo("sl-receipt-local-v1");
     }
+
+    /** Review F5: the public test seed is refused by its key material, whatever kid it is wrapped in. */
+    @Test
+    void OM_14_publicTestSeedIsRefusedUnderAnyKid() throws Exception {
+        byte[] seed = Base64.getUrlDecoder().decode(vectors().get("test_key").get("private_seed_b64url").asText());
+        assertThatThrownBy(() -> ReceiptSigner.fromSeed("sl-receipt-local-v1", seed.clone(), false)).hasMessageContaining("test");
+        assertThat(ReceiptSigner.fromSeed("sl-receipt-local-v1", seed.clone(), true).keyId()).isEqualTo("sl-receipt-local-v1");
+    }
+
+    /** Review F5: a JWK whose public x does not belong to its private d is refused (the pinned .pub.jwk would lie). */
+    @Test
+    void OM_14_jwkWithMismatchedPublicHalfIsRefused() throws Exception {
+        String d = Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[32]);
+        String x = vectors().get("test_key").get("public_jwk").get("x").asText();
+        String jwk = "{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"sl-receipt-local-v1\",\"d\":\"" + d + "\",\"x\":\"" + x + "\"}";
+        assertThatThrownBy(() -> ReceiptSigner.fromJwk(jwk, false)).hasMessageContaining("public");
+    }
 }

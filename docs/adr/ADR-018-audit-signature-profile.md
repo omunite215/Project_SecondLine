@@ -50,3 +50,44 @@ The verifier must report the A3 and A4 residue as a limitation, never as "verifi
   - after the last checkpoint → reported as a limitation.
 - A forged or expired signature is rejected by both the Java and Python implementations on the same vectors.
 - `gitleaks` stays green with only the test-key path allowlisted.
+
+## Addendum A (2026-12-06, OM-14): as built. PROPOSED, om ☐ kunal ☐
+These are Claude's defaults where this ADR and the OM-14 card left room; Om and Kunal confirm them in the OM-14 PR.
+- **Chain scope = the run, not the namespace.** OM-08 built per-run chains (`UNIQUE(run_id, previous_receipt_hash)`, FK
+  to agent_runs), and the run is the experimental unit (KG-15 `RUN=<id>`). `chain_scope` in a checkpoint is the run_id.
+- **Key format = Ed25519 JWK** (`KeyGen`, the project's key tooling), not PEM. The kid follows `sl-receipt-<env>-v<N>`.
+  `make bootstrap` writes `secrets/receipt-signing.jwk` (`sl-receipt-local-v1`) and its `.pub.jwk`. The env var is
+  `SL_RECEIPT_SIGNING_JWK_PATH` (compose's `*_JWK_PATH` convention; ADR-018's `SL_RECEIPT_SIGNING_KEY` is still read as a fallback). Unset or unusable means the ledger doesn't start (as OM-07).
+- **Public keys.** For a local run, verifiers pin `secrets/receipt-signing.pub.jwk`. A shared, committed
+  `infra/keys/receipt-public-keys.json` comes with the first campaign key (KG-15/KG-16), because keys made per laptop
+  must not be committed as if shared.
+- **Denials.** Ledger refusals and gateway denials of schema-valid actions are DENY receipts:
+  - a ledger refusal is written in its own transaction after the rollback;
+  - a gateway denial is issued with the decision-log row, via `decision_log_entry.action_digest`.
+  A call that has no digest (schema-invalid or unauthenticated) has only its decision-log entry.
+- **Checkpoint vectors and verdicts** (SH-08 part 2, `signatures.json`): `ok`, `MALFORMED`, `UNKNOWN_KEY`,
+  `BAD_SIGNATURE`, `HASH_MISMATCH`, `LINK_BROKEN`, `CHECKPOINT_MISMATCH`, `TRUNCATED`. Receipts after the last
+  checkpoint are `ok` with the limitation "not anchored", never "verified".
+- **Anchors.** `SL_RECEIPT_ANCHOR_DIR` (compose: `experiments/anchors/`), one file per checkpoint, written after commit.
+- **Residual risks (OM-14 adversarial review, 2026-12-06). These are known limits; none is claimed as protected.**
+  - *Run-end checkpoint is PLANNED.* Today only every 50th receipt is checkpointed automatically. The run-end checkpoint
+    exists only when the runner (KG-15, not built) calls `:checkpoint`. A run with fewer than 50 receipts and no call is
+    chain-only. Against A3 (DB superuser), that run's whole chain can be rehashed or its tail dropped undetectably.
+  - *Gateway DENY receipts are gateway assertions.* The ledger can't recompute their digest (it never sees the body),
+    and a receipt doesn't say which side denied: only `error_code` tells them apart. A compromised gateway key could
+    add DENY receipts to its own namespace's runs, or suppress them by omitting `action_digest`. A2 ("non-privileged
+    service: nothing") is therefore too strong for the gateway. A `source` field is a candidate for contracts 2.12.
+    `issued_at` on every receipt and checkpoint is the ledger's clock, never the gateway's `at`.
+  - *Not every denial gets a receipt.* PERMISSION_DENIED, RETRYABLE_UNAVAILABLE, raw DB errors (deadlock and
+    serialization failures) and gateway `stage=ledger` denials (ledger unreachable, outcome unknown) have only their
+    decision-log row. A ledger refusal's receipt is best effort, in its own transaction: losing one is an AUDIT log line,
+    not yet a durable per-run flag. KG-12's decision-log cross-check is the backstop.
+  - *Key windows are PLANNED.* There is no `not_before`/`not_after`, no `EXPIRED` verdict and no expired vector yet.
+    The reference verifier doesn't compare `chain_scope` with the run it is given; anchors are found by path.
+  - *Keys.* A published test key is refused by its public key, not only by a `-test-` kid. A JWK whose `x` doesn't match
+    its `d` is refused. `ledger.receipts.allow-test-key` can still be bound from the environment: compose never sets it,
+    and only tests do. `KeyGen` writes the private JWK `0644` inside a `0700` `secrets/` directory so that the container
+    can read it. This is an accepted local-demo limitation; campaign keys need `0600` and a container uid that matches.
+  - *Anchors.* Files are created, never overwritten (`CREATE_NEW`). A failed write is a log ERROR and is not retried.
+    The directory is writable by the ledger container until the files are committed to git (A4). Recording the anchor
+    sha256 in the run manifest is PLANNED (KG-15).

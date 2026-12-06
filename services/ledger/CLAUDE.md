@@ -1,7 +1,7 @@
 # services/ledger — financial authority (owner: Om)
 Spring Boot · Java 21 · PostgreSQL 17 via Flyway · Testcontainers. The ONLY component that mutates financial state (ADR-002).
 
-## Layout (keep updated — part of DoD). Built = OM-03 + OM-04 + OM-07 + OM-08 + OM-09 + OM-11 + OM-13 (+ OM-12 runs/); the rest is planned.
+## Layout (keep updated — part of DoD). Built = OM-03 + OM-04 + OM-07 + OM-08 + OM-09 + OM-11 + OM-13 + OM-14 (+ OM-12 runs/); the rest is planned.
 ```text
 com.secondline.ledger
   LedgerException  typed failure (contracts ErrorCode; grader-only codes refused); nothing was written
@@ -37,7 +37,12 @@ com.secondline.ledger
                  publish stops the batch (order) + backoff, ERROR after 5 on one seq, never skipped; ≤ 20 s per drain; a crash republishes (at-least-once, dedupe by event_id). KafkaOutboxPublisher:
                  ledger.events, key run_id, value envelope JCS, headers sl-ns / sl-event-type. OutboxConfig only when
                  LEDGER_KAFKA_BOOTSTRAP is set; OutboxMetrics always (backlog / oldest_unpublished_age / publish_failures) [built]
-  receipts/      per-run receipt hash chain (written by actions/ReceiptWriter; signatures OM-14)
+  receipts/      OM-14 (ADR-018 + Addendum A): ReceiptSigner (Ed25519 JWK, kid sl-receipt-<env>-v<N>, -test- only when
+                 allowed; SL_RECEIPT_SIGNING_JWK_PATH unset = no start) · CheckpointWriter (signed {count, last_receipt_hash},
+                 every 50 in the commit tx + POST /admin/v1/ns/{ns}/runs/{run_id}:checkpoint (run end: PLANNED until KG-15 calls it); anchor file after commit to
+                 SL_RECEIPT_ANCHOR_DIR) · ReceiptPolicy (sign-each off by default). actions/ReceiptWriter issues EXECUTED,
+                 REVIEW_REQUIRED and DENY (ledger refusals: own tx after rollback; gateway denials: with the decision-log
+                 row when it carries action_digest)                                                         [built]
   security/      LedgerSecurityConfig: one filter chain per realm, default deny, every refusal 403
                  PERMISSION_DENIED · /internal/** gateway service JWT (ServiceTokenVerifier: EdDSA, kid of
                  GatewayTrust = PUBLIC half of the gateway's service key, typ sl-svc+jwt, iss/sub/aud, 30 s skew,
@@ -51,7 +56,7 @@ resources/db/migration/   V###__*.sql (.claude/rules/migrations.md)
   columns, agent_runs, canary CHECKs · V006 policy_decisions · V007 agent_runs run control (one-way trigger) · V008 outbox_events, receipts (chain), break
   transitions forward-only, write-once namespaces.scenario_id · V009 idempotency_records (append-only) · V010 approval_requests / _decisions / _consumptions
   (immutable; checker ≠ maker trigger), receipts.decision + unique EXECUTED receipt per action_id · V011 partial
-  index on pending outbox rows (OM-13)
+  index on pending outbox rows (OM-13) · V012 DENY receipts + receipt_checkpoints (FK to the exact receipt; immutable)
 ```
 ## DB roles (ADR-019)
 `ledger_migrator` owns schema `ledger`; Flyway runs only in the one-shot `ledger-migrate` compose service

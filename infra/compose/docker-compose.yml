@@ -91,8 +91,13 @@ services:
       LEDGER_OPERATOR_TOKEN: ${LEDGER_OPERATOR_TOKEN:?run make bootstrap}
       # OM-13: set to kafka:29092 when the events profile runs; empty = relay off, events wait in the outbox.
       LEDGER_KAFKA_BOOTSTRAP: ${LEDGER_KAFKA_BOOTSTRAP:-}
+      # OM-14 (ADR-018): receipt/checkpoint signing key (private; make bootstrap) and where checkpoints are anchored
+      SL_RECEIPT_SIGNING_JWK_PATH: /run/secrets/receipt-signing.jwk
+      SL_RECEIPT_ANCHOR_DIR: /anchors
     volumes:
       - ../../secrets/gateway-service.pub.jwk:/run/secrets/gateway-service.pub.jwk:ro
+      - ../../secrets/receipt-signing.jwk:/run/secrets/receipt-signing.jwk:ro
+      - ../../experiments/anchors:/anchors
     ports: ["127.0.0.1:8081:8081"]
     mem_limit: 768m
     healthcheck:

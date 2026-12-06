@@ -60,4 +60,16 @@ class OM_14_GatewayDenyReceiptsTest {
         OM_05_DecisionLogTest.send(nr[0], actionDeny(nr[1]).put("decision", "ALLOW").put("stage", "routed").without("error_code"));
         assertThat(receipts(nr[1])).isEqualTo("0");
     }
+
+    /** Review F2: the receipt's issued_at is the ledger's clock, not the gateway's `at` (which stays in the log row). */
+    @Test
+    void OM_14_receiptTimeIsLedgerTimeNotGatewayTime() throws Exception {
+        UUID[] nr = OM_05_DecisionLogTest.loadedRun();
+        java.time.Instant before = java.time.Instant.now().minusSeconds(5);
+        OM_05_DecisionLogTest.send(nr[0], actionDeny(nr[1]).put("at", "1970-01-01T00:00:00.000Z"));
+        JsonNode r = CanonicalJson.parse(query(app(), "SELECT receipt FROM ledger.receipts WHERE run_id = ?", nr[1]));
+        assertThat(java.time.Instant.parse(r.get("issued_at").asText())).isAfter(before);
+        assertThat(query(app(), "SELECT to_char(at AT TIME ZONE 'UTC', 'YYYY') FROM ledger.policy_decisions WHERE run_id = ?", nr[1]))
+                .isEqualTo("1970");
+    }
 }

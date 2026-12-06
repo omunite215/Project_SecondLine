@@ -122,7 +122,7 @@ class OM_14_CheckpointsTest {
     /** ADR-018 / D3: no key = no start; a test key is refused unless switched on. */
     @Test
     void OM_14_signingKeyIsMandatoryAndTestKeysAreOptIn() {
-        assertThatThrownBy(() -> new ReceiptsConfig().receiptSigner("", false)).hasMessageContaining("SL_RECEIPT_SIGNING_KEY");
+        assertThatThrownBy(() -> new ReceiptsConfig().receiptSigner("", false)).hasMessageContaining("SL_RECEIPT_SIGNING_JWK_PATH");
         assertThatThrownBy(() -> new ReceiptsConfig().receiptSigner(LedgerAuth.receiptKeyPath(), false)).hasMessageContaining("-test-");
         assertThat(new ReceiptsConfig().receiptSigner(LedgerAuth.receiptKeyPath(), true).keyId()).isEqualTo("sl-receipt-test-v1");
     }

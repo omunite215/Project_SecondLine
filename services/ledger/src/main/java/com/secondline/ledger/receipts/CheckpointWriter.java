@@ -80,7 +80,7 @@ public class CheckpointWriter {
                 Path dir = anchorDir.resolve(runId.toString());
                 Files.createDirectories(dir);
                 Files.writeString(dir.resolve(count + ".json"), jcs + "\n", StandardCharsets.UTF_8,
-                        StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+                        StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
             } catch (IOException e) {
                 // The DB row is the checkpoint; the file is its external copy. A miss is loud, never silent.
                 log.error("checkpoint anchor not written run_id={} count={}: {}", runId, count, e.getClass().getSimpleName());

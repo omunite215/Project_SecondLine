@@ -2,7 +2,7 @@
 # Lifecycle (OM-04): create an empty ns → :load a WorldBundle (idempotent by bundle hash) → export / state-hash → retire.
 # Retire never deletes ledger rows (ADR-019: the ledgers are immutable); a retired ns answers 403 everywhere.
 openapi: 3.1.0
-info: {title: Second-Line ledger admin, version: 1.4.0}
+info: {title: Second-Line ledger admin, version: 1.5.0}
 paths:
   /admin/v1/ns:
     post:
@@ -81,6 +81,18 @@ paths:
         '403': {description: 'PERMISSION_DENIED: unknown approval in this ns, or checker_id equals the maker', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '409': {description: 'APPROVAL_EXPIRED: expired, already decided, or the digest does not match the request', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '422': {description: 'DOMAIN_INVALID: body is not an ApprovalDecision or approval_id differs from the path', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+  /admin/v1/ns/{ns}/runs/{run_id}:checkpoint:
+    post:
+      summary: 'Signed checkpoint of the run''s receipt chain head (OM-14, ADR-018). The runner calls it at run end; idempotent while the head is unchanged. The ledger also checkpoints every 50 receipts.'
+      operationId: checkpoint_run
+      parameters:
+        - {name: ns, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        - {name: run_id, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+      responses:
+        '200': {description: checkpoint, content: {application/json: {schema: {$ref: '../receipts/checkpoint.schema.json'}}}}
+        '403': {description: 'PERMISSION_DENIED: ns not loaded or run not registered in it', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '422': {description: 'DOMAIN_INVALID: malformed ids, or the run has no receipts yet', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
 components:
   schemas:

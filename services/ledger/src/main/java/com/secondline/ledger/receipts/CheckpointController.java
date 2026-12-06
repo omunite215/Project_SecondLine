@@ -27,8 +27,8 @@ public class CheckpointController {
         this.checkpoints = checkpoints;
     }
 
-    @PostMapping("/admin/v1/ns/{ns}/runs/{runId}:checkpoint")
-    public ObjectNode checkpoint(@PathVariable String ns, @PathVariable String runId) {
+    @PostMapping("/admin/v1/ns/{ns}/runs/{run_id}:checkpoint")
+    public ObjectNode checkpoint(@PathVariable("ns") String ns, @PathVariable("run_id") String runId) {
         UUID n;
         UUID r;
         try {

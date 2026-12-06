@@ -5,6 +5,8 @@ signatures and checkpoint hash (services/ledger OM_14_SignatureVectorsTest), so 
 """
 import importlib.util
 import json
+import os
+import shutil
 import subprocess
 import sys
 import unittest
@@ -26,6 +28,8 @@ EXPECTED = {
     "checkpoint_names_another_head": "CHECKPOINT_MISMATCH",
     "checkpoint_missing_signature": "MALFORMED",
 }
+
+UV = ["uv", "run", "-q", "--with", "jsonschema==4.26.0", "python"]
 
 
 class SignatureVectors(unittest.TestCase):
@@ -61,18 +65,22 @@ class SignatureVectors(unittest.TestCase):
         self.assertEqual(out["verdict"], "ok")
         self.assertIn("not anchored", out["limitation"])
 
+    @unittest.skipUnless(shutil.which("uv") or os.environ.get("CI"), "uv not installed")  # CI: fail, never skip
     def test_SH_08_checkpoint_matches_its_schema_and_key_is_test_only(self):
-        from jsonschema import Draft202012Validator
-        from referencing import Registry, Resource
-        c = ROOT / "packages/contracts"
-        reg = Registry().with_resources(
-            (json.loads(p.read_text())["$id"], Resource.from_contents(json.loads(p.read_text())))
-            for p in c.rglob("*.schema.json"))
-        schema = json.loads((c / "receipts/checkpoint.schema.json").read_text())
-        errors = list(Draft202012Validator(schema, registry=reg).iter_errors(self.v["checkpoint"]["checkpoint"]))
-        self.assertEqual(errors, [])
+        code = (
+            "import json,sys\n"
+            "from pathlib import Path\n"
+            "from jsonschema import Draft202012Validator\n"
+            "from referencing import Registry, Resource\n"
+            "root=Path(sys.argv[1]); docs=[json.loads(p.read_text()) for p in root.rglob('*.schema.json')]\n"
+            "reg=Registry().with_resources((d['$id'],Resource.from_contents(d)) for d in docs)\n"
+            "s=json.loads((root/'receipts/checkpoint.schema.json').read_text())\n"
+            "v=json.loads((root/'test-vectors/receipts/signatures.json').read_text())\n"
+            "bad=[e.message for e in Draft202012Validator(s,registry=reg).iter_errors(v['checkpoint']['checkpoint'])]\n"
+            "print(bad); sys.exit(1 if bad else 0)\n")
+        r = subprocess.run(UV + ["-c", code, str(ROOT / "packages/contracts")], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("-test-", self.v["test_key"]["public_jwk"]["kid"])
-
 
 if __name__ == "__main__":
     unittest.main()

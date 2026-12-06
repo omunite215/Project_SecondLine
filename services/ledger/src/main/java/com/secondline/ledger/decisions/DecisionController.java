@@ -90,9 +90,15 @@ public class DecisionController {
         if (inserted == 1 && "DENY".equals(e.get("decision").asText()) && !"ledger".equals(e.get("stage").asText())
                 && e.hasNonNull("action_id") && e.hasNonNull("action_digest")) {
             String code = textOrNull(e, "error_code");
-            receipts.issueDenied(ns, runId, e.get("action_id").asText(), e.get("action_digest").asText(),
-                    code == null ? null : ErrorCode.valueOf(code), decisionId, textOrNull(e, "policy_bundle_hash"),
-                    Instant.parse(e.get("at").asText()));
+            ErrorCode typed;
+            try {
+                typed = code == null ? null : ErrorCode.valueOf(code);
+            } catch (IllegalArgumentException unknown) {
+                throw new LedgerException(ErrorCode.DOMAIN_INVALID, "error_code is not a contracts error code");
+            }
+            // ledger time, not the gateway's `at` (kept in the log row): a signed checkpoint can't carry a gateway clock (review F2)
+            receipts.issueDenied(ns, runId, e.get("action_id").asText(), e.get("action_digest").asText(), typed, decisionId,
+                    textOrNull(e, "policy_bundle_hash"), Instant.now());
         }
         return inserted;
     }

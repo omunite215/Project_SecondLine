@@ -19,6 +19,11 @@ import java.util.regex.Pattern;
 public final class ReceiptSigner {
     static final Pattern KEY_ID = Pattern.compile("^sl-receipt-[a-z0-9]+(-[a-z0-9]+)*-v[0-9]+$");
     private static final Base64.Encoder B64U = Base64.getUrlEncoder().withoutPadding();
+    /**
+     * Public halves of keys whose private seed is published (SH-08 part 2 vectors: sl-receipt-test-v1). Refused by key
+     * material, whatever kid wraps them, unless tests switch test keys on (review F5).
+     */
+    private static final java.util.Set<String> PUBLISHED_TEST_KEYS = java.util.Set.of("gFfVY-M8Da002NL31BsC0ZJcow1wKOgcrNY7mTS620U");
 
     private final String keyId;
     private final Ed25519Sign signer;
@@ -39,7 +44,11 @@ public final class ReceiptSigner {
         }
         if (seed == null || seed.length != 32) throw new IllegalStateException("receipt signing key must be a 32-byte Ed25519 seed");
         try {
-            return new ReceiptSigner(keyId, seed);
+            ReceiptSigner s = new ReceiptSigner(keyId, seed);
+            if (!allowTestKey && PUBLISHED_TEST_KEYS.contains(s.publicKeyB64url())) {
+                throw new IllegalStateException("refusing the published test receipt key outside tests (ADR-018)");
+            }
+            return s;
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("receipt signing key unusable", e);
         } finally {
@@ -58,7 +67,11 @@ public final class ReceiptSigner {
         if (!(jwk instanceof OctetKeyPair okp) || !Curve.Ed25519.equals(okp.getCurve()) || okp.getD() == null) {
             throw new IllegalStateException("receipt signing key must be a private Ed25519 JWK");
         }
-        return fromSeed(okp.getKeyID(), okp.getD().decode(), allowTestKey);
+        ReceiptSigner s = fromSeed(okp.getKeyID(), okp.getD().decode(), allowTestKey);
+        if (okp.getX() == null || !s.publicKeyB64url().equals(okp.getX().toString())) {
+            throw new IllegalStateException("receipt signing key: public x does not belong to private d");
+        }
+        return s;
     }
 
     public String keyId() {

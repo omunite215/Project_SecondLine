@@ -14,7 +14,7 @@ ledger:
     operator-token: ${LEDGER_OPERATOR_TOKEN:}
   # OM-14 (ADR-018): Ed25519 JWK outside the repo; unset = no start. anchor-dir = where signed checkpoints are copied.
   receipts:
-    signing-key-path: ${SL_RECEIPT_SIGNING_KEY:}
+    signing-key-path: ${SL_RECEIPT_SIGNING_JWK_PATH:${SL_RECEIPT_SIGNING_KEY:}}
     anchor-dir: ${SL_RECEIPT_ANCHOR_DIR:}
     sign-each: ${SL_RECEIPT_SIGN_EACH:false}
     checkpoint-every: 50

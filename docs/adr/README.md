@@ -27,6 +27,7 @@ Status values: ADOPTED (in the spec) · PROPOSED · ACCEPTED (both approved in a
 | 017 | Evidence semantics & detection gap | ACCEPTED (SH-04, PR #16) | U5 | ADR-017-evidence-semantics.md |
 | 018 | Audit threat model | to write (SH-09) | U9 | — |
 | 019 | Ledger DB ownership: migrator owns schema, app DML only | PROPOSED (OM-03) | — | ADR-019-ledger-db-ownership.md |
+| 021 | Maker-checker approvals live in the ledger, digest-bound, single-use | PROPOSED (OM-11) | OM-11 gaps in §8 step 4 | ADR-021-approvals-in-ledger.md |
 
 ## Unresolved decisions (§25 items 1–13 → U1–U13)
 | U | topic | resolved by | status |

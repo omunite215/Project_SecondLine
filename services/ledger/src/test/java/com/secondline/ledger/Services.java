@@ -117,11 +117,53 @@ public final class Services {
         JdbcClient jdbc = JdbcClient.create(DS);
         return new com.secondline.ledger.actions.ActionExecutor(jdbc, TX, namespaces(), runState(), breaks(), evidenceValidator(),
                 classifyValidator(), adjustmentValidator(), correctionValidator(), caValidator(),
-                new com.secondline.ledger.actions.JdbcIdempotencyGuard(jdbc), com.secondline.ledger.actions.ApprovalCheck.NONE_YET,
+                new com.secondline.ledger.actions.JdbcIdempotencyGuard(jdbc), approvals(),
                 new com.secondline.ledger.actions.ReceiptWriter(jdbc), outbox,
                 new com.secondline.ledger.actions.AdjustmentHandler(cash(), namespaces()),
                 new com.secondline.ledger.actions.BookingCorrectionHandler(jdbc, cash(), securities(), reversals()),
                 new com.secondline.ledger.actions.CorporateActionHandler(jdbc, securities(), reversals(), namespaces()));
+    }
+
+    /** OM-11: the approvals clock tests move forward to expire approvals (shared; reset by tests that move it). */
+    public static final MutableClock CLOCK = new MutableClock();
+
+    public static com.secondline.ledger.approvals.JdbcApprovals approvals() {
+        return new com.secondline.ledger.approvals.JdbcApprovals(JdbcClient.create(DS), TX,
+                new com.secondline.ledger.actions.ReceiptWriter(JdbcClient.create(DS)), CLOCK);
+    }
+
+    /** OM-11: the approval status read + the checker decision, with the real ErrorAdvice. */
+    public static MockMvc approvalsMvc() {
+        return MockMvcBuilders.standaloneSetup(new com.secondline.ledger.approvals.ApprovalController(approvals(), namespaces()))
+                .setControllerAdvice(new ErrorAdvice()).build();
+    }
+
+    /** A clock tests can move; starts at the system time. */
+    public static final class MutableClock extends java.time.Clock {
+        private volatile java.time.Duration offset = java.time.Duration.ZERO;
+
+        public void advance(java.time.Duration d) {
+            offset = offset.plus(d);
+        }
+
+        public void reset() {
+            offset = java.time.Duration.ZERO;
+        }
+
+        @Override
+        public java.time.ZoneId getZone() {
+            return java.time.ZoneOffset.UTC;
+        }
+
+        @Override
+        public java.time.Clock withZone(java.time.ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public java.time.Instant instant() {
+            return java.time.Instant.now().plus(offset);
+        }
     }
 
     /** OM-08: POST …/actions with the real ErrorAdvice and the real outbox. */

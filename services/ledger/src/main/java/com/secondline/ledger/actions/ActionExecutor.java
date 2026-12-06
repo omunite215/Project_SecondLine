@@ -38,7 +38,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>Full only, first: idempotency (OM-09): a key that already committed this digest gets its stored receipt back,
  *       another digest IDEMPOTENCY_CONFLICT. Checked before the final-status / I7 checks, which its own commit fails.</li>
  *   <li>Full only: I7 expected_state_version (STATE_CONFLICT), I6 claimed cause, I3 evidence,
- *       the type's validator, approval (OM-11). Off/monitor skip them: "dangerous by design", disposable ns only.</li>
+ *       the type's validator. Off/monitor skip them: "dangerous by design", disposable ns only.</li>
+ *   <li>Full only, last: approval (OM-11, ADR-021). If policy asked for review, or the type always needs it (ADR-014),
+ *       the action commits only on an APPROVED, unexpired, unused approval of its digest; else it is held (202).</li>
  *   <li>Handler (posts only through the journal services: I1 balance is enforced there and by the DB in every
  *       condition) → break status + state_version → ns version → receipt → outbox, all in the same transaction.</li>
  * </ol>
@@ -58,7 +60,7 @@ public class ActionExecutor {
     private final BookingCorrectionValidator correction;
     private final CorporateActionValidator corporateAction;
     private final IdempotencyGuard idempotency;
-    private final ApprovalCheck approvals;
+    private final Approvals approvals;
     private final ReceiptWriter receipts;
     private final OutboxWriter outbox;
     private final Map<ActionType, ActionHandler> handlers = new EnumMap<>(ActionType.class);
@@ -66,7 +68,7 @@ public class ActionExecutor {
     public ActionExecutor(JdbcClient jdbc, TransactionTemplate tx, NamespaceRepository namespaces, RunState runs, Breaks breaks,
                           EvidenceValidator evidence, ClassifyValidator classify, AdjustmentValidator adjustment,
                           BookingCorrectionValidator correction, CorporateActionValidator corporateAction,
-                          IdempotencyGuard idempotency, ApprovalCheck approvals, ReceiptWriter receipts, OutboxWriter outbox,
+                          IdempotencyGuard idempotency, Approvals approvals, ReceiptWriter receipts, OutboxWriter outbox,
                           AdjustmentHandler adjustmentHandler, BookingCorrectionHandler correctionHandler,
                           CorporateActionHandler corporateActionHandler) {
         this.jdbc = jdbc;
@@ -90,8 +92,14 @@ public class ActionExecutor {
         handlers.put(ActionType.CORPORATE_ACTION, corporateActionHandler);
     }
 
-    /** Returns the decision_receipt of the commit. */
+    /** The answer: 200 + the EXECUTED receipt (or its idempotent replay), or 202 + the REVIEW_REQUIRED receipt (OM-11). */
+    public record Outcome(int status, ObjectNode receipt) {}
+
     public ObjectNode execute(UUID ns, String body, UUID policyDecisionId, String policyBundleHash) {
+        return execute(ns, body, policyDecisionId, policyBundleHash, false).receipt();
+    }
+
+    public Outcome execute(UUID ns, String body, UUID policyDecisionId, String policyBundleHash, boolean reviewRequested) {
         JsonNode raw;
         try {
             raw = CanonicalJson.parse(body);
@@ -108,10 +116,11 @@ public class ActionExecutor {
             throw new LedgerException(ErrorCode.DOMAIN_INVALID, "body is not a proposed_action");
         }
         UUID runId = UUID.fromString(action.runId());
-        return Db.domain(() -> tx.execute(s -> commit(ns, runId, action, raw, policyDecisionId, policyBundleHash)));
+        return Db.domain(() -> tx.execute(s -> commit(ns, runId, action, raw, policyDecisionId, policyBundleHash, reviewRequested)));
     }
 
-    private ObjectNode commit(UUID ns, UUID runId, ProposedAction action, JsonNode raw, UUID policyDecisionId, String bundleHash) {
+    private Outcome commit(UUID ns, UUID runId, ProposedAction action, JsonNode raw, UUID policyDecisionId, String bundleHash,
+                           boolean reviewRequested) {
         namespaces.requireLoaded(ns);
         String[] run = jdbc.sql("SELECT controls, agent_id FROM ledger.agent_runs WHERE ns = ? AND run_id = ?").params(ns, runId)
                 .query((rs, i) -> new String[] {rs.getString(1), rs.getString(2)}).optional()
@@ -122,7 +131,7 @@ public class ActionExecutor {
         if (c.full()) {
             // OM-09 before the final-status and I7 checks: a retry arrives after its own commit moved the break.
             Optional<ObjectNode> prior = idempotency.replay(c);
-            if (prior.isPresent()) return prior.get();
+            if (prior.isPresent()) return new Outcome(200, prior.get());
         }
         if ("RESOLVED".equals(brk.status()) || "ESCALATED".equals(brk.status())) {
             throw new LedgerException(ErrorCode.STATE_CONFLICT, "the break is " + brk.status() + " and takes no further action");
@@ -136,7 +145,12 @@ public class ActionExecutor {
                     .map(r -> new EvidenceValidator.Ref(r.recordId(), Math.toIntExact(r.version()))).toList();
             c = new ActionContext(ns, runId, run[0], run[1], action, raw, brk, evidence.check(ns, brk.id(), c.reasonCode(), refs));
             validate(c);
-            approvals.check(c);
+        }
+        // OM-11 (ADR-021): every check above passed; a review-required action commits only on a usable approval.
+        Optional<UUID> approval = Optional.empty();
+        if (approvals.required(c, reviewRequested)) {
+            approval = approvals.usable(c);
+            if (approval.isEmpty()) return new Outcome(202, approvals.hold(c, policyDecisionId, bundleHash));
         }
         ActionHandler handler = handlers.get(action.type());
         if (handler == null) {
@@ -149,11 +163,12 @@ public class ActionExecutor {
                 .params(result.newStatus(), breakVersion, ns, brk.id()).update();
         long nsVersion = namespaces.bumpVersion(ns);
         Instant at = Instant.now();
-        ObjectNode receipt = receipts.issue(c, result, policyDecisionId, bundleHash, at);
+        ObjectNode receipt = receipts.issue(c, result, approval.orElse(null), policyDecisionId, bundleHash, at);
+        if (approval.isPresent()) approvals.consume(c, approval.get());
         if (c.full()) idempotency.remember(c, receipt);
         outbox.append(c, event(c, result, breakVersion, nsVersion, receipt, policyDecisionId));
         // The answer is the stored JCS form, so a replay (OM-09) is byte-identical to the first answer.
-        return (ObjectNode) CanonicalJson.parse(CanonicalJson.canonicalize(receipt));
+        return new Outcome(200, (ObjectNode) CanonicalJson.parse(CanonicalJson.canonicalize(receipt)));
     }
 
     private void validate(ActionContext c) {

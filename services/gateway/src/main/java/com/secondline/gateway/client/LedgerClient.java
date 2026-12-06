@@ -63,9 +63,15 @@ public class LedgerClient {
      * id this decision is logged under (the receipt's policy_decision_id) and, when OPA decided (full), its bundle hash.
      */
     public LedgerResponse postAction(UUID ns, JsonNode action, UUID decisionId, String bundleHash) {
+        return postAction(ns, action, decisionId, bundleHash, false);
+    }
+
+    /** ADR-021: {@code reviewRequired} = OPA said REVIEW_REQUIRED; the ledger holds the action for maker-checker. */
+    public LedgerResponse postAction(UUID ns, JsonNode action, UUID decisionId, String bundleHash, boolean reviewRequired) {
         HttpRequest.Builder req = json(Http.uri(base, "/internal/v1/ns/" + ns + "/actions"), action)
                 .header("X-Policy-Decision-Id", decisionId.toString());
         if (bundleHash != null) req.header("X-Policy-Bundle-Hash", bundleHash);
+        if (reviewRequired) req.header("X-Policy-Decision", "REVIEW_REQUIRED");
         return call(req, "ledger", ns);
     }
 

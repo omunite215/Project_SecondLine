@@ -142,6 +142,7 @@ public class ToolPipeline {
 
     private ToolResult decideAndRoute(Decision d, ToolCall call, RunClaims claims, ToolRoute route) {
         String bundleHash = null;
+        boolean review = false;
         if ("full".equals(claims.controls()) && !"read".equals(route.risk())) {
             if (historyGaps.contains(claims.runId())) { // a lost entry: OPA would judge on an incomplete history
                 return d.deny(Stage.POLICY, new GatewayException(ErrorCode.RETRYABLE_UNAVAILABLE, "decision history incomplete"));
@@ -156,11 +157,9 @@ public class ToolPipeline {
             if ("DENY".equals(p.decision())) {
                 return d.deny(Stage.POLICY, new GatewayException(ErrorCode.POLICY_DENIED, "denied by policy"), bundleHash);
             }
-            if ("REVIEW_REQUIRED".equals(p.decision())) {
-                // Not routed. §8 step 4 (persist digest + versions, maker-checker) is OM-11's approval store; until then
-                // the decision log entry (action_id + REVIEW_REQUIRED) is the record. errors.json maps the code to 202.
-                return d.review(new GatewayException(ErrorCode.REVIEW_REQUIRED, "held for maker-checker review"), bundleHash);
-            }
+            // ADR-021 (OM-11): routed with X-Policy-Decision: REVIEW_REQUIRED. The ledger holds it (202 + approval_id) or,
+            // with an approved, unconsumed approval for the same digest, commits it once. Logged as REVIEW_REQUIRED.
+            review = "REVIEW_REQUIRED".equals(p.decision());
         }
 
         if (route.kind() == RouteKind.UNROUTED) {
@@ -168,7 +167,7 @@ public class ToolPipeline {
         }
         LedgerResponse r;
         try {
-            r = route.kind() == RouteKind.READ ? ledger.read(claims.ns(), route, call.body()) : ledger.postAction(claims.ns(), call.body(), d.id, bundleHash);
+            r = route.kind() == RouteKind.READ ? ledger.read(claims.ns(), route, call.body()) : ledger.postAction(claims.ns(), call.body(), d.id, bundleHash, review);
         } catch (GatewayException e) {
             // A write may or may not have committed: only a retry with the same idempotency_key is safe (§8 step 6).
             GatewayException unknown = route.kind() == RouteKind.READ ? e : new GatewayException(ErrorCode.RETRYABLE_UNAVAILABLE,
@@ -183,7 +182,8 @@ public class ToolPipeline {
             return d.deny(Stage.LEDGER, new GatewayException(ErrorCode.RETRYABLE_UNAVAILABLE,
                     "ledger answer did not match its contract"), bundleHash);
         }
-        d.allow(bundleHash);
+        if (review) d.review(bundleHash);
+        else d.allow(bundleHash);
         return new ToolResult(r.status(), r.body(), claims.runId());
     }
 
@@ -311,9 +311,9 @@ public class ToolPipeline {
             return error(e, call, claims.runId());
         }
 
-        ToolResult review(GatewayException e, String bundleHash) {
-            record("REVIEW_REQUIRED", e.code().name(), Stage.POLICY, bundleHash);
-            return error(e, call, claims.runId());
+        /** OPA asked for review and the ledger answered (held, or committed under an approval): ADR-021. */
+        void review(String bundleHash) {
+            record("REVIEW_REQUIRED", null, Stage.ROUTED, bundleHash);
         }
 
         void allow(String bundleHash) {

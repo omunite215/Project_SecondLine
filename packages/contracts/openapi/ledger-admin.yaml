@@ -2,7 +2,7 @@
 # Lifecycle (OM-04): create an empty ns → :load a WorldBundle (idempotent by bundle hash) → export / state-hash → retire.
 # Retire never deletes ledger rows (ADR-019: the ledgers are immutable); a retired ns answers 403 everywhere.
 openapi: 3.1.0
-info: {title: Second-Line ledger admin, version: 1.3.0}
+info: {title: Second-Line ledger admin, version: 1.4.0}
 paths:
   /admin/v1/ns:
     post:
@@ -67,6 +67,20 @@ paths:
         '201': {description: registered, content: {application/json: {schema: {$ref: '#/components/schemas/Run'}}}}
         '403': {description: 'PERMISSION_DENIED: unknown or retired ns', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '422': {description: 422, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+  /admin/v1/ns/{ns}/approvals/{approval_id}/decision:
+    post:
+      summary: 'Checker decision on a held action (OM-11, ADR-021). Interim operator-realm route until OM-20 adds the reviewer login and /review/v1.'
+      operationId: decide_approval
+      parameters:
+        - {name: ns, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        - {name: approval_id, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+      requestBody: {content: {application/json: {schema: {$ref: '../approvals/approval_decision.schema.json'}}}}
+      responses:
+        '200': {description: decided, content: {application/json: {schema: {$ref: '../tools/get_approval_status.output.schema.json'}}}}
+        '403': {description: 'PERMISSION_DENIED: unknown approval in this ns, or checker_id equals the maker', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '409': {description: 'APPROVAL_EXPIRED: expired, already decided, or the digest does not match the request', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '422': {description: 'DOMAIN_INVALID: body is not an ApprovalDecision or approval_id differs from the path', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
 components:
   schemas:

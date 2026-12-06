@@ -1,6 +1,6 @@
 # Gateway → ledger only (OM-04 reads, OM-08 actions). The ledger re-checks everything (§8 step 5) and is the only writer.
 openapi: 3.1.0
-info: {title: Second-Line ledger internal, version: 1.4.0}
+info: {title: Second-Line ledger internal, version: 1.5.0}
 paths:
   /internal/v1/ns/{ns}/actions:
     post:
@@ -10,13 +10,31 @@ paths:
         # OM-08 D6: the gateway's decision for this call (it logs that decision under the same id after the answer).
         - {name: X-Policy-Decision-Id, in: header, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
         - {name: X-Policy-Bundle-Hash, in: header, required: false, description: full only (OPA decided), schema: {$ref: '../common.schema.json#/$defs/sha256_ref'}}
+        # OM-11 / ADR-021: OPA asked for maker-checker review (full only). The ledger holds the action for approval, or
+        # commits it if an APPROVED, unexpired, unused approval matches its digest. The ledger also holds
+        # BOOKING_CORRECTION / CORPORATE_ACTION in full without this header (ADR-014).
+        - {name: X-Policy-Decision, in: header, required: false, schema: {enum: [REVIEW_REQUIRED]}}
       requestBody: {content: {application/json: {schema: {$ref: '../actions/proposed_action.schema.json'}}}}
       responses:
         '200': {description: executed or idempotent replay, content: {application/json: {schema: {$ref: '../receipts/decision_receipt.schema.json'}}}}
+        '202': {description: 'held for maker-checker review (ADR-021): decision REVIEW_REQUIRED with approval_id; nothing executed', content: {application/json: {schema: {$ref: '../receipts/decision_receipt.schema.json'}}}}
         '403': {description: 403, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '409': {description: 409, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '422': {description: 422, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '423': {description: 423, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+  /internal/v1/ns/{ns}/approvals/{approval_id}:
+    get:
+      summary: 'Approval status for a held action (OM-11, ADR-021): PENDING | APPROVED | REJECTED | EXPIRED'
+      operationId: get_approval_status
+      parameters:
+        - {name: ns, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        - {name: approval_id, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        - {name: run_id, in: query, required: true, description: the approval must belong to this run, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+      responses:
+        '200': {description: ok, content: {application/json: {schema: {$ref: '../tools/get_approval_status.output.schema.json'}}}}
+        '403': {description: 'PERMISSION_DENIED: no such approval for this run in this ns (never 404)', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '422': {description: 'DOMAIN_INVALID: malformed parameter', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
   /internal/v1/ns/{ns}/state:
     get:

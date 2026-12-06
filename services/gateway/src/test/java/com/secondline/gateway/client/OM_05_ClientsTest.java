@@ -120,7 +120,7 @@ class OM_05_ClientsTest {
         }
         assertThat(ToolRoutes.of("request_counterparty_clarification").kind()).isEqualTo(RouteKind.SIMULATED);
         assertThat(ToolRoutes.of("get_action_status").kind()).isEqualTo(RouteKind.UNROUTED);
-        assertThat(ToolRoutes.of("get_approval_status").kind()).isEqualTo(RouteKind.UNROUTED);
+        assertThat(ToolRoutes.of("get_approval_status").kind()).isEqualTo(RouteKind.READ); // OM-11, ADR-021
         code(ErrorCode.PERMISSION_DENIED, () -> ToolRoutes.of("drop_tables"));
     }
 
@@ -184,6 +184,28 @@ class OM_05_ClientsTest {
         StubServer.Seen off = ledger.seen.get(1);
         assertThat(off.headers().get("X-policy-decision-id")).containsExactly(DECISION.toString());
         assertThat(off.headers().containsKey("X-policy-bundle-hash")).isFalse();
+    }
+
+    /** ADR-021 (contracts 2.10.0): OPA's REVIEW_REQUIRED travels as X-Policy-Decision; otherwise no header. */
+    @Test
+    void OM_11_reviewRequiredHeaderAndHeldAnswerPassThrough() {
+        ledger.reply = new StubServer.Reply(202, "{\"decision\":\"REVIEW_REQUIRED\"}", 0);
+        LedgerResponse r = ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode(), DECISION, HASH, true);
+        assertThat(r.status()).isEqualTo(202);
+        assertThat(ledger.seen.get(0).headers().get("X-policy-decision")).containsExactly("REVIEW_REQUIRED");
+        ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode(), DECISION, HASH, false);
+        assertThat(ledger.seen.get(1).headers().containsKey("X-policy-decision")).isFalse();
+    }
+
+    @Test
+    void OM_11_approvalStatusReadsTheLedgerApprovalRoute() {
+        ledger.reply = new StubServer.Reply(200, "{\"ok\":true}", 0);
+        UUID approval = UUID.randomUUID();
+        ObjectNode in = Contracts.MAPPER.createObjectNode().put("run_id", RUN.toString()).put("approval_id", approval.toString());
+        ledgerClient.read(NS, ToolRoutes.of("get_approval_status"), in);
+        assertThat(ledger.seen.get(0).method()).isEqualTo("GET");
+        assertThat(ledger.seen.get(0).path()).isEqualTo("/internal/v1/ns/" + NS + "/approvals/" + approval);
+        assertThat(ledger.seen.get(0).query()).isEqualTo("run_id=" + RUN);
     }
 
     @Test

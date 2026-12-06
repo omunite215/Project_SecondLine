@@ -1,7 +1,7 @@
 # services/ledger — financial authority (owner: Om)
 Spring Boot · Java 21 · PostgreSQL 17 via Flyway · Testcontainers. The ONLY component that mutates financial state (ADR-002).
 
-## Layout (keep updated — part of DoD). Built = OM-03 + OM-04 + OM-07 + OM-08 (+ OM-12 runs/); the rest is planned.
+## Layout (keep updated — part of DoD). Built = OM-03 + OM-04 + OM-07 + OM-08 + OM-09 + OM-11 (+ OM-12 runs/); the rest is planned.
 ```text
 com.secondline.ledger
   LedgerException  typed failure (contracts ErrorCode; grader-only codes refused); nothing was written
@@ -27,9 +27,11 @@ com.secondline.ledger
                  (reverse earlier CA entries, S100/S200 × ratio vs S900, whole shares only) · ReceiptWriter (unsigned
                  per-run chain; evidence_validation NOT_CHECKED outside full) · JdbcOutboxWriter (one event_type per
                  action, D7(b)) · JdbcIdempotencyGuard (OM-09: full only, replay before the final-status/I7
-                 checks; READ COMMITTED + break FOR UPDATE + PK, ADR-019 Addendum B) · hook ApprovalCheck (OM-11)
-                                                                                              [built, OM-08 OM-09]
-  approvals/     maker-checker bound to ActionDigest (ADR-011)
+                 checks; READ COMMITTED + break FOR UPDATE + PK, ADR-019 Addendum B) · Approvals port (OM-11): last full-only
+                 check; X-Policy-Decision: REVIEW_REQUIRED → 202 hold          [built, OM-08 OM-09 OM-11]
+  approvals/     JdbcApprovals + ApprovalController (OM-11, ADR-021): hold = request row + REVIEW_REQUIRED receipt (202),
+                 30 min expiry (PLANNED, SH-10), decision via admin realm (checker ≠ maker, same digest), single use,
+                 GET …/approvals/{id}?run_id= status; the EXECUTED receipt names the approval                  [built]
   outbox/ receipts/   same-transaction outbox; per-run receipt hash chain
   security/      LedgerSecurityConfig: one filter chain per realm, default deny, every refusal 403
                  PERMISSION_DENIED · /internal/** gateway service JWT (ServiceTokenVerifier: EdDSA, kid of
@@ -42,7 +44,8 @@ resources/db/migration/   V###__*.sql (.claude/rules/migrations.md)
   deferred balance triggers (P0002 cash / P0003 securities), immutability triggers (P0001), positions ·
   V005 ns lifecycle + write-once snapshot, committed_version stamped by trigger, refs, evidence/break
   columns, agent_runs, canary CHECKs · V006 policy_decisions · V007 agent_runs run control (one-way trigger) · V008 outbox_events, receipts (chain), break
-  transitions forward-only, write-once namespaces.scenario_id · V009 idempotency_records (append-only)
+  transitions forward-only, write-once namespaces.scenario_id · V009 idempotency_records (append-only) · V010 approval_requests / _decisions / _consumptions
+  (immutable; checker ≠ maker trigger), receipts.decision + unique EXECUTED receipt per action_id
 ```
 ## DB roles (ADR-019)
 `ledger_migrator` owns schema `ledger`; Flyway runs only in the one-shot `ledger-migrate` compose service

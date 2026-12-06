@@ -85,7 +85,10 @@ class OM_08_BookingCorrectionTest {
         exec(superuser(), "INSERT INTO ledger.break_evidence (ns, break_id, record_id) VALUES (?, ?, 'evd_0000E004')", ns, BRK);
         String journals = query(app(), "SELECT count(*)::text FROM ledger.journal_headers WHERE ns = ?", ns);
         MvcResult r = OM_08_ExecutorTest.send(Services.actionsMvc(), ns, correction(nr[1], "290", "12.3456").toString());
-        assertThat(OM_08_ExecutorTest.code(r)).as(r.getResponse().getContentAsString()).isEqualTo("REVIEW_REQUIRED");
+        // OM-11 (ADR-021): held for a checker — 202 + approval_id, nothing executed
+        assertThat(r.getResponse().getStatus()).as(r.getResponse().getContentAsString()).isEqualTo(202);
+        assertThat(OM_05_DecisionLogTest.json(r).get("decision").asText()).isEqualTo("REVIEW_REQUIRED");
+        assertThat(OM_05_DecisionLogTest.json(r).hasNonNull("approval_id")).isTrue();
         assertThat(query(app(), "SELECT count(*)::text FROM ledger.journal_headers WHERE ns = ?", ns)).isEqualTo(journals);
         assertThat(query(app(), "SELECT status FROM ledger.breaks WHERE ns = ? AND id = ?", ns, BRK)).isEqualTo("OPEN");
     }

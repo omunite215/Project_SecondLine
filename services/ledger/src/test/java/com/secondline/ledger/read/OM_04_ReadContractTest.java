@@ -37,7 +37,8 @@ class OM_04_ReadContractTest {
     /** Routes tested elsewhere (OM-08 actions; /state is the gateway's state probe, also OM-08; OM-10 decisions GET; OM-12 runs). */
     static final java.util.Set<String> LATER = java.util.Set.of("/internal/v1/ns/{ns}/actions", "/internal/v1/ns/{ns}/state",
             "/internal/v1/ns/{ns}/decisions", // decisions: the gateway's policy-context read, tested in OM_10_DecisionReadTest
-            "/internal/v1/ns/{ns}/runs/{run_id}"); // run state (not a tool): schema-checked in OM_12_RunStateTest
+            "/internal/v1/ns/{ns}/runs/{run_id}", // run state (not a tool): schema-checked in OM_12_RunStateTest
+            "/internal/v1/ns/{ns}/approvals/{approval_id}"); // needs a held action: schema-checked in OM_11_ApprovalsTest.status
 
     @SuppressWarnings("unchecked")
     static Map<String, Object> contractPaths() throws Exception {

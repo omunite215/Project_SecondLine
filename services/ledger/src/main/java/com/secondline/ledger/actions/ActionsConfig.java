@@ -1,18 +1,22 @@
 package com.secondline.ledger.actions;
 
+import com.secondline.ledger.approvals.JdbcApprovals;
+import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
-/** OM-09 idempotency (built) and the OM-11 approval hook (until that card replaces the bean). */
+/** OM-09 idempotency and OM-11 approvals (ADR-021), both inside the commit transaction. */
 @Configuration
 public class ActionsConfig {
     @Bean
-    IdempotencyGuard idempotencyGuard(org.springframework.jdbc.core.simple.JdbcClient jdbc) {
-        return new JdbcIdempotencyGuard(jdbc); // OM-09
+    IdempotencyGuard idempotencyGuard(JdbcClient jdbc) {
+        return new JdbcIdempotencyGuard(jdbc);
     }
 
     @Bean
-    ApprovalCheck approvalCheck() {
-        return ApprovalCheck.NONE_YET;
+    JdbcApprovals approvals(JdbcClient jdbc, TransactionTemplate tx, ReceiptWriter receipts) {
+        return new JdbcApprovals(jdbc, tx, receipts, Clock.systemUTC());
     }
 }

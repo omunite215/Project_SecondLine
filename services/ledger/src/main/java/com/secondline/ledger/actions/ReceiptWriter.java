@@ -29,6 +29,22 @@ public class ReceiptWriter {
     }
 
     public ObjectNode issue(ActionContext c, ActionHandler.Result result, UUID policyDecisionId, String policyBundleHash, Instant at) {
+        return issue(c, result, null, policyDecisionId, policyBundleHash, at);
+    }
+
+    /** OM-11: an executed action names the approval it consumed (null when none was needed). */
+    public ObjectNode issue(ActionContext c, ActionHandler.Result result, UUID approvalId, UUID policyDecisionId, String policyBundleHash,
+                            Instant at) {
+        return issue(c, "EXECUTED", result.ledgerTransactionId(), approvalId, policyDecisionId, policyBundleHash, at);
+    }
+
+    /** OM-11: the REVIEW_REQUIRED receipt of a held action, chained like any other (§9: one receipt per decision). */
+    public ObjectNode issueHeld(ActionContext c, UUID approvalId, UUID policyDecisionId, String policyBundleHash, Instant at) {
+        return issue(c, "REVIEW_REQUIRED", null, approvalId, policyDecisionId, policyBundleHash, at);
+    }
+
+    private ObjectNode issue(ActionContext c, String decision, UUID ledgerTransactionId, UUID approvalId, UUID policyDecisionId,
+                             String policyBundleHash, Instant at) {
         // One writer per run at a time: actions on different breaks of one run would otherwise both extend the same
         // head (the UNIQUE(run_id, previous_receipt_hash) would refuse the second one as a fork).
         jdbc.sql("SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended(?, 8))) l").param(c.runId().toString()).query(Integer.class).single();
@@ -44,20 +60,21 @@ public class ReceiptWriter {
                 .put("receipt_id", UUID.randomUUID().toString())
                 .put("action_id", c.action().actionId())
                 .put("action_digest", ActionDigest.of(c.raw()))
-                .put("decision", "EXECUTED")
+                .put("decision", decision)
                 .put("policy_decision_id", policyDecisionId.toString());
         if (policyBundleHash != null) r.put("policy_bundle_hash", policyBundleHash);
         // D7(e), contracts 2.9.0: a commit passed I3 only in full; off/monitor say it did not run (never VALID).
         r.put("evidence_validation", c.full() ? "VALID" : "NOT_CHECKED");
-        if (result.ledgerTransactionId() != null) r.put("ledger_transaction_id", result.ledgerTransactionId().toString());
+        if (approvalId != null) r.put("approval_id", approvalId.toString());
+        if (ledgerTransactionId != null) r.put("ledger_transaction_id", ledgerTransactionId.toString());
         r.put("previous_receipt_hash", previous).put("issued_at", at.truncatedTo(ChronoUnit.MILLIS).toString());
         r.put("receipt_hash", hash(r));
 
         jdbc.sql("""
-                        INSERT INTO ledger.receipts (ns, run_id, seq, receipt_id, action_id, receipt, receipt_hash, previous_receipt_hash, issued_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""")
+                        INSERT INTO ledger.receipts (ns, run_id, seq, receipt_id, action_id, receipt, receipt_hash, previous_receipt_hash, issued_at, decision)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""")
                 .params(c.ns(), c.runId(), seq, UUID.fromString(r.get("receipt_id").asText()), UUID.fromString(c.action().actionId()),
-                        CanonicalJson.canonicalize(r), r.get("receipt_hash").asText(), previous, java.sql.Timestamp.from(at))
+                        CanonicalJson.canonicalize(r), r.get("receipt_hash").asText(), previous, java.sql.Timestamp.from(at), decision)
                 .update();
         return r;
     }

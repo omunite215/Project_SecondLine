@@ -124,10 +124,11 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - evidence: SCRIPTED: make test-policy 54/54 (opa test: default deny, precedence, ADR-014 matrix, exact minor-unit rounding bound to 4100 + the break's currency/trades, no repeat adjustment per break, opaque FX rate ids, toxic sequences, legitimate cases still ALLOW; system.authz); gateway 90 (OM_10_PolicyContextTest 12 incl. per-run serialization + lost-entry fail-closed); ledger 232 (OM_10_DecisionReadTest 8); tests/infra 19/19 incl. test_om_10_policy_e2e 7/7 against core+app; 4 security-review rounds addressed; insecure-defaults audit NOT run (Workflow off in session); PLANNED: KG-04 FX thresholds; in-memory lock/gap → OM-12
 
 ### OM-11 · Maker-checker approvals bound to the action digest
-- meta: P0 | M-3 | 2d | mcs | learn | deps: OM-08 | status: todo
+- meta: P0 | M-3 | 2d | mcs | learn | deps: OM-08 | status: review
 - refs: §8 §17 | REQ-005 REQ-013 | T-SEC-04 T-UI-01 | ADR-011 | SEC-06 SEC-10 | I7 | F6
 - build: approval_requests / approval_decisions (immutable); digest = sha256(JCS(action + evidence versions + state_version)); expiry; checker ≠ maker; reason code required; any change ⇒ new approval; REVIEW_REQUIRED response carries approval_id; agent polls get_approval_status; endpoints used by OM-20/OM-21.
 - done: T-SEC-04: expired approval, changed payload or bumped state_version ⇒ no commit (APPROVAL_EXPIRED / STATE_CONFLICT); same-identity approval rejected.
+- evidence: OM_11_ApprovalsTest 10/10 (T-SEC-04); e2e OM_05_GatewayAgainstLedgerTest.OM_11_reviewRequiredHoldApproveCommit; make test-ledger 322 (1 fixed, reruns green); make test-gateway 128/0; contracts-check OK; kit-check OK
 
 ### OM-12 · Run budgets, halt flags, degraded mode
 - meta: P1 | M-3 | 1.5d | mcs | deps: OM-05 | status: review

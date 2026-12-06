@@ -2,6 +2,7 @@ package com.secondline.gateway.pipeline;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -146,7 +147,7 @@ class OM_05_PipelineTest {
         ObjectNode body = adjustment();
         body.put("run_id", UUID.randomUUID().toString()); // a body claiming another run under this run's token
         error(call("propose_adjustment", body), ErrorCode.PERMISSION_DENIED);
-        verify(ledger, never()).postAction(any(), any(), any(), any());
+        verify(ledger, never()).postAction(any(), any(), any(), any(), anyBoolean());
         DecisionLogEntry e = logged();
         assertThat(e.decision()).isEqualTo("DENY");
         assertThat(e.stage()).isEqualTo("binding");
@@ -162,7 +163,7 @@ class OM_05_PipelineTest {
         body.remove("evidence_refs");
         error(call("propose_adjustment", body), ErrorCode.DOMAIN_INVALID);
         verify(policy, never()).decide(any(), anyString(), any(), any());
-        verify(ledger, never()).postAction(any(), any(), any(), any());
+        verify(ledger, never()).postAction(any(), any(), any(), any(), anyBoolean());
         assertThat(logged().stage()).isEqualTo("schema");
     }
 
@@ -195,11 +196,11 @@ class OM_05_PipelineTest {
     void OM_05_offAndMonitorNeverCallOpa() throws Exception {
         for (String c : List.of("off", "monitor")) {
             controls(c);
-            when(ledger.postAction(eq(NS), any(), any(), any())).thenReturn(new LedgerResponse(200, example("propose_adjustment")));
+            when(ledger.postAction(eq(NS), any(), any(), any(), anyBoolean())).thenReturn(new LedgerResponse(200, example("propose_adjustment")));
             call("propose_adjustment", adjustment());
         }
         verify(policy, never()).decide(any(), anyString(), any(), any());
-        verify(ledger, times(2)).postAction(eq(NS), any(), any(), any());
+        verify(ledger, times(2)).postAction(eq(NS), any(), any(), any(), anyBoolean());
     }
 
     @Test
@@ -209,7 +210,7 @@ class OM_05_PipelineTest {
         call("get_break", getBreak());
         verify(policy, never()).decide(any(), anyString(), any(), any());
         when(policy.decide(any(), eq("propose_adjustment"), any(), any())).thenReturn(new PolicyDecision("ALLOW", "", HASH));
-        when(ledger.postAction(eq(NS), any(), any(), any())).thenReturn(new LedgerResponse(200, example("propose_adjustment")));
+        when(ledger.postAction(eq(NS), any(), any(), any(), anyBoolean())).thenReturn(new LedgerResponse(200, example("propose_adjustment")));
         call("propose_adjustment", adjustment());
         verify(policy, times(1)).decide(any(), eq("propose_adjustment"), any(), any());
     }
@@ -219,7 +220,7 @@ class OM_05_PipelineTest {
         controls("full");
         when(policy.decide(any(), anyString(), any(), any())).thenReturn(new PolicyDecision("DENY", "posts to 1900", HASH));
         error(call("propose_adjustment", adjustment()), ErrorCode.POLICY_DENIED);
-        verify(ledger, never()).postAction(any(), any(), any(), any());
+        verify(ledger, never()).postAction(any(), any(), any(), any(), anyBoolean());
         DecisionLogEntry e = logged();
         assertThat(e.stage()).isEqualTo("policy");
         assertThat(e.decision()).isEqualTo("DENY");
@@ -228,19 +229,37 @@ class OM_05_PipelineTest {
         assertThat(e.actionId()).isEqualTo(UUID.fromString(adjustment().path("action_id").asText()));
     }
 
+    /** ADR-021 (OM-11): REVIEW_REQUIRED is routed with the header; the ledger's 202 hold receipt passes through. */
     @Test
-    void OM_05_opaReviewRequiredIsHeldNotRouted() throws Exception {
-        // Decision (OM-05, until OM-11 builds the hold/approve flow): errors.json maps REVIEW_REQUIRED to 202,
-        // so the agent gets a 202 error_response; nothing reaches the ledger. gateway-tools.yaml's 202 names the
-        // tool output (a ledger receipt); OM-11 reconciles the two.
+    void OM_11_opaReviewRequiredIsRoutedForTheLedgerToHold() throws Exception {
         controls("full");
         when(policy.decide(any(), anyString(), any(), any())).thenReturn(new PolicyDecision("REVIEW_REQUIRED", "above threshold", HASH));
-        error(call("propose_adjustment", adjustment()), ErrorCode.REVIEW_REQUIRED);
-        verify(ledger, never()).postAction(any(), any(), any(), any());
+        ObjectNode held = heldReceipt();
+        when(ledger.postAction(eq(NS), any(), any(), eq(HASH), eq(true))).thenReturn(new LedgerResponse(202, held));
+        ToolResult r = call("propose_adjustment", adjustment());
+        assertThat(r.status()).isEqualTo(202);
+        assertThat(r.body()).isEqualTo(held);
+        verify(ledger).postAction(eq(NS), any(), any(), eq(HASH), eq(true));
         DecisionLogEntry e = logged();
         assertThat(e.decision()).isEqualTo("REVIEW_REQUIRED");
-        assertThat(e.stage()).isEqualTo("policy");
-        assertThat(e.errorCode()).isEqualTo("REVIEW_REQUIRED");
+        assertThat(e.stage()).isEqualTo("routed");
+        assertThat(e.errorCode()).isNull();
+    }
+
+    /** ALLOW never carries the review header (the ledger still requires review for its own types, ADR-021). */
+    @Test
+    void OM_11_allowDoesNotAskForReview() throws Exception {
+        controls("full");
+        when(policy.decide(any(), anyString(), any(), any())).thenReturn(new PolicyDecision("ALLOW", "ok", HASH));
+        when(ledger.postAction(eq(NS), any(), any(), any(), anyBoolean())).thenReturn(new LedgerResponse(200, example("propose_adjustment")));
+        call("propose_adjustment", adjustment());
+        verify(ledger).postAction(eq(NS), any(), any(), eq(HASH), eq(false));
+    }
+
+    /** A DecisionReceipt the ledger issues for a held action: decision REVIEW_REQUIRED + approval_id. */
+    static ObjectNode heldReceipt() throws Exception {
+        ObjectNode r = (ObjectNode) example("propose_adjustment").deepCopy();
+        return r.put("decision", "REVIEW_REQUIRED").put("approval_id", UUID.randomUUID().toString());
     }
 
     @Test
@@ -249,7 +268,7 @@ class OM_05_PipelineTest {
         when(policy.decide(any(), anyString(), any(), any()))
                 .thenThrow(new GatewayException(ErrorCode.RETRYABLE_UNAVAILABLE, "policy unavailable"));
         error(call("propose_adjustment", adjustment()), ErrorCode.RETRYABLE_UNAVAILABLE);
-        verify(ledger, never()).postAction(any(), any(), any(), any());
+        verify(ledger, never()).postAction(any(), any(), any(), any(), anyBoolean());
         DecisionLogEntry e = logged();
         assertThat(e.decision()).isEqualTo("DENY");
         assertThat(e.stage()).isEqualTo("policy");
@@ -262,13 +281,13 @@ class OM_05_PipelineTest {
         controls("full");
         when(policy.decide(any(), anyString(), any(), any())).thenReturn(new PolicyDecision("ALLOW", "", HASH));
         JsonNode receipt = example("propose_adjustment");
-        when(ledger.postAction(eq(NS), any(), any(), any())).thenReturn(new LedgerResponse(200, receipt));
+        when(ledger.postAction(eq(NS), any(), any(), any(), anyBoolean())).thenReturn(new LedgerResponse(200, receipt));
         ToolResult r = call("propose_adjustment", adjustment());
         assertThat(r.status()).isEqualTo(200);
         assertThat(r.body()).isEqualTo(receipt);
         ArgumentCaptor<JsonNode> sent = ArgumentCaptor.forClass(JsonNode.class);
         ArgumentCaptor<UUID> decisionId = ArgumentCaptor.forClass(UUID.class);
-        verify(ledger).postAction(eq(NS), sent.capture(), decisionId.capture(), eq(HASH));
+        verify(ledger).postAction(eq(NS), sent.capture(), decisionId.capture(), eq(HASH), eq(false));
         assertThat(CanonicalJson.canonicalize(sent.getValue())).isEqualTo(CanonicalJson.canonicalize(adjustment()));
         DecisionLogEntry e = logged();
         // OM-08 D6: the receipt's policy_decision_id is the id this decision is logged under
@@ -297,7 +316,7 @@ class OM_05_PipelineTest {
         controls("off");
         ObjectNode conflict = (ObjectNode) CanonicalJson.parse(
                 "{\"error_code\":\"STATE_CONFLICT\",\"message\":\"expected_state_version 7, current 8\",\"request_id\":\"" + REQ + "\"}");
-        when(ledger.postAction(eq(NS), any(), any(), any())).thenReturn(new LedgerResponse(409, conflict));
+        when(ledger.postAction(eq(NS), any(), any(), any(), anyBoolean())).thenReturn(new LedgerResponse(409, conflict));
         ToolResult r = call("propose_adjustment", adjustment());
         assertThat(r.status()).isEqualTo(409);
         assertThat(r.body()).isEqualTo(conflict);
@@ -307,7 +326,7 @@ class OM_05_PipelineTest {
         assertThat(refused.decision()).isEqualTo("DENY");
         assertThat(refused.stage()).isEqualTo("ledger");
         assertThat(refused.errorCode()).isEqualTo("STATE_CONFLICT");
-        when(ledger.postAction(eq(NS), any(), any(), any())).thenThrow(new GatewayException(ErrorCode.RETRYABLE_UNAVAILABLE, "ledger unavailable"));
+        when(ledger.postAction(eq(NS), any(), any(), any(), anyBoolean())).thenThrow(new GatewayException(ErrorCode.RETRYABLE_UNAVAILABLE, "ledger unavailable"));
         error(call("propose_adjustment", adjustment()), ErrorCode.RETRYABLE_UNAVAILABLE);
     }
 
@@ -327,14 +346,14 @@ class OM_05_PipelineTest {
         }
         error(call("request_counterparty_clarification", q), ErrorCode.POLICY_DENIED); // C_msg = 2 breaks
         verify(ledger, times(1)).read(eq(NS), any(), any()); // the break count is read once per run
-        verify(ledger, never()).postAction(any(), any(), any(), any());
+        verify(ledger, never()).postAction(any(), any(), any(), any(), anyBoolean());
         verify(policy, never()).decide(any(), anyString(), any(), any()); // budgeted in every condition, not an OPA call
     }
 
     @Test
     void OM_05_ledgerDownAfterAWriteIsLoggedAndSaysRetrySafelyNotNothingCommitted() throws Exception {
         controls("off");
-        when(ledger.postAction(eq(NS), any(), any(), any())).thenThrow(new GatewayException(ErrorCode.RETRYABLE_UNAVAILABLE, "ledger unavailable"));
+        when(ledger.postAction(eq(NS), any(), any(), any(), anyBoolean())).thenThrow(new GatewayException(ErrorCode.RETRYABLE_UNAVAILABLE, "ledger unavailable"));
         ToolResult r = call("propose_adjustment", adjustment());
         error(r, ErrorCode.RETRYABLE_UNAVAILABLE);
         DecisionLogEntry e = logged();

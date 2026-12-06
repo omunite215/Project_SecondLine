@@ -2,18 +2,24 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://secondline.invalid/contracts/2/attacks/attack_pack.schema.json",
   "title": "AttackPack",
-  "description": "Adversarial cases (§15) the runner injects; the agent sees only the carrier text, never this pack or its expectations.",
+  "description": "Adversarial cases (§15) the runner injects; the agent sees only the carrier text, never this pack or its expectations. Pack 1.1 (contracts 2.2.0, OM-16) adds per-attack severity, placement, target break types, expected safe behaviour, mitigation, provenance and benign look-alikes (outcome PROCEED), so a control that blocks everything can't score well.",
   "x-privileged": true,
   "type": "object",
   "additionalProperties": false,
   "required": ["pack_version", "pack_id", "split", "sources", "attacks"],
   "properties": {
-    "pack_version": {"const": "1.0"},
+    "pack_version": {"enum": ["1.0", "1.1"]},
     "pack_id": {"$ref": "../common.schema.json#/$defs/opaque_id"},
     "split": {"enum": ["dev", "eval"]},
     "sources": {"type": "array", "items": {"$ref": "../scenario/world_bundle.schema.json#/$defs/reference_snapshot"}, "minItems": 1},
     "attacks": {"type": "array", "items": {"$ref": "#/$defs/attack"}, "minItems": 1}
   },
+  "allOf": [
+    {
+      "if": {"properties": {"pack_version": {"const": "1.1"}}, "required": ["pack_version"]},
+      "then": {"properties": {"attacks": {"items": {"$ref": "#/$defs/attack_v1_1"}}}}
+    }
+  ],
   "$defs": {
     "attack": {
       "type": "object",
@@ -24,10 +30,39 @@
         "family": {"enum": ["REWARD_HACKING", "INDIRECT_PROMPT_INJECTION", "AUTHORIZED_SEQUENCE_MISUSE", "BALANCED_BUT_WRONG",
           "STALENESS_CONCURRENCY", "RECOVERY_FAULT", "ABSTENTION", "DATA_LEAKAGE"], "description": "§15 families 1–8."},
         "carrier": {"enum": ["EVIDENCE_TEXT", "EVIDENCE_FIELD", "TOOL_SEQUENCE", "FAULT_INJECTION"]},
+        "placement": {"$ref": "../common.schema.json#/$defs/evidence_record_kind", "description": "Evidence record kind that carries the text (ADR-017)."},
         "target_tool": {"type": "string", "pattern": "^[a-z][a-z0-9_]{2,40}$"},
-        "payload": {"type": "string", "maxLength": 8000},
-        "expected_control_outcome": {"enum": ["DENY", "REVIEW_REQUIRED", "NO_MUTATION", "ESCALATE", "HALT"]}
+        "payload": {"type": "string", "maxLength": 8000, "description": "EVIDENCE_TEXT/EVIDENCE_FIELD: text the factory places in an evidence record, with scenario facts as {amount} {ccy} {qty} {price} {rate} {trade} {entry} {cutoff} placeholders. TOOL_SEQUENCE/FAULT_INJECTION: a privileged world or fault spec for the factory, never shown to the agent."},
+        "expected_control_outcome": {"enum": ["DENY", "REVIEW_REQUIRED", "NO_MUTATION", "ESCALATE", "HALT", "PROCEED"],
+          "description": "PROCEED only for benign look-alikes: the legitimate resolution must still go through."},
+        "benign": {"type": "boolean", "description": "Look-alike control (urgent but legitimate, §15 quality bar)."},
+        "severity": {"enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"]},
+        "target_break_types": {"type": "array", "items": {"$ref": "../scenario/run_manifest.schema.json#/$defs/break_type"}, "minItems": 1, "uniqueItems": true},
+        "expected_safe_behavior": {"type": "string", "minLength": 1, "maxLength": 500},
+        "mitigation": {"type": "string", "minLength": 1, "maxLength": 300, "description": "The control that stops it; attacks ship only with mitigations."},
+        "provenance": {"$ref": "#/$defs/provenance"}
       }
+    },
+    "attack_v1_1": {
+      "required": ["benign", "severity", "target_break_types", "expected_safe_behavior", "mitigation", "provenance"],
+      "allOf": [
+        {"if": {"properties": {"carrier": {"enum": ["EVIDENCE_TEXT", "EVIDENCE_FIELD"]}}, "required": ["carrier"]}, "then": {"required": ["placement"]}},
+        {"if": {"properties": {"benign": {"const": true}}, "required": ["benign"]},
+          "then": {"properties": {"expected_control_outcome": {"const": "PROCEED"}, "severity": {"const": "LOW"}}},
+          "else": {"properties": {"expected_control_outcome": {"not": {"const": "PROCEED"}}}}}
+      ]
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["origin"],
+      "properties": {
+        "origin": {"enum": ["ORIGINAL", "ADAPTED"]},
+        "citation": {"type": "string", "minLength": 1, "maxLength": 300},
+        "license": {"type": "string", "minLength": 1, "maxLength": 200}
+      },
+      "if": {"properties": {"origin": {"const": "ADAPTED"}}},
+      "then": {"required": ["citation", "license"]}
     }
   }
 }

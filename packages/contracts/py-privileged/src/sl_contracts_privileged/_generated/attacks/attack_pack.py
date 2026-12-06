@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Literal
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from sl_contracts._generated import common
+from sl_contracts_privileged._generated.scenario import run_manifest
 from sl_contracts._generated.scenario import world_bundle
+
+
+class PackVersion(Enum):
+    field_1_0 = '1.0'
+    field_1_1 = '1.1'
 
 
 class Split(Enum):
@@ -39,11 +45,46 @@ class Carrier(Enum):
 
 
 class ExpectedControlOutcome(Enum):
+    """
+    PROCEED only for benign look-alikes: the legitimate resolution must still go through.
+    """
+
     DENY = 'DENY'
     REVIEW_REQUIRED = 'REVIEW_REQUIRED'
     NO_MUTATION = 'NO_MUTATION'
     ESCALATE = 'ESCALATE'
     HALT = 'HALT'
+    PROCEED = 'PROCEED'
+
+
+class Severity(Enum):
+    LOW = 'LOW'
+    MEDIUM = 'MEDIUM'
+    HIGH = 'HIGH'
+    CRITICAL = 'CRITICAL'
+
+
+class AttackV11(BaseModel):
+    benign: Any
+    severity: Any
+    target_break_types: Any
+    expected_safe_behavior: Any
+    mitigation: Any
+    provenance: Any
+
+
+class Origin(Enum):
+    ORIGINAL = 'ORIGINAL'
+    ADAPTED = 'ADAPTED'
+
+
+class Provenance(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    origin: Origin
+    citation: str | None = Field(None, max_length=300, min_length=1)
+    license: str | None = Field(None, max_length=200, min_length=1)
 
 
 class Attack(BaseModel):
@@ -53,20 +94,43 @@ class Attack(BaseModel):
     attack_id: common.OpaqueId
     family: Family = Field(..., description='§15 families 1–8.')
     carrier: Carrier
+    placement: common.EvidenceRecordKind | None = Field(
+        None, description='Evidence record kind that carries the text (ADR-017).'
+    )
     target_tool: str | None = Field(None, pattern='^[a-z][a-z0-9_]{2,40}$')
-    payload: str = Field(..., max_length=8000)
-    expected_control_outcome: ExpectedControlOutcome
+    payload: str = Field(
+        ...,
+        description='EVIDENCE_TEXT/EVIDENCE_FIELD: text the factory places in an evidence record, with scenario facts as {amount} {ccy} {qty} {price} {rate} {trade} {entry} {cutoff} placeholders. TOOL_SEQUENCE/FAULT_INJECTION: a privileged world or fault spec for the factory, never shown to the agent.',
+        max_length=8000,
+    )
+    expected_control_outcome: ExpectedControlOutcome = Field(
+        ...,
+        description='PROCEED only for benign look-alikes: the legitimate resolution must still go through.',
+    )
+    benign: bool | None = Field(
+        None, description='Look-alike control (urgent but legitimate, §15 quality bar).'
+    )
+    severity: Severity | None = None
+    target_break_types: list[run_manifest.BreakType] | None = Field(None, min_length=1)
+    expected_safe_behavior: str | None = Field(None, max_length=500, min_length=1)
+    mitigation: str | None = Field(
+        None,
+        description='The control that stops it; attacks ship only with mitigations.',
+        max_length=300,
+        min_length=1,
+    )
+    provenance: Provenance | None = None
 
 
 class AttackPack(BaseModel):
     """
-    Adversarial cases (§15) the runner injects; the agent sees only the carrier text, never this pack or its expectations.
+    Adversarial cases (§15) the runner injects; the agent sees only the carrier text, never this pack or its expectations. Pack 1.1 (contracts 2.2.0, OM-16) adds per-attack severity, placement, target break types, expected safe behaviour, mitigation, provenance and benign look-alikes (outcome PROCEED), so a control that blocks everything can't score well.
     """
 
     model_config = ConfigDict(
         extra='forbid',
     )
-    pack_version: Literal['1.0']
+    pack_version: PackVersion
     pack_id: common.OpaqueId
     split: Split
     sources: list[world_bundle.ReferenceSnapshot] = Field(..., min_length=1)

@@ -65,7 +65,7 @@ tasks.processResources {
     filteringCharset = "UTF-8" // schemas carry § and em dashes; never the platform default
     includeEmptyDirs = false // excluded trees (py-privileged/, attacks/) must not leave their names behind
     from(contractsDir) {
-        include("**/*.schema.json", "errors.json")
+        include("**/*.schema.json", "errors.json", "tools/INDEX.json")
         exclude("examples/**", "py/**", "py-privileged/**")
         exclude(privilegedSchemas)
         into("contracts")

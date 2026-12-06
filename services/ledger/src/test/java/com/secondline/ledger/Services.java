@@ -120,7 +120,8 @@ public final class Services {
                 com.secondline.ledger.actions.IdempotencyGuard.PASS_THROUGH, com.secondline.ledger.actions.ApprovalCheck.NONE_YET,
                 new com.secondline.ledger.actions.ReceiptWriter(jdbc), outbox,
                 new com.secondline.ledger.actions.AdjustmentHandler(cash(), namespaces()),
-                new com.secondline.ledger.actions.BookingCorrectionHandler(jdbc, cash(), securities(), reversals()));
+                new com.secondline.ledger.actions.BookingCorrectionHandler(jdbc, cash(), securities(), reversals()),
+                new com.secondline.ledger.actions.CorporateActionHandler(jdbc, securities(), reversals(), namespaces()));
     }
 
     /** OM-08: POST …/actions with the real ErrorAdvice and the real outbox. */

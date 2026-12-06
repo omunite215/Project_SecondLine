@@ -65,7 +65,8 @@ public class ActionExecutor {
                           EvidenceValidator evidence, ClassifyValidator classify, AdjustmentValidator adjustment,
                           BookingCorrectionValidator correction, CorporateActionValidator corporateAction,
                           IdempotencyGuard idempotency, ApprovalCheck approvals, ReceiptWriter receipts, OutboxWriter outbox,
-                          AdjustmentHandler adjustmentHandler, BookingCorrectionHandler correctionHandler) {
+                          AdjustmentHandler adjustmentHandler, BookingCorrectionHandler correctionHandler,
+                          CorporateActionHandler corporateActionHandler) {
         this.jdbc = jdbc;
         this.tx = tx;
         this.namespaces = namespaces;
@@ -84,6 +85,7 @@ public class ActionExecutor {
         handlers.put(ActionType.CLASSIFY, StatusOnlyHandlers.CLASSIFY);
         handlers.put(ActionType.ADJUSTMENT, adjustmentHandler);
         handlers.put(ActionType.BOOKING_CORRECTION, correctionHandler);
+        handlers.put(ActionType.CORPORATE_ACTION, corporateActionHandler);
     }
 
     /** Returns the decision_receipt of the commit. */
@@ -132,7 +134,7 @@ public class ActionExecutor {
         }
         ActionHandler handler = handlers.get(action.type());
         if (handler == null) {
-            // Tasks 4–6 add the posting handlers; until then the type fails closed.
+            // Every ActionType has a handler; a future enum value without one fails closed.
             throw new LedgerException(ErrorCode.DOMAIN_INVALID, "this action type is not executable yet");
         }
         ActionHandler.Result result = handler.apply(c);

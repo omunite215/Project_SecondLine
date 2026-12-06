@@ -227,6 +227,18 @@ class OM_05_PipelineTest {
         assertThat(e.errorCode()).isEqualTo("POLICY_DENIED");
         assertThat(e.policyBundleHash()).isEqualTo(HASH);
         assertThat(e.actionId()).isEqualTo(UUID.fromString(adjustment().path("action_id").asText()));
+        // OM-14: the schema-valid action's ADR-011 digest goes with the deny, so the ledger can receipt it
+        assertThat(e.actionDigest()).isEqualTo(com.secondline.contracts.ActionDigest.of(adjustment()));
+    }
+
+    /** OM-14: a body that failed its schema has no digest (the decision log is its only record). */
+    @Test
+    void OM_14_schemaDenyCarriesNoDigest() throws Exception {
+        controls("full");
+        ObjectNode bad = (ObjectNode) adjustment().deepCopy();
+        bad.put("unexpected", "x");
+        error(call("propose_adjustment", bad), ErrorCode.DOMAIN_INVALID);
+        assertThat(logged().actionDigest()).isNull();
     }
 
     /** ADR-021 (OM-11): REVIEW_REQUIRED is routed with the header; the ledger's 202 hold receipt passes through. */

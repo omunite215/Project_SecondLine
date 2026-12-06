@@ -50,14 +50,14 @@ public class OM_05_DecisionLogTest {
         return s.isEmpty() ? null : Contracts.MAPPER.readTree(s);
     }
 
-    static ObjectNode entry(UUID run) {
+    public static ObjectNode entry(UUID run) {
         return Contracts.MAPPER.createObjectNode().put("decision_id", UUID.randomUUID().toString()).put("run_id", run.toString())
                 .put("tool", "propose_adjustment").put("decision", "DENY").put("error_code", "POLICY_DENIED")
                 .put("controls", "full").put("policy_bundle_hash", "sha256:" + "c".repeat(64)).put("stage", "policy")
                 .put("at", "2026-11-03T12:00:00.000Z");
     }
 
-    static MvcResult send(UUID ns, JsonNode e) throws Exception {
+    public static MvcResult send(UUID ns, JsonNode e) throws Exception {
         return MVC.perform(post("/internal/v1/ns/" + ns + "/decisions").contentType(MediaType.APPLICATION_JSON).content(e.toString())).andReturn();
     }
 

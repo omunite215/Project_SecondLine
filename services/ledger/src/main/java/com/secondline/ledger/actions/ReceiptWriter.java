@@ -1,6 +1,5 @@
 package com.secondline.ledger.actions;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.secondline.contracts.generated.ErrorCode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.secondline.contracts.ActionDigest;
@@ -47,7 +46,7 @@ public class ReceiptWriter {
 
     private ObjectNode issue(ActionContext c, String decision, UUID ledgerTransactionId, UUID approvalId, UUID policyDecisionId,
                              String policyBundleHash, Instant at) {
-        return write(new Draft(c.ns(), c.runId(), c.action().actionId(), c.raw(), decision, null,
+        return write(new Draft(c.ns(), c.runId(), c.action().actionId(), ActionDigest.of(c.raw()), decision, null,
                 c.full() ? "VALID" : "NOT_CHECKED", ledgerTransactionId, approvalId, policyDecisionId, policyBundleHash), at);
     }
 
@@ -55,18 +54,15 @@ public class ReceiptWriter {
      * OM-14 (§9: denials are first-class): the DENY receipt of a refused action, in the caller's (new) transaction
      * after the refused one rolled back. evidence_validation says what I3 found only when I3 was the refusal.
      */
-    public ObjectNode issueDenied(UUID ns, UUID runId, String actionId, JsonNode raw, ErrorCode code, UUID policyDecisionId,
+    public ObjectNode issueDenied(UUID ns, UUID runId, String actionId, String actionDigest, ErrorCode code, UUID policyDecisionId,
                                   String policyBundleHash, Instant at) {
-        String evidence = switch (code) {
-            case EVIDENCE_STALE -> "EVIDENCE_STALE";
-            case INSUFFICIENT_EVIDENCE -> "INSUFFICIENT_EVIDENCE";
-            default -> "NOT_CHECKED";
-        };
-        return write(new Draft(ns, runId, actionId, raw, "DENY", code.name(), evidence, null, null, policyDecisionId,
-                policyBundleHash), at);
+        String evidence = code == ErrorCode.EVIDENCE_STALE ? "EVIDENCE_STALE"
+                : code == ErrorCode.INSUFFICIENT_EVIDENCE ? "INSUFFICIENT_EVIDENCE" : "NOT_CHECKED";
+        return write(new Draft(ns, runId, actionId, actionDigest, "DENY", code == null ? null : code.name(), evidence, null, null,
+                policyDecisionId, policyBundleHash), at);
     }
 
-    private record Draft(UUID ns, UUID runId, String actionId, JsonNode raw, String decision, String errorCode,
+    private record Draft(UUID ns, UUID runId, String actionId, String actionDigest, String decision, String errorCode,
                          String evidenceValidation, UUID ledgerTransactionId, UUID approvalId, UUID policyDecisionId,
                          String policyBundleHash) {}
 
@@ -85,7 +81,7 @@ public class ReceiptWriter {
                 .put("receipt_version", "1.0")
                 .put("receipt_id", UUID.randomUUID().toString())
                 .put("action_id", d.actionId())
-                .put("action_digest", ActionDigest.of(d.raw()))
+                .put("action_digest", d.actionDigest())
                 .put("decision", d.decision())
                 .put("policy_decision_id", d.policyDecisionId().toString());
         if (d.policyBundleHash() != null) r.put("policy_bundle_hash", d.policyBundleHash());

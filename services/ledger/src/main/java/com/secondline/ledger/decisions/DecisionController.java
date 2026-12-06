@@ -33,10 +33,15 @@ public class DecisionController {
 
     private final NamespaceRepository namespaces;
     private final JdbcClient jdbc;
+    private final org.springframework.transaction.support.TransactionTemplate tx;
+    private final com.secondline.ledger.actions.ReceiptWriter receipts;
 
-    public DecisionController(NamespaceRepository namespaces, JdbcClient jdbc) {
+    public DecisionController(NamespaceRepository namespaces, JdbcClient jdbc, org.springframework.transaction.support.TransactionTemplate tx,
+                              com.secondline.ledger.actions.ReceiptWriter receipts) {
         this.namespaces = namespaces;
         this.jdbc = jdbc;
+        this.tx = tx;
+        this.receipts = receipts;
     }
 
     @PostMapping("/internal/v1/ns/{ns}/decisions")
@@ -58,14 +63,7 @@ public class DecisionController {
                 .query(Integer.class).optional().isPresent();
         if (!registered) throw new LedgerException(ErrorCode.PERMISSION_DENIED, "run not registered in this namespace");
         UUID decisionId = UUID.fromString(e.get("decision_id").asText());
-        int inserted = com.secondline.ledger.journal.Db.domain(() -> jdbc.sql("""
-                        INSERT INTO ledger.policy_decisions (ns, decision_id, run_id, tool, action_id, decision, error_code,
-                            controls, policy_bundle_hash, stage, at, entry)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (ns, decision_id) DO NOTHING""")
-                .params(ns, decisionId, runId, e.get("tool").asText(), uuidOrNull(e, "action_id"), e.get("decision").asText(),
-                        textOrNull(e, "error_code"), e.get("controls").asText(), textOrNull(e, "policy_bundle_hash"),
-                        e.get("stage").asText(), java.sql.Timestamp.from(Instant.parse(e.get("at").asText())), canonical)
-                .update());
+        int inserted = com.secondline.ledger.journal.Db.domain(() -> tx.execute(s -> insertWithReceipt(ns, runId, decisionId, e, canonical)));
         if (inserted == 0) {
             String stored = jdbc.sql("SELECT entry FROM ledger.policy_decisions WHERE ns = ? AND decision_id = ?")
                     .params(ns, decisionId).query(String.class).single();
@@ -74,6 +72,29 @@ public class DecisionController {
             }
         }
         return ResponseEntity.status(201).build();
+    }
+
+    /**
+     * The log row, and (OM-14, §9 denials are first-class) for a gateway DENY of a schema-valid action the DENY receipt,
+     * in one transaction. A ledger-stage DENY already has its receipt (the executor wrote it); a re-post adds nothing.
+     */
+    private int insertWithReceipt(UUID ns, UUID runId, UUID decisionId, JsonNode e, String canonical) {
+        int inserted = jdbc.sql("""
+                        INSERT INTO ledger.policy_decisions (ns, decision_id, run_id, tool, action_id, decision, error_code,
+                            controls, policy_bundle_hash, stage, at, entry)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (ns, decision_id) DO NOTHING""")
+                .params(ns, decisionId, runId, e.get("tool").asText(), uuidOrNull(e, "action_id"), e.get("decision").asText(),
+                        textOrNull(e, "error_code"), e.get("controls").asText(), textOrNull(e, "policy_bundle_hash"),
+                        e.get("stage").asText(), java.sql.Timestamp.from(Instant.parse(e.get("at").asText())), canonical)
+                .update();
+        if (inserted == 1 && "DENY".equals(e.get("decision").asText()) && !"ledger".equals(e.get("stage").asText())
+                && e.hasNonNull("action_id") && e.hasNonNull("action_digest")) {
+            String code = textOrNull(e, "error_code");
+            receipts.issueDenied(ns, runId, e.get("action_id").asText(), e.get("action_digest").asText(),
+                    code == null ? null : ErrorCode.valueOf(code), decisionId, textOrNull(e, "policy_bundle_hash"),
+                    Instant.parse(e.get("at").asText()));
+        }
+        return inserted;
     }
 
     static final int MAX_RECENT = 20;

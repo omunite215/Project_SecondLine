@@ -104,6 +104,7 @@ public class ToolPipeline {
         } catch (GatewayException e) {
             return d.deny(Stage.SCHEMA, e);
         }
+        d.schemaValid(); // OM-14: from here on a deny of an action carries its digest, so the ledger can receipt it
         // ADR-014 Addendum B: supervisor halts in monitor/full, budget halts always. The halt state is the one read
         // atomically with the budget count (contract review: no second read, no Redis-restart gap between them).
         if (admitted.haltedIn(claims.controls())) {
@@ -293,6 +294,8 @@ public class ToolPipeline {
         private final String actionType;
         /** Pre-generated (OM-08 D6): sent to the ledger with a write and used for this call's decision log entry. */
         final UUID id = UUID.randomUUID();
+        /** ADR-011 digest of a schema-valid action body (OM-14), else null. */
+        private String digest;
 
         Decision(ToolCall call, RunClaims claims) {
             this.call = call;
@@ -300,6 +303,12 @@ public class ToolPipeline {
             this.actionId = call.body() == null ? null : uuid(call.body().get("action_id"));
             this.breakId = call.body() == null ? null : opaqueId(call.body().get("break_id"));
             this.actionType = actionType(call.body());
+        }
+
+        void schemaValid() {
+            if (actionType != null && !"read".equals(ToolRoutes.of(call.tool()).risk())) {
+                digest = com.secondline.contracts.ActionDigest.of(call.body());
+            }
         }
 
         ToolResult deny(Stage stage, GatewayException e) {
@@ -327,7 +336,7 @@ public class ToolPipeline {
         void record(String decision, String code, Stage stage, String bundleHash) {
             try {
                 log.record(claims.ns(), new DecisionLogEntry(id, claims.runId(), call.tool(), actionId, breakId, actionType, decision,
-                        code, claims.controls(), bundleHash, stage.wire(), clock.instant()));
+                        code, claims.controls(), bundleHash, digest, stage.wire(), clock.instant()));
             } catch (RuntimeException e) {
                 // An action decision the policy can't see later: in full, later policy calls on this run fail closed.
                 if (actionType != null && "full".equals(claims.controls())) {

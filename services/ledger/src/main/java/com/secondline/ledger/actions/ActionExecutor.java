@@ -139,7 +139,7 @@ public class ActionExecutor {
             tx.executeWithoutResult(s -> {
                 boolean registered = jdbc.sql("SELECT EXISTS (SELECT 1 FROM ledger.agent_runs WHERE ns = ? AND run_id = ?)")
                         .params(ns, runId).query(Boolean.class).single();
-                if (registered) receipts.issueDenied(ns, runId, action.actionId(), raw, code, policyDecisionId, bundleHash, Instant.now());
+                if (registered) receipts.issueDenied(ns, runId, action.actionId(), com.secondline.contracts.ActionDigest.of(raw), code, policyDecisionId, bundleHash, Instant.now());
             });
         } catch (RuntimeException e) {
             AUDIT.error("deny receipt not written run_id={} action_id={} code={} ({})", runId, action.actionId(), code, e.getClass().getSimpleName());

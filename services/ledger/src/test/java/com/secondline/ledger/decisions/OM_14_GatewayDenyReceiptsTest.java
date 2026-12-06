@@ -1,0 +1,63 @@
+package com.secondline.ledger.decisions;
+
+import static com.secondline.ledger.LedgerDb.app;
+import static com.secondline.ledger.LedgerDb.query;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.secondline.contracts.CanonicalJson;
+import com.secondline.contracts.SchemaRegistry;
+import com.secondline.ledger.LedgerDb;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+/**
+ * OM-14 (§9 denials are first-class, T-SEC-05): a gateway DENY of a schema-valid action (the entry carries its ADR-011
+ * digest, contracts 2.11.0) becomes a DENY receipt on the run's chain, in the transaction that records the decision.
+ */
+class OM_14_GatewayDenyReceiptsTest {
+    static final String DIGEST = "sha256:" + "d".repeat(64);
+
+    @BeforeAll
+    static void schema() {
+        LedgerDb.migrate();
+    }
+
+    static ObjectNode actionDeny(UUID run) {
+        return OM_05_DecisionLogTest.entry(run).put("action_id", UUID.randomUUID().toString()).put("action_type", "ADJUSTMENT")
+                .put("break_id", "brk_0000F001").put("action_digest", DIGEST);
+    }
+
+    static String receipts(UUID run) throws Exception {
+        return query(app(), "SELECT count(*)::text FROM ledger.receipts WHERE run_id = ?", run);
+    }
+
+    @Test
+    void T_SEC_05_policyDenyOfAnActionIsAReceipt() throws Exception {
+        UUID[] nr = OM_05_DecisionLogTest.loadedRun();
+        ObjectNode e = actionDeny(nr[1]);
+        assertThat(OM_05_DecisionLogTest.send(nr[0], e).getResponse().getStatus()).isEqualTo(201);
+        JsonNode r = CanonicalJson.parse(query(app(), "SELECT receipt FROM ledger.receipts WHERE run_id = ?", nr[1]));
+        assertThat(SchemaRegistry.load().validate("receipts/decision_receipt.schema.json", r)).as(r.toString()).isEmpty();
+        assertThat(r.get("decision").asText()).isEqualTo("DENY");
+        assertThat(r.get("error_code").asText()).isEqualTo("POLICY_DENIED");
+        assertThat(r.get("action_digest").asText()).isEqualTo(DIGEST);
+        assertThat(r.get("policy_decision_id").asText()).isEqualTo(e.get("decision_id").asText());
+        assertThat(r.get("policy_bundle_hash").asText()).isEqualTo(e.get("policy_bundle_hash").asText());
+        assertThat(r.get("previous_receipt_hash").asText()).isEqualTo("GENESIS");
+
+        assertThat(OM_05_DecisionLogTest.send(nr[0], e).getResponse().getStatus()).as("identical re-post").isEqualTo(201);
+        assertThat(receipts(nr[1])).as("a re-post adds no second receipt").isEqualTo("1");
+    }
+
+    @Test
+    void OM_14_noReceiptWithoutDigestForLedgerStageOrForAllow() throws Exception {
+        UUID[] nr = OM_05_DecisionLogTest.loadedRun();
+        OM_05_DecisionLogTest.send(nr[0], OM_05_DecisionLogTest.entry(nr[1])); // no action: a schema deny, say
+        OM_05_DecisionLogTest.send(nr[0], actionDeny(nr[1]).put("stage", "ledger").put("error_code", "STATE_CONFLICT")); // executor wrote it
+        OM_05_DecisionLogTest.send(nr[0], actionDeny(nr[1]).put("decision", "ALLOW").put("stage", "routed").without("error_code"));
+        assertThat(receipts(nr[1])).isEqualTo("0");
+    }
+}

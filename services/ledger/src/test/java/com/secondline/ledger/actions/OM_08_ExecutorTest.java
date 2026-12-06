@@ -99,7 +99,7 @@ class OM_08_ExecutorTest {
                 query(app(), "SELECT string_agg(id || ':' || status || ':' || state_version, ',' ORDER BY id) FROM ledger.breaks WHERE ns = ?", ns),
                 query(app(), "SELECT state_version::text FROM ledger.namespaces WHERE ns = ?", ns),
                 query(app(), "SELECT count(*)::text FROM ledger.outbox_events WHERE ns = ?", ns),
-                query(app(), "SELECT count(*)::text FROM ledger.receipts WHERE ns = ?", ns),
+                query(app(), "SELECT count(*)::text FROM ledger.receipts WHERE ns = ? AND decision <> 'DENY'", ns),
                 query(app(), "SELECT count(*)::text FROM ledger.journal_headers WHERE ns = ?", ns),
                 com.secondline.ledger.export.StateHash.of(Services.exporter().export(ns)));
     }
@@ -220,7 +220,7 @@ class OM_08_ExecutorTest {
         List<Integer> statuses = new ArrayList<>();
         for (var c : calls) statuses.add(c.get(30, TimeUnit.SECONDS).getResponse().getStatus());
         assertThat(statuses).containsExactlyInAnyOrder(200, 409);
-        assertThat(query(app(), "SELECT count(*)::text FROM ledger.receipts WHERE ns = ?", ns)).isEqualTo("1");
+        assertThat(query(app(), "SELECT count(*)::text FROM ledger.receipts WHERE ns = ? AND decision <> 'DENY'", ns)).isEqualTo("1");
         assertThat(query(app(), "SELECT count(*)::text FROM ledger.outbox_events WHERE ns = ?", ns)).isEqualTo("1");
     }
 

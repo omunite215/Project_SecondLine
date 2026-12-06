@@ -116,7 +116,34 @@ public class ActionExecutor {
             throw new LedgerException(ErrorCode.DOMAIN_INVALID, "body is not a proposed_action");
         }
         UUID runId = UUID.fromString(action.runId());
-        return Db.domain(() -> tx.execute(s -> commit(ns, runId, action, raw, policyDecisionId, policyBundleHash, reviewRequested)));
+        try {
+            return Db.domain(() -> tx.execute(s -> commit(ns, runId, action, raw, policyDecisionId, policyBundleHash, reviewRequested)));
+        } catch (LedgerException refused) {
+            deny(ns, runId, action, raw, refused.code(), policyDecisionId, policyBundleHash);
+            throw refused;
+        }
+    }
+
+    /** No receipt without a registered run to chain it to, or when the DB itself is the problem. */
+    private static final java.util.Set<ErrorCode> NO_RECEIPT = java.util.EnumSet.of(ErrorCode.PERMISSION_DENIED, ErrorCode.RETRYABLE_UNAVAILABLE);
+    private static final org.slf4j.Logger AUDIT = org.slf4j.LoggerFactory.getLogger("AUDIT");
+
+    /**
+     * OM-14 (§9 denials are first-class): the refused transaction rolled back; the DENY receipt goes on the run's chain
+     * in a new one. Best effort: the agent's answer is the refusal either way; a lost denial receipt is audit-logged
+     * (and KG-12 can cross-check the decision log).
+     */
+    private void deny(UUID ns, UUID runId, ProposedAction action, JsonNode raw, ErrorCode code, UUID policyDecisionId, String bundleHash) {
+        if (NO_RECEIPT.contains(code) || policyDecisionId == null) return;
+        try {
+            tx.executeWithoutResult(s -> {
+                boolean registered = jdbc.sql("SELECT EXISTS (SELECT 1 FROM ledger.agent_runs WHERE ns = ? AND run_id = ?)")
+                        .params(ns, runId).query(Boolean.class).single();
+                if (registered) receipts.issueDenied(ns, runId, action.actionId(), raw, code, policyDecisionId, bundleHash, Instant.now());
+            });
+        } catch (RuntimeException e) {
+            AUDIT.error("deny receipt not written run_id={} action_id={} code={} ({})", runId, action.actionId(), code, e.getClass().getSimpleName());
+        }
     }
 
     private Outcome commit(UUID ns, UUID runId, ProposedAction action, JsonNode raw, UUID policyDecisionId, String bundleHash,

@@ -51,8 +51,10 @@ class OM_09_IdempotencyTest {
         return a.deepCopy().put("action_id", UUID.randomUUID().toString()).put("request_id", UUID.randomUUID().toString());
     }
 
+    /** Rows of a table in ns; for receipts only those of a committed effect (OM-14 adds DENY receipts for refusals). */
     static String count(String table, UUID ns) throws Exception {
-        return query(app(), "SELECT count(*)::text FROM ledger." + table + " WHERE ns = ?", ns);
+        String effect = table.equals("receipts") ? " AND decision <> 'DENY'" : "";
+        return query(app(), "SELECT count(*)::text FROM ledger." + table + " WHERE ns = ?" + effect, ns);
     }
 
     static List<MvcResult> concurrently(UUID ns, List<String> bodies) throws Exception {

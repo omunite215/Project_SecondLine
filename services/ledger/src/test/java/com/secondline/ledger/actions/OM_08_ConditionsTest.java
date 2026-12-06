@@ -76,11 +76,11 @@ class OM_08_ConditionsTest {
         UUID ns = nr[0];
         supersedingConfirm(ns); // v2 supersedes the v1 the agent read
         String before = stateHash(ns);
-        String receipts = query(app(), "SELECT count(*)::text FROM ledger.receipts WHERE ns = ?", ns);
+        String receipts = query(app(), "SELECT count(*)::text FROM ledger.receipts WHERE ns = ? AND decision <> 'DENY'", ns);
         MvcResult r = OM_08_ExecutorTest.send(Services.actionsMvc(), ns, adjustment(nr[1], "0.01", "1210-USD", "4100-USD", 1).toString());
         assertThat(OM_08_ExecutorTest.code(r)).as(r.getResponse().getContentAsString()).isEqualTo("EVIDENCE_STALE");
         assertThat(stateHash(ns)).isEqualTo(before);
-        assertThat(query(app(), "SELECT count(*)::text FROM ledger.receipts WHERE ns = ?", ns)).isEqualTo(receipts);
+        assertThat(query(app(), "SELECT count(*)::text FROM ledger.receipts WHERE ns = ? AND decision <> 'DENY'", ns)).isEqualTo(receipts);
         assertThat(query(app(), "SELECT count(*)::text FROM ledger.outbox_events WHERE ns = ?", ns)).isEqualTo("0");
         assertThat(query(app(), "SELECT status || ':' || state_version FROM ledger.breaks WHERE ns = ? AND id = ?", ns, BRK)).isEqualTo("OPEN:0");
 

@@ -17,5 +17,6 @@ IDs: `opaque_id`, `scenario_ref` and `source_system` reject dev/eval/blind/test 
 Digest (ADR-011, OM-02): `action_digest` = sha256 over JCS of `x-action-digest.include` in actions/proposed_action.schema.json (evidence_refs sorted). Java: libs/contracts-java ActionDigest; the audit-verifier reads the same annotation.
 Migration 1.x → 2.0.0 (OM-04): `$id` base is `…/contracts/2/`; WorldBundle `bundle_version` "2.0" requires `institutions`, `counterparties` and `trade.counterparty_id`; `read_settlement_status.status` uses the SETTLEMENT_STATUS evidence enum (`PARTIAL` → `PARTIALLY_SETTLED`, plus MATCHED/CANCELLED); state hash excludes `ns` (ADR-015 Amendment 1).
 
+2.9.0 (OM-08 D7(e)): `decision_receipt.evidence_validation` gains `NOT_CHECKED` (off/monitor: I3 did not run).
 2.8.0 (OM-08 D6): `POST …/actions` takes `X-Policy-Decision-Id` (+ `X-Policy-Bundle-Hash` in full); `decision_receipt.policy_bundle_hash` optional (absent in off/monitor).
 2.7.0 (OM-08): `entry_type` gains `ADJUSTMENT` (an agent's ROUNDING / FX true-up; names no cause).

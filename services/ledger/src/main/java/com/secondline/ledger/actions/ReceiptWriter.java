@@ -47,8 +47,8 @@ public class ReceiptWriter {
                 .put("decision", "EXECUTED")
                 .put("policy_decision_id", policyDecisionId.toString());
         if (policyBundleHash != null) r.put("policy_bundle_hash", policyBundleHash);
-        // VERIFY (D7(e)): off/monitor skip I3, but the enum has no "not checked" value.
-        r.put("evidence_validation", "VALID");
+        // D7(e), contracts 2.9.0: a commit passed I3 only in full; off/monitor say it did not run (never VALID).
+        r.put("evidence_validation", c.full() ? "VALID" : "NOT_CHECKED");
         if (result.ledgerTransactionId() != null) r.put("ledger_transaction_id", result.ledgerTransactionId().toString());
         r.put("previous_receipt_hash", previous).put("issued_at", at.truncatedTo(ChronoUnit.MILLIS).toString());
         r.put("receipt_hash", hash(r));

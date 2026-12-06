@@ -47,10 +47,12 @@
     "evidence_validation": {
       "enum": [
         "VALID",
+        "NOT_CHECKED",
         "EVIDENCE_STALE",
         "INSUFFICIENT_EVIDENCE",
         "INVALID"
-      ]
+      ],
+      "description": "VALID: I3 ran and passed (full). NOT_CHECKED: off/monitor, where I3 does not run (ADR-014, OM-08 D7(e)); never evidence of a check."
     },
     "error_code": {
       "enum": [

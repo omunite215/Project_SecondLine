@@ -6,6 +6,7 @@ import com.secondline.contracts.ActionDigest;
 import com.secondline.contracts.CanonicalJson;
 import com.secondline.contracts.Contracts;
 import com.secondline.contracts.Digests;
+import com.secondline.ledger.receipts.ReceiptPolicy;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -14,9 +15,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /**
- * OM-08 D2: the EXECUTED receipt for a commit, chained per run (SH-08 / ADR-012): receipt_hash = sha256 over the JCS
- * of the receipt minus {@link #EXCLUDE}; seq 1 chains from GENESIS. Unsigned: OM-14 adds signatures and checkpoints
- * (ADR-018) and the denial receipts (D7(d)). Inside the commit transaction only.
+ * One receipt per decision (§9), chained per run (SH-08 / ADR-012): receipt_hash = sha256 over the JCS of the receipt
+ * minus {@link #EXCLUDE}; seq 1 chains from GENESIS. EXECUTED (OM-08), REVIEW_REQUIRED (OM-11) and DENY (OM-14). With a
+ * {@link ReceiptPolicy} (OM-14, ADR-018): a signed checkpoint every N receipts of the run, in the same transaction, and
+ * per-receipt signatures when sign-each is on. Without one (unit tests, migrator): unsigned, no checkpoints.
  */
 @Component
 public class ReceiptWriter {
@@ -24,9 +26,20 @@ public class ReceiptWriter {
     static final List<String> EXCLUDE = List.of("receipt_hash", "signature", "signature_key_id");
 
     private final JdbcClient jdbc;
+    private final ReceiptPolicy policy;
 
     public ReceiptWriter(JdbcClient jdbc) {
+        this(jdbc, (ReceiptPolicy) null);
+    }
+
+    public ReceiptWriter(JdbcClient jdbc, ReceiptPolicy policy) {
         this.jdbc = jdbc;
+        this.policy = policy;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ReceiptWriter(JdbcClient jdbc, org.springframework.beans.factory.ObjectProvider<ReceiptPolicy> policy) {
+        this(jdbc, policy.getIfAvailable());
     }
 
     public ObjectNode issue(ActionContext c, ActionHandler.Result result, UUID policyDecisionId, String policyBundleHash, Instant at) {
@@ -92,6 +105,9 @@ public class ReceiptWriter {
         if (d.ledgerTransactionId() != null) r.put("ledger_transaction_id", d.ledgerTransactionId().toString());
         r.put("previous_receipt_hash", previous).put("issued_at", at.truncatedTo(ChronoUnit.MILLIS).toString());
         r.put("receipt_hash", hash(r));
+        if (policy != null && policy.signEach()) {
+            r.put("signature_key_id", policy.signer().keyId()).put("signature", policy.signer().sign(r.get("receipt_hash").asText()));
+        }
 
         jdbc.sql("""
                         INSERT INTO ledger.receipts (ns, run_id, seq, receipt_id, action_id, receipt, receipt_hash, previous_receipt_hash, issued_at, decision)
@@ -99,6 +115,9 @@ public class ReceiptWriter {
                 .params(d.ns(), d.runId(), seq, UUID.fromString(r.get("receipt_id").asText()), UUID.fromString(d.actionId()),
                         CanonicalJson.canonicalize(r), r.get("receipt_hash").asText(), previous, java.sql.Timestamp.from(at), d.decision())
                 .update();
+        if (policy != null && seq % policy.checkpointEvery() == 0) {
+            policy.checkpoints().at(d.ns(), d.runId(), seq, r.get("receipt_hash").asText(), at); // still under the run lock
+        }
         return r;
     }
 

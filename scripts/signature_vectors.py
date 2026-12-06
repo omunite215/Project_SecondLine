@@ -30,7 +30,7 @@ _spec.loader.exec_module(rv)
 KEY_ID = "sl-receipt-test-v1"
 SEED = hashlib.sha256(b"SH-08 part 2 test-only receipt key; signs nothing real").digest()
 CHECKPOINT_EXCLUDE = ("signature",)
-VERDICTS = ("ok", "MALFORMED", "UNKNOWN_KEY", "BAD_SIGNATURE", "CHECKPOINT_MISMATCH", "TRUNCATED")
+VERDICTS = ("ok", "MALFORMED", "UNKNOWN_KEY", "BAD_SIGNATURE", "HASH_MISMATCH", "LINK_BROKEN", "CHECKPOINT_MISMATCH", "TRUNCATED")
 
 
 def b64u(b: bytes) -> str:
@@ -79,7 +79,7 @@ def verify_checkpoint(chain: list[dict], cp: dict, public_keys: dict[str, str]) 
         return {"verdict": sig}
     chain_verdict = rv.verify_chain(chain)
     if not chain_verdict.get("ok"):
-        return {"verdict": "MALFORMED", "chain": chain_verdict}  # the chain's own verdict says where (HASH_MISMATCH, …)
+        return {"verdict": chain_verdict["reason"], "index": chain_verdict["index"]}  # MALFORMED / HASH_MISMATCH / LINK_BROKEN
     if len(chain) < cp["count"]:
         return {"verdict": "TRUNCATED"}
     if chain[cp["count"] - 1]["receipt_hash"] != cp["last_receipt_hash"]:

@@ -43,7 +43,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 public class ActionExecutor {
     private static final SchemaRegistry SCHEMAS = SchemaRegistry.load();
-    static final String EVENT_TYPE = "ledger.action.executed";
 
     private final JdbcClient jdbc;
     private final TransactionTemplate tx;
@@ -159,6 +158,20 @@ public class ActionExecutor {
         }
     }
 
+    /**
+     * D7(b) (handoff 2026-12-02): the supervisor sees only the envelope, so the event type names the committed action.
+     * These are the names KG-11 consumes; CLASSIFY NO_BREAK closes the break (B5 separate executions).
+     */
+    static String eventType(ActionType type, String newStatus) {
+        return switch (type) {
+            case ADJUSTMENT -> "ledger.adjustment_posted";
+            case BOOKING_CORRECTION -> "ledger.booking_corrected";
+            case CORPORATE_ACTION -> "ledger.corporate_action_applied";
+            case CLASSIFY -> "RESOLVED".equals(newStatus) ? "ledger.break_closed" : "ledger.break_classified";
+            case ESCALATE -> "ledger.break_escalated";
+        };
+    }
+
     /** D7(b): one §12 event per commit. The payload carries no agent text (agent_explanation is untrusted, C6). */
     private OutboxWriter.Event event(ActionContext c, ActionHandler.Result result, long breakVersion, long nsVersion,
                                      ObjectNode receipt, UUID policyDecisionId) {
@@ -180,7 +193,7 @@ public class ActionExecutor {
                 .put("break_id", c.brk().id())
                 .put("actor_id", c.agentId())
                 .put("action_id", c.action().actionId())
-                .put("event_type", EVENT_TYPE)
+                .put("event_type", eventType(c.action().type(), result.newStatus()))
                 .put("schema_version", "1.0")
                 .put("occurred_at", at)
                 .put("committed_at", at)

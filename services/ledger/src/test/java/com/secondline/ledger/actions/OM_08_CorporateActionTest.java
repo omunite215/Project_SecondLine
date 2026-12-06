@@ -62,6 +62,14 @@ class OM_08_CorporateActionTest {
 
         assertThat(query(app(), "SELECT string_agg(account_code || ':' || side || ':' || quantity, ',' ORDER BY line_no)"
                 + " FROM ledger.securities_lines WHERE ns = ? AND entry_id = ?::uuid", ns, tx)).isEqualTo("S100:D:150,S900:C:150");
+        // D7(e): off skips I3, and the receipt says so instead of claiming VALID
+        assertThat(OM_05_DecisionLogTest.json(r).get("evidence_validation").asText()).isEqualTo("NOT_CHECKED");
+        assertThat(com.secondline.contracts.SchemaRegistry.load().validate("receipts/decision_receipt.schema.json", OM_05_DecisionLogTest.json(r))).isEmpty();
+        // D7(b): the event names the action and carries the posting's transaction id
+        com.fasterxml.jackson.databind.JsonNode env = com.secondline.contracts.CanonicalJson.parse(
+                query(app(), "SELECT envelope FROM ledger.outbox_events WHERE ns = ?", ns));
+        assertThat(env.get("event_type").asText()).isEqualTo("ledger.corporate_action_applied");
+        assertThat(env.get("transaction_id").asText()).isEqualTo(tx);
         assertThat(query(app(), "SELECT entry_type FROM ledger.securities_entries WHERE ns = ? AND entry_id = ?::uuid", ns, tx))
                 .isEqualTo("CORPORATE_ACTION");
         assertThat(settled(ns)).isEqualTo("450/450");
@@ -118,5 +126,19 @@ class OM_08_CorporateActionTest {
         ((ObjectNode) a.get("parameters")).put("isin", "XS0000000020");
         MvcResult r = OM_08_ExecutorTest.send(Services.actionsMvc(), nr[0], a.toString());
         assertThat(OM_08_ExecutorTest.code(r)).as(r.getResponse().getContentAsString()).isEqualTo("DOMAIN_INVALID");
+    }
+
+    /** Security review: the validator must not see a wrapped int while the handler applies the full long. */
+    @Test
+    void OM_08_ratioOutsideIntRangeIsDomainInvalid() throws Exception {
+        UUID[] nr = OM_08_ExecutorTest.loadedRun(Bundles.minimal(), "off");
+        ObjectNode a = ca(nr[1], 2, 1);
+        ((ObjectNode) a.get("parameters")).put("ratio_numerator", 4_294_967_298L); // (int) == 2
+        MvcResult r = OM_08_ExecutorTest.send(Services.actionsMvc(), nr[0], a.toString());
+        assertThat(OM_08_ExecutorTest.code(r)).as(r.getResponse().getContentAsString()).isEqualTo("DOMAIN_INVALID");
+        assertThat(settled(nr[0])).isEqualTo("300/300");
+        assertThat(CorporateActionValidator.ratioPart(a.get("parameters"), "ratio_denominator")).isEqualTo(1);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> CorporateActionValidator.ratioPart(a.get("parameters"), "ratio_numerator"))
+                .isInstanceOf(com.secondline.ledger.LedgerException.class);
     }
 }

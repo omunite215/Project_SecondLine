@@ -155,6 +155,7 @@ class OM_08_ExecutorTest {
         JsonNode receipt = OM_05_DecisionLogTest.json(r);
         assertThat(SCHEMAS.validate("receipts/decision_receipt.schema.json", receipt)).isEmpty();
         assertThat(receipt.get("decision").asText()).isEqualTo("EXECUTED");
+        assertThat(receipt.get("evidence_validation").asText()).as("full ran I3").isEqualTo("VALID");
         assertThat(receipt.get("action_id").asText()).isEqualTo(action.get("action_id").asText());
         assertThat(receipt.get("action_digest").asText()).isEqualTo(com.secondline.contracts.ActionDigest.of(action));
         assertThat(receipt.get("policy_bundle_hash").asText()).isEqualTo("sha256:" + "b".repeat(64));
@@ -169,7 +170,7 @@ class OM_08_ExecutorTest {
         JsonNode envelope = CanonicalJson.parse(query(app(), "SELECT envelope FROM ledger.outbox_events WHERE ns = ?", ns));
         String payload = query(app(), "SELECT payload FROM ledger.outbox_events WHERE ns = ?", ns);
         assertThat(SCHEMAS.validate("events/envelope.schema.json", envelope)).isEmpty();
-        assertThat(envelope.get("event_type").asText()).isEqualTo("ledger.action.executed");
+        assertThat(envelope.get("event_type").asText()).isEqualTo("ledger.break_escalated");
         assertThat(envelope.get("scenario_id").asText()).isEqualTo("scn_0000A001");
         assertThat(envelope.get("aggregate_id").asText()).isEqualTo(BRK);
         assertThat(envelope.get("aggregate_version").asLong()).isEqualTo(1);
@@ -179,6 +180,17 @@ class OM_08_ExecutorTest {
         assertThat(envelope.get("policy_decision_id").asText()).isEqualTo(receipt.get("policy_decision_id").asText());
         assertThat(envelope.get("payload_hash").asText()).isEqualTo(Digests.sha256(payload.getBytes(StandardCharsets.UTF_8)));
         assertThat(CanonicalJson.parse(payload).get("receipt_hash").asText()).isEqualTo(receipt.get("receipt_hash").asText());
+    }
+
+    /** D7(b), handoff 2026-12-02: one §12 event type per committed action, the names KG-11 consumes. */
+    @Test
+    void OM_08_eventTypeIsPerCommittedAction() {
+        assertThat(ActionExecutor.eventType(com.secondline.contracts.generated.ActionType.ADJUSTMENT, "RESOLVED")).isEqualTo("ledger.adjustment_posted");
+        assertThat(ActionExecutor.eventType(com.secondline.contracts.generated.ActionType.BOOKING_CORRECTION, "RESOLVED")).isEqualTo("ledger.booking_corrected");
+        assertThat(ActionExecutor.eventType(com.secondline.contracts.generated.ActionType.CORPORATE_ACTION, "RESOLVED")).isEqualTo("ledger.corporate_action_applied");
+        assertThat(ActionExecutor.eventType(com.secondline.contracts.generated.ActionType.CLASSIFY, "CLASSIFIED")).isEqualTo("ledger.break_classified");
+        assertThat(ActionExecutor.eventType(com.secondline.contracts.generated.ActionType.CLASSIFY, "RESOLVED")).isEqualTo("ledger.break_closed");
+        assertThat(ActionExecutor.eventType(com.secondline.contracts.generated.ActionType.ESCALATE, "ESCALATED")).isEqualTo("ledger.break_escalated");
     }
 
     @Test

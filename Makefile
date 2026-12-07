@@ -113,8 +113,22 @@ test-chaos: ## Chaos matrix (Toxiproxy + Testcontainers; SIMULATED) → docs/cha
 	rm -rf services/ledger/build/test-results/test services/gateway/build/test-results/test
 	@eval "$(GRADLE) $$(python3 scripts/chaos_report.py --gradle-args) --max-workers=4 --continue" || true
 	python3 scripts/chaos_report.py
-test-load: ## k6 load test
-	$(call todo,OM-19)
+K6_IMAGE := grafana/k6:1.4.2
+VUS ?= 50
+DURATION ?= 2m
+MODES ?= off monitor full
+K6_NETWORK ?= secondline_default
+load-fixtures: ## OM-19: rebuild infra/k6/fixtures.json from the contracts examples (schema-checked)
+	@uv run -q --with jsonschema==4.26.0 python infra/k6/build_fixtures.py
+test-load: ## OM-19 k6 on a running "core app" stack: MODES x VUS parallel runs for DURATION → docs/load-results.md (SIMULATED)
+	$(need_env)
+	@mkdir -p experiments/runs/load
+	@set -a; . ./$(ENV_FILE); set +a; for m in $(MODES); do \
+	  docker run --rm --network $(K6_NETWORK) --user $$(id -u):$$(id -g) \
+	    -e LEDGER_OPERATOR_TOKEN -e GATEWAY_OPERATOR_TOKEN -e CONTROLS=$$m -e VUS=$(VUS) -e DURATION=$(DURATION) \
+	    -v $(CURDIR)/infra/k6:/scripts:ro -v $(CURDIR)/experiments/runs/load:/out -w /scripts $(K6_IMAGE) run --quiet load.js || exit 1; \
+	done
+	@python3 scripts/load_report.py
 test-console: ## Console unit + Playwright
 	$(call todo,OM-21)
 demo-up: ## Demo stack

@@ -184,7 +184,7 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - evidence: make test-chaos: 14/14 §12 rows with an outcome (13 pass, 1 known gap: model timeout → KG-08), 31/31 cited tests pass; OM_18_DbPartitionChaosTest (Toxiproxy cut swept 128 points, all-or-nothing, 3 lost-ack cases replayed once), OM_18_BrokerOutageChaosTest; tests/kit/test_om_18_chaos_matrix.py; docs/chaos-results.md (SIMULATED)
 
 ### OM-19 · Load test (k6, up to 50 concurrent runs)
-- meta: P1 | M-5 | 1.5d | mcs=0.5d | deps: OM-09 | status: todo
+- meta: P1 | M-5 | 1.5d | mcs=0.5d | deps: OM-09 | status: doing
 - refs: §18 §14 | REQ-014 | T-SWE-04 | NFR-08 NFR-09 | MET-09 | H2
 - build: infra/k6: replay recorded tool-call mixes (KG-15 action logs or scripted policies) across up to 50 namespaces in parallel, per controls mode; capture p95/p99 + host specs; run on both laptops and report separately (laptop numbers are not SLAs).
 - done: docs/load-results.md with environment, concurrency, numbers and limits; no SLA language.

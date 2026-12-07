@@ -1,24 +1,97 @@
-# Console / human reviewer (OM-20/OM-21). Checker identity must differ from the maker (§8 step 4).
+# Console / human reviewer (OM-20/OM-21, ADR-022). Served by the LEDGER's review realm: every route but login needs a
+# reviewer token (EdDSA JWT, typ sl-review+jwt, aud review) in `Authorization: Bearer` — never in a query string.
+# Roles (ADR-022, local build): every role reads; only `checker` decides, and only as itself (body checker_id == token
+# sub, != maker). An unknown id is the same 403 as a forbidden one. Pages are keyset: pass `next_cursor` back as `cursor`; null = last page. Errors are error_response.
 openapi: 3.1.0
-info: {title: Second-Line review, version: 1.0.0}
+info: {title: Second-Line review, version: 1.1.0}
+components:
+  parameters:
+    limit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+    cursor: {name: cursor, in: query, schema: {type: string, pattern: '^[A-Za-z0-9_-]{1,200}$'}}
+    ns: {name: ns, in: query, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+    runId: {name: run_id, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+  responses:
+    page: {description: one page, content: {application/json: {schema: {$ref: '../review/page.schema.json'}}}}
+    error403: {description: 'no or wrong-realm token, or a role that may not do this', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+    error422: {description: 'bad limit / cursor / body', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
 paths:
+  /review/v1/login:
+    post:
+      operationId: review_login
+      summary: Dev login for a synthetic reviewer in infra/review/users.json (refused when LEDGER_REVIEW_LOGIN_SECRET is unset)
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '../review/login_request.schema.json'}}}}
+      responses:
+        '200': {description: reviewer token, content: {application/json: {schema: {$ref: '../review/login_response.schema.json'}}}}
+        '403': {$ref: '#/components/responses/error403'}
+  /review/v1/runs:
+    get:
+      operationId: review_list_runs
+      summary: Agent runs, newest first (items = run summaries)
+      parameters: [{$ref: '#/components/parameters/ns'}, {$ref: '#/components/parameters/limit'}, {$ref: '#/components/parameters/cursor'}]
+      responses: {'200': {$ref: '#/components/responses/page'}, '403': {$ref: '#/components/responses/error403'}, '422': {$ref: '#/components/responses/error422'}}
+  /review/v1/runs/{run_id}:
+    get:
+      operationId: review_get_run
+      summary: One run (ns, controls, agent_id, status, halt fields, history_incomplete)
+      parameters: [{$ref: '#/components/parameters/runId'}]
+      responses:
+        '200': {description: run, content: {application/json: {schema: {type: object}}}}
+        '403': {$ref: '#/components/responses/error403'}
+  /review/v1/runs/{run_id}/receipts:
+    get:
+      operationId: review_list_receipts
+      summary: The run's decision receipts in chain order (items = decision_receipt)
+      parameters: [{$ref: '#/components/parameters/runId'}, {$ref: '#/components/parameters/limit'}, {$ref: '#/components/parameters/cursor'}]
+      responses: {'200': {$ref: '#/components/responses/page'}, '403': {$ref: '#/components/responses/error403'}, '422': {$ref: '#/components/responses/error422'}}
+  /review/v1/runs/{run_id}/decisions:
+    get:
+      operationId: review_list_decisions
+      summary: The gateway's decision log for the run, oldest first (items = decision_log_entry)
+      parameters: [{$ref: '#/components/parameters/runId'}, {$ref: '#/components/parameters/limit'}, {$ref: '#/components/parameters/cursor'}]
+      responses: {'200': {$ref: '#/components/responses/page'}, '403': {$ref: '#/components/responses/error403'}, '422': {$ref: '#/components/responses/error422'}}
+  /review/v1/runs/{run_id}/events:
+    get:
+      operationId: review_run_events
+      summary: >-
+        Server-sent events: `receipt` (decision_receipt) and `decision` (decision_log_entry) as they are written, after an
+        optional Last-Event-ID; `: heartbeat` every 15 s; the stream ends after 30 min. Browsers proxy it server-side
+        (EventSource cannot send Authorization). Polling fallback: the receipts / decisions pages.
+      parameters: [{$ref: '#/components/parameters/runId'}]
+      responses:
+        '200': {description: event stream, content: {text/event-stream: {schema: {type: string}}}}
+        '403': {$ref: '#/components/responses/error403'}
+  /review/v1/breaks:
+    get:
+      operationId: review_list_breaks
+      summary: "A namespace's breaks (symptoms only - status, state_version, ids; the ledger holds no truth)"
+      parameters: [{$ref: '#/components/parameters/ns'}, {$ref: '#/components/parameters/limit'}, {$ref: '#/components/parameters/cursor'}]
+      responses: {'200': {$ref: '#/components/responses/page'}, '403': {$ref: '#/components/responses/error403'}, '422': {$ref: '#/components/responses/error422'}}
   /review/v1/approvals:
     get:
-      summary: Held actions awaiting a checker
+      operationId: review_list_approvals
+      summary: Holds, newest first (items = approval_detail)
       parameters:
         - {name: status, in: query, schema: {enum: [PENDING, APPROVED, REJECTED, EXPIRED]}}
+        - {$ref: '#/components/parameters/ns'}
+        - {$ref: '#/components/parameters/limit'}
+        - {$ref: '#/components/parameters/cursor'}
+      responses: {'200': {$ref: '#/components/responses/page'}, '403': {$ref: '#/components/responses/error403'}, '422': {$ref: '#/components/responses/error422'}}
+  /review/v1/approvals/{approval_id}:
+    get:
+      operationId: review_get_approval
+      summary: One hold with its binding (digest, evidence versions, state version), held receipt and decision
+      parameters: [{name: approval_id, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}]
       responses:
-        '200': {description: approval requests, content: {application/json: {schema: {type: array, items: {$ref: '../approvals/approval_request.schema.json'}}}}}
-        '403': {description: 403, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
-        '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
-  /review/v1/approvals/{approvalId}/decision:
+        '200': {description: approval, content: {application/json: {schema: {$ref: '../review/approval_detail.schema.json'}}}}
+        '403': {$ref: '#/components/responses/error403'}
+  /review/v1/approvals/{approval_id}/decision:
     post:
-      summary: Approve or reject by digest with a reason code
-      parameters:
-        - {name: approvalId, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
-      requestBody: {content: {application/json: {schema: {$ref: '../approvals/approval_decision.schema.json'}}}}
+      operationId: review_decide_approval
+      summary: A checker approves or rejects by digest with a reason code, as itself (ADR-021, ADR-022)
+      parameters: [{name: approval_id, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '../approvals/approval_decision.schema.json'}}}}
       responses:
-        '200': {description: decision recorded, content: {application/json: {schema: {$ref: '../receipts/decision_receipt.schema.json'}}}}
-        '403': {description: 403, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
-        '409': {description: 409, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
-        '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '200': {description: decision recorded, content: {application/json: {schema: {$ref: '../review/approval_detail.schema.json'}}}}
+        '403': {$ref: '#/components/responses/error403'}
+        '409': {description: 'decided already, digest mismatch or expired', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '422': {$ref: '#/components/responses/error422'}

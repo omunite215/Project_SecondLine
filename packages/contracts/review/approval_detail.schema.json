@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://secondline.invalid/contracts/2/review/approval_detail.schema.json",
+  "title": "ReviewApprovalDetail (OM-20, SEC-10: the reviewer sees the held action's binding and receipt)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "status",
+    "request",
+    "held_receipt"
+  ],
+  "properties": {
+    "status": {
+      "enum": [
+        "PENDING",
+        "APPROVED",
+        "REJECTED",
+        "EXPIRED"
+      ]
+    },
+    "request": {
+      "$ref": "../approvals/approval_request.schema.json"
+    },
+    "held_receipt": {
+      "$ref": "../receipts/decision_receipt.schema.json"
+    },
+    "decision": {
+      "$ref": "../approvals/approval_decision.schema.json"
+    }
+  }
+}

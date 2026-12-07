@@ -13,6 +13,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /** OM-14: POST /admin/v1/ns/{ns}/runs/{run_id}:checkpoint (operator realm): the runner anchors a run's chain at run end. */
+// web-only: its dependencies are not loaded by the one-shot migrator (profile migrate, no web server; OM-19)
+@org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication(type = org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication.Type.SERVLET)
 @RestController
 public class CheckpointController {
     private final NamespaceRepository namespaces;

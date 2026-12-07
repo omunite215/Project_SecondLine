@@ -37,8 +37,10 @@ spec-split: ## Regenerate spec shards (only after an approved spec change)
 ctx: ## Always-loaded Claude context budget
 	@$(PY) scripts/ctx_budget.py --max 3500
 KIT_TESTS ?= tests/security tests/kit
+# pinned third-party modules the kit tests import (yaml: OM-18 matrix; cryptography: SH-08 vectors), same in CI and here
+KIT_PY ?= uv run -q --no-project --with pyyaml==6.0.3 --with cryptography==46.0.3 --with jsonschema==4.26.0 python
 kit-test: ## Kit guardrail tests: hpc.sh, hooks, skills gate (OM-25, OM-26)
-	@for d in $(KIT_TESTS); do out=$$($(PY) -m unittest discover -s $$d -p 'test_*.py' 2>&1) || { echo "$$out"; exit 1; }; echo "$$d: $$(echo "$$out" | tail -1)"; done
+	@for d in $(KIT_TESTS); do out=$$($(KIT_PY) -m unittest discover -s $$d -p 'test_*.py' 2>&1) || { echo "$$out"; exit 1; }; echo "$$d: $$(echo "$$out" | tail -1)"; done
 trace-check: ## Generated docs (TRACEABILITY.md, PLAN.md table) match the boards, as CI checks
 	@t=$$(mktemp -d); cp docs/team/TRACEABILITY.md docs/team/PLAN.md $$t/; \
 	$(PY) scripts/board.py trace --write >/dev/null && $(PY) scripts/board.py summary --write >/dev/null || { rm -rf $$t; exit 1; }; \

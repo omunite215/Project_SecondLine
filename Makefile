@@ -109,8 +109,10 @@ test-int: ## Cross-service integration (Testcontainers)
 	$(call todo,OM-13)
 test-sec: ## Security tests T-SEC-*
 	$(call todo,OM-07)
-test-chaos: ## Chaos matrix (Toxiproxy)
-	$(call todo,OM-18)
+test-chaos: ## Chaos matrix (Toxiproxy + Testcontainers; SIMULATED) → docs/chaos-results.md
+	rm -rf services/ledger/build/test-results/test services/gateway/build/test-results/test
+	@eval "$(GRADLE) $$(python3 scripts/chaos_report.py --gradle-args) --max-workers=4 --continue" || true
+	python3 scripts/chaos_report.py
 test-load: ## k6 load test
 	$(call todo,OM-19)
 test-console: ## Console unit + Playwright

@@ -177,7 +177,7 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - evidence: gateway suite 137 (1 pre-existing timing flake OM_05_ledgerDownOr5xxOrSlowIsRetryableUnavailable, 2/12 class runs) incl. OM_17_TracingExportTest 6; ledger suite 365 green incl. OM_17_TraceAcrossServicesTest (one trace id gateway→ledger, action tags, gauges); kit test_om_17_observability 8; live: Grafana provisions sl-overview (9 panels) + datasources on a fresh start. VERIFY: full make up PROFILES='core app obs' + make obs-check (didn't fit in 5.8 GB WSL). PARTLY MET: agent/MCP/supervisor hops PLANNED
 
 ### OM-18 · Chaos & fault-injection matrix
-- meta: P1 | M-5 | 2.5d | mcs=1d | deps: OM-13, OM-12, OM-10 | status: todo
+- meta: P1 | M-5 | 2.5d | mcs=1d | deps: OM-13, OM-12, OM-10 | status: doing
 - refs: §12 §11 §15 | REQ-012 | T-SWE-05 T-SWE-01 | E5 | NFR-03 | SEC-08 | RSK-08
 - build: infra/toxiproxy + tests/chaos: every §12 chaos-matrix row with its expected allowed / denied / recovery state — restart between commit and publish, duplicate publish, consumer outage/backlog, delayed/reordered events, Redis outage, OPA outage, approval expiry, version race, concurrent duplicates, gateway↔ledger partition, invalid tool schema, UI disconnect, kill switch after a commit (model-timeout row belongs to KG-08). Results in docs/chaos-results.md. MCS: commit/publish restart, OPA down, Redis down, duplicate submit.
 - done: every row executed with an outcome (pass / fail / known gap); high-risk writes fail closed; reruns scripted via `make test-chaos`.

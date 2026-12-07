@@ -4,7 +4,7 @@ Status: SIMULATED. These come from local fault injection: Testcontainers Postgre
 services where noted. They show how this build behaves under each fault. They are not an SLA and make no claim
 about production behaviour. To regenerate: `make test-chaos`.
 
-- Generated: 2026-12-07 01:31 UTC at commit `096c728`
+- Generated: 2026-12-07 01:32 UTC at commit `0b81417`
 - Host: Linux 6.18.58.1-microsoft-standard-WSL2, 8 logical CPUs, 5.8 GiB RAM visible
 - Matrix: `tests/chaos/matrix.yaml` · §12 · REQ-012 · T-SWE-05 · SEC-08
 
@@ -20,7 +20,7 @@ about production behaviour. To regenerate: `make test-chaos`.
 | Version race | denied | **pass** | a stale state version is STATE_CONFLICT; a halt racing a commit is decided by the database | `OM_08_staleStateVersionIsStateConflict` (pass)<br>`T_SEC_04_bumpedStateVersionIsStateConflict` (pass)<br>`T_SEC_07_haltRacingACommitIsDecidedByTheDatabase` (pass) |  |
 | Model timeout | denied | **known gap** | a timed-out model proposes nothing, so nothing is written | none | owned by KG-08 (agent); not in this repo's Om tests |
 | Concurrent duplicate submissions | recovery | **pass** | one effect per idempotency key; identical answers to every duplicate | `T_SWE_02_concurrentDuplicatesHaveOneEffect` (pass)<br>`OM_09_sameKeyOtherBreakConcurrentlyCommitsOnce` (pass) |  |
-| Network partition | denied | **pass** | ledger↔Postgres cut at any byte is all-or-nothing, and a lost COMMIT ack is a typed 503 that the same-key retry replays once; gateway↔ledger down is RETRYABLE_UNAVAILABLE and says retry safely | `OM_18_dbUnreachableFailsClosedWithATypedRetryableError` (pass)<br>`OM_18_linkCutAnywhereInAnActionIsAllOrNothingAndTheRetryHasOneEffect` (pass)<br>`OM_05_ledgerDownOr5xxOrSlowIsRetryableUnavailable` (pass)<br>`OM_05_ledgerDownAfterAWriteIsLoggedAndSaysRetrySafelyNotNothingCommitted` (pass) | gateway↔ledger is tested against a stub ledger, not through Toxiproxy |
+| Network partition | denied | **pass** | ledger↔Postgres cut at any byte is all-or-nothing, and a lost COMMIT ack is a typed 503 that the same-key retry replays once; gateway↔ledger down is RETRYABLE_UNAVAILABLE and says retry safely | `OM_18_dbUnreachableFailsClosedWithATypedRetryableError` (pass)<br>`OM_18_linkCutAnywhereInAnActionIsAllOrNothingAndTheRetryHasOneEffect` (pass)<br>`OM_05_ledgerDownOr5xxOrSlowIsRetryableUnavailable` (pass)<br>`OM_05_ledgerDownAfterAWriteIsLoggedAndSaysRetrySafelyNotNothingCommitted` (pass) | gateway↔ledger is tested against a stub ledger, not through Toxiproxy; OM_05_ledgerDownOr5xxOrSlowIsRetryableUnavailable is timing-sensitive (2 failures in 12 local runs, open follow-up) |
 | Invalid tool schemas | denied | **pass** | DOMAIN_INVALID before routing, never echoing input; a ledger answer that fails its schema fails closed | `OM_05_schemaInvalidBodyIsDomainInvalidAndNotRouted` (pass)<br>`OM_05_schemaErrorsAreDomainInvalidAndNeverEchoInput` (pass)<br>`OM_05_ledgerOutputThatFailsItsSchemaFailsClosed` (pass) |  |
 | Partial UI disconnection | recovery | **pass** | the console holds no authority; a dropped review stream resumes after Last-Event-ID | `OM_20_sseDeliversANewReceiptInUnderOneSecond` (pass) | the console's reconnect and polling fallback (OM-21) |
 | Kill switch after a prior committed action | denied | **pass** | a halt blocks future writes at commit time and never undoes, reverses or hides an earlier commit | `T_SEC_07_aHaltNeverUndoesEarlierCommits` (pass)<br>`T_SEC_07_haltIsDurableAndTheFirstReasonIsKept` (pass)<br>`OM_12_requireActiveIsTheCommitTimeCheck` (pass) |  |

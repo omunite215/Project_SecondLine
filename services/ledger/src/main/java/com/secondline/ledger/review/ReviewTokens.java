@@ -32,6 +32,9 @@ public final class ReviewTokens {
 
     public record Issued(String token, Instant expiresAt) {}
 
+    /** A verified reviewer and the token's expiry (an SSE stream ends there). */
+    public record Verified(ReviewUsers.User user, Instant expiresAt) {}
+
     private final OctetKeyPair key;
     private final ReviewUsers users;
     private final Clock clock;
@@ -62,6 +65,11 @@ public final class ReviewTokens {
 
     /** The reviewer, or empty for anything but a valid, current review token of a listed user. */
     public Optional<ReviewUsers.User> verify(String token) {
+        return verifyExpiring(token).map(Verified::user);
+    }
+
+    /** As {@link #verify}, with the token's expiry. */
+    public Optional<Verified> verifyExpiring(String token) {
         if (token == null || token.isEmpty()) return Optional.empty();
         try {
             SignedJWT jwt = SignedJWT.parse(token);
@@ -77,7 +85,8 @@ public final class ReviewTokens {
             if (c.getIssueTime() == null || c.getExpirationTime() == null) return Optional.empty();
             if (now.isAfter(c.getExpirationTime().toInstant().plus(SKEW)) || c.getIssueTime().toInstant().isAfter(now.plus(SKEW))) return Optional.empty();
             if (Duration.between(c.getIssueTime().toInstant(), c.getExpirationTime().toInstant()).compareTo(LIFETIME) > 0) return Optional.empty();
-            return users.find(c.getSubject());
+            Instant exp = c.getExpirationTime().toInstant();
+            return users.find(c.getSubject()).map(u -> new Verified(u, exp));
         } catch (ParseException | JOSEException | IllegalArgumentException e) {
             return Optional.empty();
         }

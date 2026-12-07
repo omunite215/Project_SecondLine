@@ -52,7 +52,7 @@ taken on the operator credential. §25 U4 (the role matrix) is open.
 
 - Risks accepted for the local build (OM-20 reviews):
   - `POST /review/v1/login` is not throttled. The secret is high-entropy (≥ 32 chars, random from bootstrap).
-  - An open SSE stream isn't re-checked against token expiry or user removal. It ends after at most 30 min.
+  - An open SSE stream ends at its token's expiry or after 30 min, whichever comes first (`OM_20_StreamExpiryTest`). It isn't re-checked if the user is removed mid-stream.
   - `manifest_ref` is shown to every reviewer, so runners must use split-neutral manifest names. Otherwise a blind
     run's split could be read off the console (leakage audit; KG-15 to confirm).
 

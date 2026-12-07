@@ -33,10 +33,12 @@ final class ReviewRealmFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String bearer = RealmFilter.bearer(req);
         if (bearer != null) {
-            tokens.verify(bearer).ifPresent(u -> {
+            tokens.verifyExpiring(bearer).ifPresent(v -> {
+                var u = v.user();
                 var auth = UsernamePasswordAuthenticationToken.authenticated(u.userId(), null, List.of(
                         new SimpleGrantedAuthority("ROLE_" + ROLE_REVIEWER),
                         new SimpleGrantedAuthority("ROLE_REVIEW_" + u.role().name().toUpperCase(java.util.Locale.ROOT))));
+                auth.setDetails(v.expiresAt()); // ReviewEvents ends a stream at the token's expiry
                 SecurityContext ctx = SecurityContextHolder.createEmptyContext();
                 ctx.setAuthentication(auth);
                 SecurityContextHolder.setContext(ctx);

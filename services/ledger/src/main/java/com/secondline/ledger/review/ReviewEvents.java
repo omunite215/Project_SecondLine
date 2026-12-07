@@ -4,6 +4,7 @@ import com.secondline.contracts.generated.ErrorCode;
 import com.secondline.ledger.LedgerException;
 import java.io.IOException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Executors;
@@ -64,11 +65,14 @@ public class ReviewEvents {
         jdbc.sql("SELECT 1 FROM ledger.agent_runs WHERE run_id = ?").param(run).query(Integer.class).optional()
                 .orElseThrow(ReviewController::unknown);
         Cursor start = cursor(run, lastEventId);
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        Duration life = streamTimeout(Instant.now(), auth != null && auth.getDetails() instanceof Instant exp ? exp : null);
+        if (life.isZero()) throw new LedgerException(ErrorCode.PERMISSION_DENIED, "review token expired");
         if (open.incrementAndGet() > MAX_STREAMS) {
             open.decrementAndGet();
             throw new LedgerException(ErrorCode.RETRYABLE_UNAVAILABLE, "too many open review streams; use the polling pages");
         }
-        SseEmitter emitter = new SseEmitter(MAX_STREAM.toMillis());
+        SseEmitter emitter = new SseEmitter(life.toMillis());
         Stream s = new Stream(run, emitter, start);
         ScheduledFuture<?> task = exec.scheduleWithFixedDelay(s::pump, 0, POLL_MS, TimeUnit.MILLISECONDS);
         AtomicBoolean closed = new AtomicBoolean();
@@ -82,6 +86,13 @@ public class ReviewEvents {
         emitter.onTimeout(close);
         emitter.onError(e -> close.run());
         return emitter;
+    }
+
+    /** A stream ends at the token's expiry or after MAX_STREAM, whichever is first; zero = refuse (expired or unknown). */
+    static Duration streamTimeout(Instant now, Instant tokenExpiresAt) {
+        if (tokenExpiresAt == null || !tokenExpiresAt.isAfter(now)) return Duration.ZERO;
+        Duration left = Duration.between(now, tokenExpiresAt);
+        return left.compareTo(MAX_STREAM) < 0 ? left : MAX_STREAM;
     }
 
     record Cursor(int seq, UUID decision) {}

@@ -5,7 +5,7 @@ Path filtering lives here, not on workflow triggers: a trigger-filtered workflow
 required check would block every PR it skips. Jobs gate on `needs.changes.outputs.<job> == 'true'` and
 report "skipped" (which satisfies a required check) when false.
 
-  ci_changes.py --base SHA --head SHA     prints `lint=true`, `java=…`, `policy=…`, `stack=…` (append to $GITHUB_OUTPUT)
+  ci_changes.py --base SHA --head SHA     prints `lint=true`, `java=…`, `policy=…`, `stack=…`, `console=…` (append to $GITHUB_OUTPUT)
 Fail closed: a git error or an empty diff runs every job.
 """
 from __future__ import annotations
@@ -26,6 +26,8 @@ JOBS: dict[str, tuple[str, ...]] = {
     "stack": ("infra/*", "services/ledger/*", "services/gateway/*", "libs/contracts-java/*", "build.gradle.kts",
               "settings.gradle.kts", "gradle.properties", "gradle/*", "gradlew*", ".dockerignore", ".env.example",
               "Makefile", "scripts/bootstrap_env.py", "tests/infra/*"),
+    # OM-21: the console, the contracts its API types and mock fixtures come from, and the review users file.
+    "console": ("apps/console/*", "packages/contracts/*", "infra/review/*", "Makefile"),
 }
 RUN_ALL = (".github/workflows/*", "scripts/ci_changes.py")
 

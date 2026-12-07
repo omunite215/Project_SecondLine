@@ -115,8 +115,9 @@ test-chaos: ## Chaos matrix (Toxiproxy)
 	$(call todo,OM-18)
 test-load: ## k6 load test
 	$(call todo,OM-19)
-test-console: ## Console unit + Playwright
-	$(call todo,OM-21)
+test-console: ## Console typecheck + vitest + Playwright (mock project; SL_REVIEW_LIVE=1 adds the live ledger)
+	cd apps/console && pnpm install --frozen-lockfile --silent && pnpm -s typecheck && pnpm -s test:unit
+	cd apps/console && $(if $(wildcard $(HOME)/.cache/sl-pwlibs/root),LD_LIBRARY_PATH=$(HOME)/.cache/sl-pwlibs/root/usr/lib/x86_64-linux-gnu) pnpm -s test:e2e
 demo-up: ## Demo stack
 	$(call todo,OM-23)
 demo-seed: ## Seed demo cases

@@ -1,0 +1,94 @@
+/* OM-21 design (docs/plans/OM-21.md): reconciliation print-out vernacular — paper, ink, green-bar bands, ledger ruling. */
+:root {
+  --paper: #fafbf7;
+  --ink: #22303a;
+  --ink-2: #4a5965;
+  --band: #e8f1e4;
+  --rule: #9db4cc;
+  --rule-soft: #d5e0ea;
+  --approve: #2e6a4c;
+  --reject: #a63d32;
+  --hold: #9a6a12;
+  --focus: #1f5fa8;
+  --mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, Consolas, monospace;
+  --sans: "Public Sans Variable", system-ui, sans-serif;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.5 var(--sans); }
+body { display: grid; grid-template-columns: 13.5rem 1fr; min-height: 100vh; }
+a { color: inherit; text-underline-offset: 0.18em; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.num, td.num { font-variant-numeric: tabular-nums; text-align: right; }
+.mono { font-family: var(--mono); font-size: 0.86em; letter-spacing: -0.01em; }
+.muted { color: var(--ink-2); }
+.skip { position: absolute; left: -999px; } .skip:focus { left: 1rem; top: 1rem; background: var(--paper); padding: .4rem .7rem; z-index: 9; }
+
+/* rail */
+.rail { border-right: 1px solid var(--rule); padding: 1.25rem 1rem; display: flex; flex-direction: column; gap: 1.5rem; position: sticky; top: 0; height: 100vh; }
+.rail .mark { font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
+.rail .mark small { display: block; font-weight: 400; color: var(--ink-2); font-size: .8rem; }
+.rail nav ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .15rem; }
+.rail nav a { display: block; padding: .35rem .6rem; border-left: 3px solid transparent; text-decoration: none; }
+.rail nav a[aria-current="page"] { border-left-color: var(--ink); background: var(--band); font-weight: 600; }
+.rail .who { margin-top: auto; font-size: .85rem; border-top: 1px solid var(--rule-soft); padding-top: .8rem; }
+.rail .who button { margin-top: .4rem; }
+
+main { padding: 1.75rem 2.25rem 4rem; max-width: 78rem; }
+h1 { font-size: 1.45rem; margin: 0 0 .35rem; letter-spacing: -0.015em; }
+h2 { font-size: 1.05rem; margin: 1.75rem 0 .5rem; }
+.lede { max-width: 72ch; color: var(--ink-2); margin: 0 0 1.25rem; }
+
+/* green-bar tables */
+table.gb { border-collapse: collapse; width: 100%; font-size: .93rem; }
+table.gb th { text-align: left; font-weight: 600; border-bottom: 2px solid var(--ink); padding: .4rem .6rem; white-space: nowrap; }
+table.gb td { padding: .42rem .6rem; border-bottom: 1px solid var(--rule-soft); vertical-align: top; }
+table.gb tbody tr:nth-child(6n+1), table.gb tbody tr:nth-child(6n+2), table.gb tbody tr:nth-child(6n+3) { background: var(--band); }
+table.gb tbody tr[data-active="true"] { outline: 2px solid var(--focus); outline-offset: -2px; }
+table.gb tbody tr a { text-decoration: none; } table.gb tbody tr a:hover { text-decoration: underline; }
+
+/* tags */
+.tag { display: inline-block; padding: 0 .45rem; border: 1px solid currentColor; border-radius: 2px; font-size: .8rem; font-weight: 600; line-height: 1.5; }
+.tag.PENDING, .tag.REVIEW_REQUIRED, .tag.PENDING_APPROVAL { color: var(--hold); }
+.tag.APPROVED, .tag.EXECUTED, .tag.ALLOW, .tag.RESOLVED { color: var(--approve); }
+.tag.REJECTED, .tag.DENY, .tag.HALTED, .tag.EXPIRED { color: var(--reject); }
+.label { font-size: .75rem; font-weight: 700; letter-spacing: .02em; color: var(--ink-2); border: 1px dashed var(--rule); padding: 0 .35rem; }
+
+/* forms */
+label { display: block; font-weight: 600; margin: .7rem 0 .25rem; }
+input, select, textarea { font: inherit; color: inherit; background: #fff; border: 1px solid var(--rule); border-radius: 2px; padding: .4rem .55rem; min-width: 16rem; }
+button { font: inherit; font-weight: 600; border: 1px solid var(--ink); background: var(--paper); color: var(--ink); padding: .42rem .9rem; border-radius: 2px; cursor: pointer; }
+button.approve { background: var(--approve); border-color: var(--approve); color: #fff; }
+button.reject { background: var(--reject); border-color: var(--reject); color: #fff; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+.filters { display: flex; gap: 1rem; align-items: end; flex-wrap: wrap; margin: 0 0 1rem; }
+.filters label { margin: 0 0 .2rem; font-size: .85rem; } .filters select, .filters input { min-width: 10rem; }
+
+/* refusal / notices */
+.refusal { border-left: 4px solid var(--reject); background: #f8ecea; padding: .7rem .9rem; margin: 1rem 0; max-width: 72ch; }
+.refusal strong { font-family: var(--mono); }
+.notice { border-left: 4px solid var(--rule); background: #eef3f8; padding: .6rem .9rem; margin: .8rem 0; max-width: 72ch; }
+
+/* approval detail */
+.split { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(18rem, 1fr); gap: 2.25rem; align-items: start; }
+dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: .3rem 1rem; margin: 0; }
+dl.kv dt { color: var(--ink-2); } dl.kv dd { margin: 0; overflow-wrap: anywhere; }
+.panel { border: 1px solid var(--ink); padding: 1rem 1.1rem 1.2rem; background: #fff; position: sticky; top: 1.25rem; }
+.panel h2 { margin-top: 0; }
+.actions { display: flex; gap: .6rem; margin-top: 1rem; }
+
+/* run trace: the ledger spine */
+.spine { position: relative; margin: 1rem 0 0; padding-left: 0; list-style: none; }
+.spine-head, .spine li { display: grid; grid-template-columns: 6.5rem repeat(8, minmax(0, 1fr)); }
+.spine-head { position: sticky; top: 0; background: var(--paper); border-bottom: 2px solid var(--ink); font-size: .8rem; font-weight: 600; z-index: 1; }
+.spine-head span, .spine li > span { padding: .35rem .45rem; border-left: 1px solid var(--rule); }
+.spine-head span:first-child, .spine li > span:first-child { border-left: 0; }
+.spine li { border-bottom: 1px solid var(--rule-soft); font-size: .86rem; }
+.spine li:nth-child(6n+1), .spine li:nth-child(6n+2), .spine li:nth-child(6n+3) { background: var(--band); }
+.spine .ev { grid-column: var(--col) / span 1; font-weight: 600; }
+.spine .ev small { display: block; font-weight: 400; color: var(--ink-2); }
+.spine .na { font-style: italic; color: var(--ink-2); }
+@media (prefers-reduced-motion: no-preference) { .spine li.new { animation: arrive 1.2s ease-out; } }
+@keyframes arrive { from { background: #fff3cf; } }
+.live { font-size: .85rem; }
+@media (max-width: 900px) { body { grid-template-columns: 1fr; } .rail { position: static; height: auto; } .split { grid-template-columns: 1fr; } }

@@ -29,6 +29,8 @@ import org.springframework.web.bind.annotation.RestController;
  * every reviewer role; the decision for checkers only, as themselves. An unknown id is the same 403 as a forbidden one.
  * Ledger data only: the ledger holds no truth (ADR-015).
  */
+// web-only: its dependencies are not loaded by the one-shot migrator (profile migrate, no web server; OM-19)
+@org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication(type = org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication.Type.SERVLET)
 @RestController
 public class ReviewController {
     static final SchemaRegistry SCHEMAS = SchemaRegistry.load();

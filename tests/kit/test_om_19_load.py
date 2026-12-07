@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 import unittest
 from pathlib import Path
 
@@ -13,6 +14,7 @@ FIX = json.loads((ROOT / "infra/k6/fixtures.json").read_text())
 LOAD_JS = (ROOT / "infra/k6/load.js").read_text()
 MAKE = (ROOT / "Makefile").read_text()
 COMPOSE = (ROOT / "infra/compose/docker-compose.yml").read_text()
+MAKEFILE = (ROOT / "Makefile").read_text()
 TOOLS = set(json.loads((ROOT / "packages/contracts/tools/INDEX.json").read_text())["tools"])
 
 
@@ -50,12 +52,42 @@ class Harness(unittest.TestCase):
 
 
 class SecretMounts(unittest.TestCase):
-    def test_OM_19_secret_files_are_never_created_by_docker(self):
+    # Docker Desktop creates a missing bind source as an empty root-owned directory for every syntax
+    # (short, long, and compose `secrets:`; `bind: {create_host_path: false}` is refused outright with
+    # "is not a shared mount"). So the guard is a preflight before `up`, not a compose option.
+    def test_OM_19_secret_mounts_are_read_only_and_checked_before_up(self):
         mounts = re.findall(r"^\s*- .*secrets/[\w.-]+.*$", COMPOSE, re.M)
         self.assertTrue(mounts)
         for m in mounts:
-            self.assertIn("create_host_path: false", m, m)
-            self.assertIn("read_only: true", m, m)
+            self.assertRegex(m, r"read_only: true|:ro\b", m)
+            self.assertNotIn("create_host_path", m, m)
+        up = re.search(r"^up:.*?(?=^\S)", MAKEFILE, re.M | re.S).group(0)
+        self.assertIn("scripts/check_secrets.py", up)
+
+    def test_OM_19_preflight_refuses_a_missing_or_directory_key(self):
+        import subprocess, tempfile
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "infra/compose").mkdir(parents=True)
+            (root / "secrets").mkdir()
+            (root / "infra/compose/docker-compose.yml").write_text(
+                "services:\n  a:\n    volumes:\n"
+                "      - {type: bind, source: ../../secrets/a.jwk, target: /run/secrets/a.jwk, read_only: true}\n"
+                "      - {type: bind, source: ../../secrets/b.pub.jwk, target: /run/secrets/b.pub.jwk, read_only: true}\n")
+            run = lambda: subprocess.run([sys.executable, str(ROOT / "scripts/check_secrets.py"), "--root", d],
+                                         capture_output=True, text=True)
+            r = run()
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("secrets/a.jwk is missing", r.stdout + r.stderr)
+            (root / "secrets/a.jwk").write_text("{}")
+            (root / "secrets/b.pub.jwk").mkdir()
+            r = run()
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("secrets/b.pub.jwk is a directory", r.stdout + r.stderr)
+            self.assertIn("make bootstrap", r.stdout + r.stderr)
+            (root / "secrets/b.pub.jwk").rmdir()
+            (root / "secrets/b.pub.jwk").write_text("{}")
+            self.assertEqual(run().returncode, 0)
 
 
 if __name__ == "__main__":

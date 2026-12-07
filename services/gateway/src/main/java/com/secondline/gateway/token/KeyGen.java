@@ -32,6 +32,8 @@ public final class KeyGen {
         }
         Path out = Path.of(args[0]);
         String kid = args.length == 2 ? args[1] : null; // OM-14: receipt keys are named sl-receipt-<env>-v<N> (ADR-018)
+        clearDockerDirectory(out);
+        clearDockerDirectory(publicPath(out));
         if (Files.exists(out)) {
             System.out.println(out + ": exists, left unchanged");
             writePublic(out, Files.readString(out, StandardCharsets.UTF_8));
@@ -47,6 +49,21 @@ public final class KeyGen {
         // A new key (first run or a rotation: delete the private file) replaces any public file left from the old one.
         Files.deleteIfExists(publicPath(out));
         writePublic(out, Files.readString(out, StandardCharsets.UTF_8));
+    }
+
+    /**
+     * OM-19: Docker Desktop creates a missing bind source as an empty directory. An empty directory at a key path holds
+     * nothing, so it is removed and the key written; anything else at that path is never touched.
+     */
+    static void clearDockerDirectory(Path p) throws IOException {
+        if (!Files.isDirectory(p)) return;
+        try (var entries = Files.list(p)) {
+            if (entries.findAny().isPresent()) {
+                throw new IllegalStateException(p + " is a directory and not empty: move it aside, then run make bootstrap");
+            }
+        }
+        Files.delete(p);
+        System.out.println(p + ": was an empty directory (left by Docker), replaced by the key");
     }
 
     /** The public JWK next to the private one; left alone if present. */

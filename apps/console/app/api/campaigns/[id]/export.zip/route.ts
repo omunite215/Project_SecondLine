@@ -1,8 +1,8 @@
 // OM-22 REQ-015: the validation package passes through the console only if its bytes hash to the package_sha256 the
-// eval API published for it; otherwise 502 and no bytes (fail closed). Signed-in reviewers only.
+// eval API published for it; otherwise 502 and no bytes (fail closed). Reviewers whose token the ledger accepts only.
 import { createHash } from "node:crypto";
 import { EVAL_BASE, evalApi } from "@/lib/eval";
-import { session } from "@/lib/session";
+import { verifiedSession } from "@/lib/verify";
 
 export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -10,7 +10,7 @@ const MAX = 64 * 1024 * 1024;
 
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  if (!(await session())) return new Response("sign in first", { status: 401 });
+  if (!(await verifiedSession())) return new Response("sign in first", { status: 401 });
   if (!UUID.test(id)) return new Response("bad campaign id", { status: 422 });
   const st = await evalApi.exportStatus(id);
   if (!st.ok) return new Response(null, { status: st.refusal.status || 503 });

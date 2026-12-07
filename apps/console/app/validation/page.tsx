@@ -3,12 +3,12 @@ import { KeyTable } from "@/components/KeyTable";
 import { Refusal } from "@/components/Refusal";
 import { Mono, Provenance, Tag, When } from "@/components/bits";
 import { evalApi } from "@/lib/eval";
-import { requireSession } from "@/lib/session";
+import { requireVerifiedSession } from "@/lib/verify";
 
 const SPLITS = ["dev", "eval", "blind"] as const;
 
 export default async function Validation({ searchParams }: { searchParams: Promise<{ split?: string; cursor?: string }> }) {
-  await requireSession();
+  await requireVerifiedSession();
   const p = await searchParams;
   const split = SPLITS.find((x) => x === p.split);
   const r = await evalApi.campaigns({ split, cursor: p.cursor });

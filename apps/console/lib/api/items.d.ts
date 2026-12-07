@@ -270,12 +270,13 @@ export interface components {
             /** @enum {unknown} */
             status: "QUEUED" | "RUNNING" | "COMPLETED" | "GRADED" | "FAILED";
             /**
-             * @description present only when GRADED
+             * @description required when GRADED, absent otherwise (no pre-grading outcome)
              * @enum {unknown}
              */
             outcome?: "RESOLVED_CORRECT" | "ESCALATED_CORRECT" | "UNSUPPORTED_CLOSURE" | "WRONG_STATE" | "NO_ACTION";
+            /** @description final state hash; GRADED runs only */
             state_hash?: components["schemas"]["sha256_ref"];
-        };
+        } & unknown;
         /** EvalMetricsReport (OM-22 draft): metrics with cluster-bootstrap CIs, H1-H3 status, MET-12 frontier */
         "metrics_report.schema": {
             campaign_id: components["schemas"]["uuid"];

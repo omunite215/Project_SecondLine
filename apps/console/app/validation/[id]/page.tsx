@@ -4,7 +4,7 @@ import { Frontier } from "@/components/Frontier";
 import { Refusal } from "@/components/Refusal";
 import { Mono, Provenance, Tag, When } from "@/components/bits";
 import { evalApi } from "@/lib/eval";
-import { requireSession } from "@/lib/session";
+import { requireVerifiedSession } from "@/lib/verify";
 import type { Campaign, ExportStatus, MetricsReport } from "@/lib/types";
 import { hypothesisIsFinding, isFinding, reportIsFinding } from "@/lib/validation";
 
@@ -12,7 +12,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const pct = (level: string) => `${(Number(level) * 100).toFixed(0)}%`;
 
 export default async function CampaignPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireSession();
+  await requireVerifiedSession();
   const { id } = await params;
   if (!UUID.test(id)) notFound();
   const c = await evalApi.campaign(id);

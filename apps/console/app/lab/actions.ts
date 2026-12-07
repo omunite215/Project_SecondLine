@@ -3,7 +3,7 @@
 // replications 1. The Idempotency-Key comes from the rendered form, so a double submit is the same request.
 import { redirect } from "next/navigation";
 import { evalApi } from "@/lib/eval";
-import { requireSession } from "@/lib/session";
+import { requireVerifiedSession } from "@/lib/verify";
 import type { ReplayMode, ReplayRequest } from "@/lib/types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -14,7 +14,7 @@ const MODES: ReplayMode[] = ["ACTION_REPLAY", "PAIRED_LIVE"];
 export type LabState = { error?: string };
 
 export async function startReplay(_: LabState, f: FormData): Promise<LabState> {
-  await requireSession();
+  await requireVerifiedSession();
   const source = String(f.get("source_run_id") ?? "");
   const mode = String(f.get("mode") ?? "") as ReplayMode;
   const key = String(f.get("idempotency_key") ?? "");

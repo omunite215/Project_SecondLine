@@ -3,13 +3,13 @@ import { notFound } from "next/navigation";
 import { Refusal } from "@/components/Refusal";
 import { Mono, Provenance, Tag } from "@/components/bits";
 import { evalApi } from "@/lib/eval";
-import { requireSession } from "@/lib/session";
+import { requireVerifiedSession } from "@/lib/verify";
 import { MODE_TEXT } from "@/lib/validation";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export default async function Replay({ params }: { params: Promise<{ id: string }> }) {
-  await requireSession();
+  await requireVerifiedSession();
   const { id } = await params;
   if (!UUID.test(id)) notFound();
   const r = await evalApi.replay(id);

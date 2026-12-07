@@ -168,3 +168,17 @@ test("OM_22_a_replay_that_has_not_completed_states_no_snapshot_or_diff_conclusio
   await expect(main(page)).not.toContainText("No differences");
   await expect(page.getByRole("table", { name: "State diff" })).toHaveCount(0);
 });
+
+test("OM_22_SEC_a_forged_session_cookie_reaches_no_eval_data", async ({ page, context }) => {
+  // The eval API takes no token, so the console must verify the reviewer token with the ledger before calling it.
+  await context.addCookies([
+    { name: "sl_review_token", value: "forged-token-value", url: "http://127.0.0.1:3001", httpOnly: true, sameSite: "Strict" },
+    { name: "sl_review_who", value: JSON.stringify({ userId: "usr_00001001", role: "checker" }), url: "http://127.0.0.1:3001", httpOnly: true, sameSite: "Strict" },
+  ]);
+  for (const path of ["/validation", `/validation/${ANALYZED}`, `/lab?campaign=${ANALYZED}`, `/lab/replays/${QUEUED}`]) {
+    await page.goto(path);
+    await expect(page, path).toHaveURL(/\/login/);
+  }
+  const r = await page.request.get(`/api/campaigns/${ANALYZED}/export.zip`);
+  expect(r.status()).toBe(401);
+});

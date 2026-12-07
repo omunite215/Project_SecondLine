@@ -3,14 +3,14 @@ import Link from "next/link";
 import { Refusal } from "@/components/Refusal";
 import { Mono, Provenance, Tag } from "@/components/bits";
 import { evalApi } from "@/lib/eval";
-import { requireSession } from "@/lib/session";
+import { requireVerifiedSession } from "@/lib/verify";
 import { runsAreOpen } from "@/lib/validation";
 import { LabForm } from "./LabForm";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export default async function Lab({ searchParams }: { searchParams: Promise<{ campaign?: string }> }) {
-  await requireSession();
+  await requireVerifiedSession();
   const { campaign } = await searchParams;
   return (
     <>

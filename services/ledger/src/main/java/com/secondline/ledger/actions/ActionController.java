@@ -20,10 +20,19 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class ActionController {
     private static final Pattern SHA256_REF = Pattern.compile("^sha256:[0-9a-f]{64}$");
+    private static final Pattern UUID_SHAPE = Pattern.compile("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$");
     private final ActionExecutor executor;
+    private final org.springframework.beans.factory.ObjectProvider<io.micrometer.tracing.Tracer> tracer;
 
+    /** Standalone wiring (tests): no tracer, no tags. */
     public ActionController(ActionExecutor executor) {
+        this(executor, new org.springframework.beans.factory.support.StaticListableBeanFactory().getBeanProvider(io.micrometer.tracing.Tracer.class));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ActionController(ActionExecutor executor, org.springframework.beans.factory.ObjectProvider<io.micrometer.tracing.Tracer> tracer) {
         this.executor = executor;
+        this.tracer = tracer;
     }
 
     @PostMapping("/internal/v1/ns/{ns}/actions")
@@ -44,6 +53,30 @@ public class ActionController {
             throw new LedgerException(ErrorCode.DOMAIN_INVALID, "X-Policy-Decision must be REVIEW_REQUIRED when present");
         }
         ActionExecutor.Outcome out = executor.execute(ns, body, decision, bundleHash, policyDecision != null);
+        tag(body, out.receipt());
         return ResponseEntity.status(out.status()).body(out.receipt());
+    }
+
+    /**
+     * OM-17 trace attributes: run_id (from the body the executor just accepted), action_id, tx_id, decision. Ids only,
+     * and only UUID-shaped; FilteringSpanExporter drops anything else whoever sets it.
+     */
+    private void tag(String body, ObjectNode receipt) {
+        io.micrometer.tracing.Tracer t = tracer.getIfAvailable();
+        io.micrometer.tracing.Span span = t == null ? null : t.currentSpan();
+        if (span == null || receipt == null) return;
+        try {
+            uuidTag(span, "run_id", com.secondline.contracts.CanonicalJson.parse(body).path("run_id").asText(""));
+        } catch (RuntimeException ignored) {
+            // the executor accepted this body; a tag is never worth an error
+        }
+        uuidTag(span, "action_id", receipt.path("action_id").asText(""));
+        uuidTag(span, "tx_id", receipt.path("ledger_transaction_id").asText(""));
+        String d = receipt.path("decision").asText("");
+        if (d.equals("EXECUTED") || d.equals("REVIEW_REQUIRED")) span.tag("decision", d);
+    }
+
+    private static void uuidTag(io.micrometer.tracing.Span span, String key, String value) {
+        if (UUID_SHAPE.matcher(value).matches()) span.tag(key, value);
     }
 }

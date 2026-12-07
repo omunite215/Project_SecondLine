@@ -17,7 +17,10 @@ com.secondline.gateway
              RedisRunStore mirrors; LedgerDurableRuns (agent_runs) is authoritative. Redis down → durable halt still
              blocks, else RETRYABLE_UNAVAILABLE. Tests: MemoryRunStore/FakeDurableRuns/Guards, TestRedis (one container)
   schema/    InputSchemas: DOMAIN_INVALID that never echoes input
-  observe/   OnPathFilter: `gateway.onpath` timer (SLO buckets 1–500 ms; tool ∈ §10 or "unknown"; status)
+  observe/   OnPathFilter: `gateway.onpath` timer (SLO buckets 1–500 ms; tool ∈ §10 or "unknown"; status; controls from the
+             verified run or "none" — OM-17) · FilteringSpanExporter (keys, names, Resource = service.name) ·
+             UntrustedTraceContextFilter (agent trace headers dropped: every call is a new root) · OM-17 `gateway.decisions`
+             counter {tool, decision, error_code, controls, stage} in ToolPipeline; LedgerClient forwards only `traceparent`
   config/    GatewayConfig wiring; gateway.* properties in application.yml
 ```
 ## Commands

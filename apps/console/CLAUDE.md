@@ -7,9 +7,9 @@ Commands: `make test-console` (typecheck + vitest + Playwright mock project) · 
 - Playwright projects: `mock` = tests/mock/review-mock.mjs, a schema-checked contract mock that applies the ledger's decision rules (SIMULATED); `live` = `SL_REVIEW_LIVE=1` + `SL_LIVE_*` against a running ledger (VERIFY).
 - Local Chromium on WSL without sudo: libs extracted under ~/.cache/sl-pwlibs; `make test-console` sets LD_LIBRARY_PATH when that exists.
 - The reviewer token lives only in an httpOnly SameSite=Strict cookie, read in server code (`lib/session.ts`, `server-only`); client components never see it.
-- Approval screen: evidence refs + versions, proposed parameters, current break, digest recomputed in the browser (`lib/jcs.ts`, RFC 8785) — mismatch → not decidable; reason code mandatory; checker_id = the signed-in user.
+- Approval screen: evidence refs + versions, proposed parameters, current break, digest recomputed by the console server (`lib/jcs.ts`, RFC 8785) — mismatch or no held action → not decidable; reason code mandatory; checker_id = the signed-in user.
 - Unknown or unparseable errors fail closed to RETRYABLE_UNAVAILABLE (`lib/errors.ts`); codes come from packages/contracts/errors.json.
-- Label provenance on every number and timeline: SIMULATED · SCRIPTED · REAL LLM RUN · HYPOTHETICAL · EXPLORATORY · UNLABELLED (no manifest label yet).
+- Label provenance on every number and timeline: SIMULATED · SCRIPTED · REAL LLM RUN · HYPOTHETICAL · EXPLORATORY — until the review API serves the manifest label, pages show VERIFY (components/bits.tsx Provenance).
 - Never render truth/oracle data before grading; eval data only via the eval API.
 - Accessibility: j/k/Enter in tables, a/r focus decision buttons, visible focus, explicit error states (NFR-12).
 - OM-21/22 require the frontend-design skill; T-UI-01 uses Playwright (VS Code extension recommended in .vscode/extensions.json).

@@ -1,5 +1,6 @@
 "use client";
-// OM-21 NFR-12: j / k move between rows, Enter opens the row's first link. Rows stay plain table rows (screen readers
+// OM-21 NFR-12: j / k move between rows, Enter opens the row's first link — only while no other control has focus,
+// so Enter on a focused link or button keeps its own meaning. Rows stay plain table rows (screen readers
 // read them as a table); the active row is marked with aria-current and a visible ring.
 import { useEffect, useRef, useState } from "react";
 
@@ -10,7 +11,8 @@ export function KeyTable({ caption, children }: { caption: string; children: Rea
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (t && (t.closest("input, select, textarea") || e.metaKey || e.ctrlKey || e.altKey)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      if (t && t.closest("input, select, textarea, button, a, [contenteditable], [role=button]")) return;
       const rows = ref.current?.querySelectorAll<HTMLTableRowElement>("tbody tr");
       if (!rows || rows.length === 0) return;
       if (e.key === "j" || e.key === "k") {

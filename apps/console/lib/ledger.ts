@@ -1,7 +1,7 @@
 import "server-only";
 // OM-21: the console's only way to the review API (OM-20, ADR-022). Server-side, bearer from the session cookie, hard
-// timeout, and every non-2xx becomes a typed Refusal (lib/errors.ts). A 403 from an expired or wrong token sends the
-// reviewer back to /login.
+// timeout (headers and body), and every failure becomes a typed Refusal (lib/errors.ts). A 403 stays an inline refusal:
+// the realm answers 403 for unknown ids and refused decisions too, so it is not a sign-out signal.
 import { parseError, type Refusal } from "./errors";
 import type { ApprovalDetail, BreakItem, DecisionLogEntry, DecisionReceipt, LoginResponse, Page, RunSummary } from "./types";
 
@@ -15,13 +15,14 @@ export async function call<T>(method: "GET" | "POST", path: string, token: strin
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers["Content-Type"] = "application/json";
   let res: Response;
+  let text: string;
   try {
     res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body),
       cache: "no-store", redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS) });
+    text = await res.text(); // the timeout covers the body too; a stall or reset here is the same refusal
   } catch {
     return { ok: false, refusal: { status: 0, error_code: "RETRYABLE_UNAVAILABLE", message: "the review API did not answer" } };
   }
-  const text = await res.text();
   if (!res.ok) return { ok: false, refusal: parseError(res.status, text) };
   try {
     return { ok: true, value: JSON.parse(text) as T };

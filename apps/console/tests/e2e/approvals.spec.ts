@@ -8,6 +8,7 @@ const RUN = "3f2e1d0c-4b5a-4968-8776-655443322110";
 const BY_MAKER = "a0000000-0000-4000-8000-000000000001"; // made by usr_00001003 (maker)
 const BY_RILEY = "a0000000-0000-4000-8000-000000000002"; // made by usr_00001002 (a checker)
 const TAMPERED = "a0000000-0000-4000-8000-000000000003";
+const NO_HELD = "a0000000-0000-4000-8000-000000000004"; // pre-2.13 hold: no held_action to check
 
 test.beforeEach(async ({ request }) => {
   expect((await request.post(`${MOCK}/__mock/reset`)).status()).toBe(204);
@@ -90,9 +91,9 @@ test("OM_21_run_trace_places_events_on_stages_and_says_what_it_cannot_show", asy
     await expect(trace.getByRole("columnheader", { name: st, exact: true })).toBeVisible();
   }
   await expect(trace.getByText("not available in this view")).toHaveCount(3);
-  await expect(page.getByText("UNLABELLED")).toBeVisible();
+  await expect(page.locator("[data-provenance]")).toHaveText("VERIFY");
   await expect(trace.locator('[data-stage="policy"]')).toContainText("POLICY_DENIED");
-  await expect(trace.locator('[data-stage="approval"]')).toHaveCount(3); // three holds in the mock run
+  await expect(trace.locator('[data-stage="approval"]')).toHaveCount(4); // four holds in the mock run
   await expect(page.getByRole("status").filter({ hasText: "Updates:" })).toBeVisible();
 });
 
@@ -130,4 +131,37 @@ test("OM_21_login_refusal_never_echoes_the_secret_and_the_token_stays_server_sid
 test("OM_21_signed_out_pages_redirect_to_login", async ({ page }) => {
   await page.goto("/approvals");
   await expect(page).toHaveURL(/\/login$/);
+});
+
+test("OM_21_a_hold_without_a_held_action_is_not_decidable", async ({ page }) => {
+  await login(page, "usr_00001001");
+  await page.goto(`/approvals/${NO_HELD}`);
+  await expect(alert(page)).toContainText("no held action to check");
+  await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
+});
+
+test("OM_21_enter_on_a_focused_control_does_not_open_the_highlighted_row", async ({ page }) => {
+  await login(page, "usr_00001001");
+  await page.goto("/approvals");
+  await page.locator("main").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("j");
+  await expect(page.locator('tbody tr[aria-current="true"]')).toHaveCount(1);
+  await page.evaluate(() => {
+    const w = window as unknown as { rowOpened: boolean };
+    w.rowOpened = false;
+    document.querySelectorAll("tbody a").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); w.rowOpened = true; }));
+    document.querySelectorAll("nav a").forEach((a) => a.addEventListener("click", (e) => e.preventDefault()));
+  });
+  await page.getByRole("link", { name: "Runs" }).focus();
+  await page.keyboard.press("Enter");
+  expect(await page.evaluate(() => (window as unknown as { rowOpened: boolean }).rowOpened)).toBe(false);
+});
+
+test("OM_21_amounts_and_holds_carry_a_provenance_label", async ({ page }) => {
+  await login(page, "usr_00001001");
+  for (const path of ["/breaks", "/approvals", `/approvals/${BY_MAKER}`, "/runs"]) {
+    await page.goto(path);
+    await expect(page.locator("[data-provenance]").first(), path).toHaveText("VERIFY");
+  }
+  await expect(page.getByText("UNLABELLED")).toHaveCount(0);
 });

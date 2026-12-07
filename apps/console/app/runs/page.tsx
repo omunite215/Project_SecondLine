@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { KeyTable } from "@/components/KeyTable";
 import { Refusal } from "@/components/Refusal";
-import { Mono, Tag, When } from "@/components/bits";
+import { Mono, Provenance, Tag, When } from "@/components/bits";
 import { api } from "@/lib/ledger";
 import { requireSession } from "@/lib/session";
 
@@ -24,7 +24,7 @@ export default async function Runs({ searchParams }: { searchParams: Promise<{ c
                 <td><Tag v={x.status} />{x.halt_reason && <span className="muted"> {x.halt_reason.toLowerCase().replaceAll("_", " ")}</span>}</td>
                 <td className="mono">{x.agent_id}</td>
                 <td><When at={x.created_at} /></td>
-                <td><span className="label">UNLABELLED</span></td>
+                <td><Provenance /></td>
               </tr>
             ))}
           </tbody>

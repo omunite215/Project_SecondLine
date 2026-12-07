@@ -1,6 +1,6 @@
 import { KeyTable } from "@/components/KeyTable";
 import { Refusal } from "@/components/Refusal";
-import { Tag, When } from "@/components/bits";
+import { Provenance, Tag, When } from "@/components/bits";
 import { api } from "@/lib/ledger";
 import { requireSession } from "@/lib/session";
 import type { BreakItem } from "@/lib/types";
@@ -21,7 +21,7 @@ export default async function Breaks({ searchParams }: { searchParams: Promise<Q
     (!q.currency || b.currency === q.currency.toUpperCase()) && (!q.opened_from || b.opened_at >= q.opened_from)) : [];
   return (
     <>
-      <h1>Breaks</h1>
+      <h1>Breaks <Provenance /></h1>
       <p className="lede">
         The operations queue: symptoms only (the ledger holds no root causes). Filters apply to this page of up to 100
         breaks. Severity and side-by-side internal / custodian evidence are <span className="label">PLANNED</span>: the review

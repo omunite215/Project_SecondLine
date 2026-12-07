@@ -16,11 +16,15 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (last && /^[A-Za-z0-9_:.-]{1,200}$/.test(last)) headers["Last-Event-ID"] = last;
   let up: Response;
   try {
-    up = await fetch(`${BASE}/review/v1/runs/${id}/events`, { headers, cache: "no-store", signal: req.signal });
+    up = await fetch(`${BASE}/review/v1/runs/${id}/events`, { headers, cache: "no-store", redirect: "error", signal: req.signal });
   } catch {
     return new Response("review API unavailable", { status: 503 });
   }
-  if (!up.ok || !up.body) return new Response(await up.text(), { status: up.status, headers: { "Content-Type": "application/json" } });
+  if (!up.ok || !up.body) {
+    // Only the status passes through; LiveTrace falls back to polling, which shows the typed refusal.
+    await up.body?.cancel().catch(() => undefined);
+    return new Response(null, { status: up.ok ? 502 : up.status });
+  }
   return new Response(up.body, {
     headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no" },
   });

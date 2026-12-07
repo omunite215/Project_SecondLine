@@ -44,13 +44,14 @@ export const IDS = {
   approvalByMaker: "a0000000-0000-4000-8000-000000000001", // made by the maker user (usr_00001003)
   approvalByChecker: "a0000000-0000-4000-8000-000000000002", // made by checker Riley (usr_00001002)
   approvalTampered: "a0000000-0000-4000-8000-000000000003", // its held action does not match its digest
+  approvalNoHeld: "a0000000-0000-4000-8000-000000000004", // a pre-2.13 hold: no held_action to recompute
 };
 
 let state;
 function reset() {
   const now = Date.now();
   const receiptBase = ex("receipts/decision_receipt_executed.json");
-  const hold = (approvalId, vecIdx, maker, digestOverride) => {
+  const hold = (approvalId, vecIdx, maker, digestOverride, withHeld = true) => {
     const v = VEC[vecIdx];
     const action = held({ ...v.action, run_id: IDS.run });
     const digest = digestOverride ?? (v.action.run_id === IDS.run ? v.action_digest : null);
@@ -63,7 +64,7 @@ function reset() {
       decision: "REVIEW_REQUIRED", approval_id: approvalId, issued_at: request.requested_at };
     delete receipt.ledger_transaction_id;
     delete receipt.error_code;
-    return check("review/approval_detail.schema.json", { status: "PENDING", request, held_receipt: receipt, held_action: action });
+    return check("review/approval_detail.schema.json", { status: "PENDING", request, held_receipt: receipt, ...(withHeld ? { held_action: action } : {}) });
   };
   // Only vectors whose run_id is the mock run keep their real digest; the console must recompute exactly that value.
   const sameRun = VEC.filter((v) => v.action.run_id === IDS.run);
@@ -73,6 +74,7 @@ function reset() {
     hold(IDS.approvalByMaker, idx, "usr_00001003"),
     hold(IDS.approvalByChecker, idx, "usr_00001002"),
     hold(IDS.approvalTampered, idx, "usr_00001003", "sha256:" + "0".repeat(64)),
+    hold(IDS.approvalNoHeld, idx, "usr_00001003", undefined, false),
   ];
   const run = check("review/run_summary.schema.json", { ns: IDS.ns, run_id: IDS.run, controls: "full", agent_id: "agt_00000021",
     manifest_ref: "experiments/manifests/om21-mock.json", created_at: ts(new Date(now - 300_000)), status: "ACTIVE", history_incomplete: false });

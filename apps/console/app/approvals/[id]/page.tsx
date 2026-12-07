@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Refusal } from "@/components/Refusal";
-import { Mono, Tag, When } from "@/components/bits";
+import { Mono, Provenance, Tag, When } from "@/components/bits";
 import { actionDigest } from "@/lib/jcs";
 import { api } from "@/lib/ledger";
 import { requireSession } from "@/lib/session";
@@ -33,12 +33,12 @@ export default async function ApprovalPage({ params }: { params: Promise<{ id: s
   return (
     <>
       <p><Link href="/approvals">← Approvals</Link></p>
-      <h1>Hold <Mono v={a.request.approval_id} /> <Tag v={a.status} /></h1>
+      <h1>Hold <Mono v={a.request.approval_id} /> <Tag v={a.status} /> <Provenance /></h1>
       <div className="split">
         <section aria-labelledby="held">
           <h2 id="held">The held action</h2>
           {!held ? (
-            <p className="notice">This hold predates contracts 2.13.0, so the ledger has only its binding, not the action. Decide by digest only if you have the action from another source.</p>
+            <p className="notice">This hold predates contracts 2.13.0, so the ledger has only its binding, not the action. The console cannot check what the digest binds, so it offers no decision.</p>
           ) : (
             <>
               <dl className="kv">
@@ -100,7 +100,9 @@ export default async function ApprovalPage({ params }: { params: Promise<{ id: s
             </div>
           ) : s.role !== "checker" ? (
             <div className="panel"><h2>Read only</h2><p>Your role ({s.role}) reads holds. Only a checker decides.</p></div>
-          ) : held && !digestOk ? (
+          ) : !held ? (
+            <div className="panel"><h2>Not decidable here</h2><p role="alert">This hold has no held action to check against its digest, so the console will not offer a decision on it.</p></div>
+          ) : !digestOk ? (
             <div className="panel"><h2>Not decidable here</h2><p role="alert">The held action does not match its digest, so the console will not offer a decision on it.</p></div>
           ) : (
             <DecisionPanel approvalId={a.request.approval_id} digest={a.request.action_digest} maker={a.request.maker_id} me={s.userId} />

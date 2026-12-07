@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { KeyTable } from "@/components/KeyTable";
 import { Refusal } from "@/components/Refusal";
-import { Mono, Tag, When } from "@/components/bits";
+import { Mono, Provenance, Tag, When } from "@/components/bits";
 import { api } from "@/lib/ledger";
 import { requireSession } from "@/lib/session";
 import type { ApprovalStatus } from "@/lib/types";
@@ -15,7 +15,7 @@ export default async function Approvals({ searchParams }: { searchParams: Promis
   const r = await api.approvals(s.token, { status, cursor: p.cursor });
   return (
     <>
-      <h1>Approvals</h1>
+      <h1>Approvals <Provenance /></h1>
       <p className="lede">
         Actions the agent proposed that policy held for a checker (maker-checker, ADR-021). A decision binds the action
         digest; a changed action needs a new hold. {s.role === "checker" ? "You can decide holds you did not make." : "Your role reads only; checkers decide."}

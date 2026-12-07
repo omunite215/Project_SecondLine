@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Refusal } from "@/components/Refusal";
-import { Mono, Tag, When } from "@/components/bits";
+import { Mono, Provenance, Tag, When } from "@/components/bits";
 import { all, api } from "@/lib/ledger";
 import { requireSession } from "@/lib/session";
 import { buildTrace, NOT_IN_VIEW, STAGES } from "@/lib/trace";
@@ -27,7 +27,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
       <h1>Run <Mono v={r.run_id} /> <Tag v={r.status} /></h1>
       <p className="lede">
         Controls <b>{r.controls}</b> · agent <span className="mono">{r.agent_id}</span> · created <When at={r.created_at} /> ·{" "}
-        provenance <span className="label" title="The run manifest's SIMULATED / SCRIPTED / REAL LLM RUN label is not in the review API">UNLABELLED</span>
+        provenance <Provenance />
         {r.halt_reason && <> · halted ({r.halt_reason.toLowerCase().replaceAll("_", " ")}) {r.halted_at && <When at={r.halted_at} />}</>}
       </p>
       {r.history_incomplete && <p className="notice">This run's history is incomplete (decisions before the decision log existed are missing).</p>}

@@ -47,10 +47,46 @@
         "WRONG_STATE",
         "NO_ACTION"
       ],
-      "description": "present only when GRADED"
+      "description": "required when GRADED, absent otherwise (no pre-grading outcome)"
     },
     "state_hash": {
-      "$ref": "../common.schema.json#/$defs/sha256_ref"
+      "$ref": "../common.schema.json#/$defs/sha256_ref",
+      "description": "final state hash; GRADED runs only"
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "GRADED"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "outcome"
+        ]
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "outcome"
+              ]
+            },
+            {
+              "required": [
+                "state_hash"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
 }

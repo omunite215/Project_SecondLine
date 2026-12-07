@@ -20,7 +20,7 @@
 **What I need back** (KG-21; approve or change in the PR):
 1. **H status vocabulary.** I added INCONCLUSIVE and NOT_ANALYZED alongside SUPPORTED and REJECTED. §27 only says "supported or rejected". Keep, rename or drop them?
 2. **Frontier risk axis.** MET-02 or MET-03? §14 leaves it open, so the draft allows both.
-3. **Split field.** A campaign carries `split`. Should a blind campaign be listable at all before unblinding?
+3. **Held-out campaigns (golden rule 5).** The draft serves eval/blind campaign runs (`/runs`) and replays only once the campaign is ANALYZED; before that the API answers 409. `campaign_run` validates only with an `outcome` when GRADED and no outcome or `state_hash` before. Should a blind campaign even be listed before unblinding?
 4. **Auth on the eval API.** The skeleton has none. The console calls it server-side. Do you want a bearer token (same realm as review?) before KG-21 ships?
 5. **Archived-run replay.** This is U10. The draft replays only GRADED runs.
 6. **Denominators and the pass^5 estimator.** These are U6. The schema only carries n_scenarios and n_runs.

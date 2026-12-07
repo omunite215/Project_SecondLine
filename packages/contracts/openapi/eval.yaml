@@ -80,6 +80,9 @@ paths:
     get:
       operationId: listCampaignRuns
       summary: Runs of a campaign; outcome only once GRADED.
+      description: >-
+        Golden rule 5: per-run results of an eval or blind campaign are served only once that campaign is ANALYZED
+        (its preregistered analysis ran); before that 409 STATE_CONFLICT. Dev campaigns are served while running.
       parameters:
         - {$ref: '#/components/parameters/CampaignId'}
         - $ref: '#/components/parameters/Cursor'
@@ -87,6 +90,7 @@ paths:
       responses:
         '200': {description: one page, content: {application/json: {schema: {$ref: '#/components/schemas/CampaignRunPage'}}}}
         '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}  # STATE_CONFLICT: eval/blind campaign not ANALYZED
   /v1/campaigns/{campaign_id}/metrics:
     get:
       operationId: getCampaignMetrics
@@ -116,6 +120,9 @@ paths:
     post:
       operationId: createReplay
       summary: Replay one GRADED run (ADR-007); the two modes are never mixed in one job.
+      description: >-
+        A run of an eval or blind campaign replays only once its campaign is ANALYZED (golden rule 5: no looking at
+        held-out runs before the frozen analysis); otherwise 409 STATE_CONFLICT.
       parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: '../eval/replay_request.schema.json'}}}}
       responses:

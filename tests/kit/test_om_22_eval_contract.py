@@ -50,6 +50,26 @@ class EvalContract(unittest.TestCase):
         for f in (C / "eval").glob("*.schema.json"):
             self.assertIn(f"eval/{f.name}", named, f.name)
 
+    def test_OM_22_no_outcome_before_graded(self):
+        from jsonschema import Draft202012Validator
+        from referencing import Registry, Resource
+        reg = Registry().with_resources((s["$id"], Resource.from_contents(s)) for s in
+                                        (json.loads(f.read_text()) for f in C.rglob("*.schema.json")) if "$id" in s)
+        schema = load("eval/campaign_run.schema.json")
+        v = Draft202012Validator(schema, registry=reg)
+        run = {k: x for k, x in load("examples/eval/campaign_run.json").items() if k != "x-validates"}
+        self.assertTrue(v.is_valid(run))
+        self.assertFalse(v.is_valid({**run, "status": "RUNNING"}))  # outcome + state_hash before grading
+        self.assertFalse(v.is_valid({k: x for k, x in run.items() if k != "outcome"}))  # GRADED needs an outcome
+        no_result = {k: x for k, x in run.items() if k not in ("outcome", "state_hash")}
+        self.assertTrue(v.is_valid({**no_result, "status": "RUNNING"}))
+
+    def test_OM_22_rule_5_held_out_runs_and_replays_wait_for_the_analysis(self):
+        for op in ("operationId: listCampaignRuns", "operationId: createReplay"):
+            block = API.split(op, 1)[1].split("operationId:", 1)[0]
+            self.assertIn("ANALYZED", block, op)
+            self.assertIn("'409'", block, op)
+
     def test_OM_22_contract_version_bumped_and_noted(self):
         self.assertTrue(re.fullmatch(r"2\.(1[4-9]|[2-9]\d)\.\d+\n?", (C / "VERSION").read_text()))
         self.assertIn("2.14.0 (OM-22", (C / "CLAUDE.md").read_text())

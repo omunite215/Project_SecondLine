@@ -42,8 +42,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 // Boot test contexts switch tracing (and so W3C propagation) off unless asked; production has it on.
 @org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability(metrics = false)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "management.tracing.sampling.probability=1.0", "management.otlp.tracing.export.enabled=true",
-        "management.otlp.tracing.endpoint=http://127.0.0.1:1/v1/traces"})
+        "management.tracing.sampling.probability=1.0", "management.otlp.tracing.export.enabled=true"})
 class OM_17_TracingExportTest {
     static final InMemorySpanExporter SPANS = InMemorySpanExporter.create();
     static final UUID RUN = UUID.fromString("44444444-4444-4444-8444-444444444444");
@@ -56,8 +55,27 @@ class OM_17_TracingExportTest {
         }
     }
 
+    /** A collector stand-in that accepts every export, so the shared BatchSpanProcessor never waits on OTLP retries. */
+    static final com.sun.net.httpserver.HttpServer COLLECTOR = collector();
+
+    static com.sun.net.httpserver.HttpServer collector() {
+        try {
+            var s = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+            s.createContext("/", ex -> {
+                ex.getRequestBody().readAllBytes();
+                ex.sendResponseHeaders(200, -1);
+                ex.close();
+            });
+            s.start();
+            return s;
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     @DynamicPropertySource
     static void config(DynamicPropertyRegistry r) {
+        r.add("management.otlp.tracing.endpoint", () -> "http://127.0.0.1:" + COLLECTOR.getAddress().getPort() + "/v1/traces");
         r.add("gateway.signing-jwk-path", TestKeys::path);
         r.add("gateway.service-jwk-path", TestKeys::servicePath);
         r.add("gateway.supervisor-jwk-path", TestKeys::supervisorPublicPath);
@@ -141,5 +159,26 @@ class OM_17_TracingExportTest {
             span.end();
         }
         assertThat(out.get("traceparent")).contains(span.context().traceId()).contains(span.context().spanId());
+    }
+
+    /** Security review: the agent is untrusted, so its trace context (ids, sampled flag, tracestate text) is ignored at the edge. */
+    @Test
+    void OM_17_agentSuppliedTraceContextIsIgnored() throws Exception {
+        SPANS.reset();
+        when(pipeline.handle(any())).thenReturn(new ToolResult(200, Contracts.MAPPER.readTree("{}"), RUN, "full"));
+        HttpHeaders h = new HttpHeaders();
+        h.setContentType(MediaType.APPLICATION_JSON);
+        h.set("Authorization", "Bearer secret.token.value");
+        h.set("traceparent", "00-1234567890abcdef1234567890abcdef-1234567890abcdef-01");
+        h.set("tracestate", "sl=SLCANARY-agent-text");
+        h.set("baggage", "root_cause=B7");
+        http.postForEntity("/v1/runs/" + RUN + "/tools/get_break", new HttpEntity<>("{\"run_id\":\"" + RUN + "\"}", h), String.class);
+        long deadline = System.nanoTime() + 12_000_000_000L;
+        while (SPANS.getFinishedSpanItems().isEmpty() && System.nanoTime() < deadline) Thread.sleep(50);
+        assertThat(SPANS.getFinishedSpanItems()).isNotEmpty().allSatisfy(s -> {
+            assertThat(s.getTraceId()).isNotEqualTo("1234567890abcdef1234567890abcdef");
+            assertThat(s.getParentSpanContext().isRemote()).isFalse();
+            assertThat(s.toString()).doesNotContain("SLCANARY").doesNotContain("root_cause");
+        });
     }
 }

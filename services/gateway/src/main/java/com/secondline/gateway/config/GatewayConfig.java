@@ -67,6 +67,14 @@ public class GatewayConfig {
         return new LedgerClient(url, new ServiceTokens(serviceKeys, clock), timeout, trace);
     }
 
+    /** OM-17 security review: inbound trace context is dropped before Spring's server observation (HIGHEST_PRECEDENCE + 1). */
+    @Bean
+    org.springframework.boot.web.servlet.FilterRegistrationBean<com.secondline.gateway.observe.UntrustedTraceContextFilter> untrustedTraceContext() {
+        var reg = new org.springframework.boot.web.servlet.FilterRegistrationBean<>(new com.secondline.gateway.observe.UntrustedTraceContextFilter());
+        reg.setOrder(org.springframework.core.Ordered.HIGHEST_PRECEDENCE);
+        return reg;
+    }
+
     /** OM-17: the current span's W3C context for ledger calls; no tracer (or no span) = no headers. */
     @Bean
     com.secondline.gateway.client.TraceHeaders traceHeaders(

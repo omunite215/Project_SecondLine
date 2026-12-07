@@ -130,7 +130,7 @@ public class LedgerClient {
     private LedgerResponse call(HttpRequest.Builder req, String what, UUID ns) {
         try {
             trace.inject((k, v) -> {
-                if (("traceparent".equals(k) || "tracestate".equals(k)) && v != null && v.length() <= 512) req.setHeader(k, v);
+                if ("traceparent".equals(k) && v != null && v.length() <= 64) req.setHeader(k, v); // never tracestate (free text)
             });
         } catch (RuntimeException e) {
             // tracing never changes an outcome: the call goes out untraced

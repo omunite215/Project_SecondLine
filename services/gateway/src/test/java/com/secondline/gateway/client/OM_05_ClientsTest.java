@@ -316,6 +316,7 @@ class OM_05_ClientsTest {
                 h -> {
                     h.accept("traceparent", "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01");
                     h.accept("baggage", "run_id=x"); // free-form: never forwarded
+                    h.accept("tracestate", "sl=free-text"); // vendor free text: never forwarded
                     h.accept("Authorization", "Bearer forged"); // a hook can't replace the service token
                 });
         ledger.reply = new StubServer.Reply(200, "{\"receipt\":1}", 0);
@@ -324,7 +325,7 @@ class OM_05_ClientsTest {
         traced.postAction(NS, action, DECISION, HASH);
         StubServer.Seen s = ledger.seen.get(0);
         assertThat(s.headers().get("Traceparent")).containsExactly("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01");
-        assertThat(s.headers()).doesNotContainKey("Baggage");
+        assertThat(s.headers()).doesNotContainKey("Baggage").doesNotContainKey("Tracestate");
         assertThat(s.headers().get("Authorization")).hasSize(1).allMatch(a -> !a.contains("forged"));
     }
 }

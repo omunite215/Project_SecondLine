@@ -4,7 +4,8 @@ import java.util.function.BiConsumer;
 
 /**
  * OM-17 §18: W3C trace context for outgoing ledger calls (the JDK HttpClient isn't instrumented). LedgerClient forwards
- * only {@code traceparent} and {@code tracestate}: never baggage (free-form) and never a header it sets itself.
+ * only {@code traceparent} (ids + flags), never tracestate or baggage (free text) or a header it sets itself. The
+ * context is always the gateway's own: inbound agent trace headers are dropped by UntrustedTraceContextFilter.
  */
 @FunctionalInterface
 public interface TraceHeaders {

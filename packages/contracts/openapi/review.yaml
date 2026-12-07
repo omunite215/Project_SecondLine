@@ -23,20 +23,22 @@ paths:
       responses:
         '200': {description: reviewer token, content: {application/json: {schema: {$ref: '../review/login_response.schema.json'}}}}
         '403': {$ref: '#/components/responses/error403'}
+        '422': {$ref: '#/components/responses/error422'}
   /review/v1/runs:
     get:
       operationId: review_list_runs
-      summary: Agent runs, newest first (items = run summaries)
+      summary: Agent runs, newest first (items = review/run_summary)
       parameters: [{$ref: '#/components/parameters/ns'}, {$ref: '#/components/parameters/limit'}, {$ref: '#/components/parameters/cursor'}]
       responses: {'200': {$ref: '#/components/responses/page'}, '403': {$ref: '#/components/responses/error403'}, '422': {$ref: '#/components/responses/error422'}}
   /review/v1/runs/{run_id}:
     get:
       operationId: review_get_run
-      summary: One run (ns, controls, agent_id, status, halt fields, history_incomplete)
+      summary: One run (review/run_summary)
       parameters: [{$ref: '#/components/parameters/runId'}]
       responses:
-        '200': {description: run, content: {application/json: {schema: {type: object}}}}
+        '200': {description: run, content: {application/json: {schema: {$ref: '../review/run_summary.schema.json'}}}}
         '403': {$ref: '#/components/responses/error403'}
+        '422': {$ref: '#/components/responses/error422'}
   /review/v1/runs/{run_id}/receipts:
     get:
       operationId: review_list_receipts
@@ -60,10 +62,12 @@ paths:
       responses:
         '200': {description: event stream, content: {text/event-stream: {schema: {type: string}}}}
         '403': {$ref: '#/components/responses/error403'}
+        '422': {$ref: '#/components/responses/error422'}
+        '503': {description: 'RETRYABLE_UNAVAILABLE - too many open streams; use the polling pages', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
   /review/v1/breaks:
     get:
       operationId: review_list_breaks
-      summary: "A namespace's breaks (symptoms only - status, state_version, ids; the ledger holds no truth)"
+      summary: "A namespace's breaks by id (items = review/break_item, symptoms only; the ledger holds no truth)"
       parameters: [{$ref: '#/components/parameters/ns'}, {$ref: '#/components/parameters/limit'}, {$ref: '#/components/parameters/cursor'}]
       responses: {'200': {$ref: '#/components/responses/page'}, '403': {$ref: '#/components/responses/error403'}, '422': {$ref: '#/components/responses/error422'}}
   /review/v1/approvals:

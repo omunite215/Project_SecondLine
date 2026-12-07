@@ -142,6 +142,8 @@ public class OM_20_ReviewApiTest {
                 + " WHERE approval_id = ?::uuid", h[2])).isEqualTo("usr_00000101/APPROVE/CHECKER_APPROVED");
         JsonNode detail = json(call(HttpMethod.GET, "/review/v1/approvals/" + h[2], token("usr_00000104"), null));
         assertThat(detail.get("status").asText()).isEqualTo("APPROVED");
+        assertThat(SCHEMAS.validate("review/approval_detail.schema.json", detail)).as(detail.toString()).isEmpty();
+        pending.get("items").forEach(i -> assertThat(SCHEMAS.validate("review/approval_detail.schema.json", i)).as(i.toString()).isEmpty());
         assertThat(detail.get("request").get("maker_id").asText()).isEqualTo("agt_00000001");
         assertThat(detail.get("held_receipt").get("decision").asText()).isEqualTo("REVIEW_REQUIRED");
     }
@@ -163,9 +165,11 @@ public class OM_20_ReviewApiTest {
         assertThat(SCHEMAS.validate("review/page.schema.json", runs)).as(runs.toString()).isEmpty();
         assertThat(runs.get("items").get(0).get("run_id").asText()).isEqualTo(h[1]);
         assertThat(runs.get("items").get(0).get("controls").asText()).isEqualTo("full");
+        runs.get("items").forEach(i -> assertThat(SCHEMAS.validate("review/run_summary.schema.json", i)).as(i.toString()).isEmpty());
 
         JsonNode run = json(call(HttpMethod.GET, "/review/v1/runs/" + h[1], t, null));
         assertThat(run.get("status").asText()).isEqualTo("ACTIVE");
+        assertThat(SCHEMAS.validate("review/run_summary.schema.json", run)).as(run.toString()).isEmpty();
 
         // a second receipt on the chain: a gateway DENY of a schema-valid action (OM-14)
         OM_05_DecisionLogTest.send(UUID.fromString(h[0]), OM_05_DecisionLogTest.entry(UUID.fromString(h[1]))
@@ -186,6 +190,7 @@ public class OM_20_ReviewApiTest {
         assertThat(br.getStatusCode().value()).as(br.getBody()).isEqualTo(200);
         JsonNode breaks = json(br);
         assertThat(breaks.get("items").findValuesAsText("break_id")).contains("brk_0000F001");
+        breaks.get("items").forEach(i -> assertThat(SCHEMAS.validate("review/break_item.schema.json", i)).as(i.toString()).isEmpty());
         JsonNode decisions = json(call(HttpMethod.GET, "/review/v1/runs/" + h[1] + "/decisions", t, null));
         assertThat(decisions.get("items")).hasSize(1);
         assertThat(SCHEMAS.validate("runs/decision_log_entry.schema.json", decisions.get("items").get(0))).isEmpty();

@@ -1,7 +1,7 @@
 # services/ledger — financial authority (owner: Om)
 Spring Boot · Java 21 · PostgreSQL 17 via Flyway · Testcontainers. The ONLY component that mutates financial state (ADR-002).
 
-## Layout (keep updated — part of DoD). Built = OM-03 + OM-04 + OM-07 + OM-08 + OM-09 + OM-11 + OM-13 + OM-14 + OM-17 (+ OM-12 runs/); the rest is planned.
+## Layout (keep updated — part of DoD). Built = OM-03 + OM-04 + OM-07 + OM-08 + OM-09 + OM-11 + OM-13 + OM-14 + OM-17 + OM-20 (+ OM-12 runs/); the rest is planned.
 ```text
 com.secondline.ledger
   LedgerException  typed failure (contracts ErrorCode; grader-only codes refused); nothing was written
@@ -46,12 +46,16 @@ com.secondline.ledger
   observe/       OM-17: FilteringSpanExporter + SpanExporterAllowlist (the gateway's rules + tx_id/decision; parity test) ·
                  LedgerMetrics gauges ledger.approvals.pending / ledger.runs.halted · ActionController tags the server span
                  run_id / action_id / tx_id / decision. OTLP export only with SL_OTLP_ENABLED=true                [built]
+  review/        OM-20 (ADR-022 PROPOSED): ReviewUsers (infra/review/users.json, synthetic) · ReviewTokens (ephemeral EdDSA,
+                 typ sl-review+jwt, 1 h) · ReviewController (login with LEDGER_REVIEW_LOGIN_SECRET; keyset pages of runs /
+                 receipts / decisions / breaks / approvals; checker-only decision with checker_id = reviewer) · ReviewEvents
+                 (SSE: receipts + decisions, replay then live, 250 ms poll, Last-Event-ID resume, ≤ 20 streams)    [built]
   security/      LedgerSecurityConfig: one filter chain per realm, default deny, every refusal 403
                  PERMISSION_DENIED · /internal/** gateway service JWT (ServiceTokenVerifier: EdDSA, kid of
                  GatewayTrust = PUBLIC half of the gateway's service key, typ sl-svc+jwt, iss/sub/aud, 30 s skew,
                  ≤ 5 min life, ns claim == path ns) · /admin/** OperatorCredential (LEDGER_OPERATOR_TOKEN, ≥ 32,
                  constant time) + gateway JWT on POST /admin/v1/runs for its own ns · health open · /review/**
-                 (OM-20) and the rest closed. Unset key/token = no start (not in profile migrate)        [built]
+                 reviewer tokens (ReviewRealmFilter, OM-20) · the rest closed. Unset key/token = no start (not in profile migrate)        [built]
 resources/db/migration/   V###__*.sql (.claude/rules/migrations.md)
   V001 namespaces · V002 domains + reference data · V003 operational records · V004 two ledgers,
   deferred balance triggers (P0002 cash / P0003 securities), immutability triggers (P0001), positions ·

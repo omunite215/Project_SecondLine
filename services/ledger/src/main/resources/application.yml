@@ -22,6 +22,10 @@ ledger:
   outbox:
     kafka-bootstrap: ${LEDGER_KAFKA_BOOTSTRAP:}
     poll-ms: ${LEDGER_OUTBOX_POLL_MS:200}
+  # OM-20 / ADR-022: review realm. No users file or no secret = every review login refused (the rest runs).
+  review:
+    users-path: ${LEDGER_REVIEW_USERS_PATH:}
+    login-secret: ${LEDGER_REVIEW_LOGIN_SECRET:}
 management:
   # OM-17: OTLP export to the collector, off unless SL_OTLP_ENABLED=true (as the gateway). Exporter = Spring bean →
   # observe/SpanExporterAllowlist; metrics pushed, never scraped (health stays the only exposure).

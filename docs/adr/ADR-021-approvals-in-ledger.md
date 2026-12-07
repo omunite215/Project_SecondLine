@@ -58,3 +58,7 @@ whether an approval can be reused. ADR-014 makes BOOKING_CORRECTION and CORPORAT
 T-SEC-04: expired approval, changed payload, bumped state_version ⇒ no commit (APPROVAL_EXPIRED / STATE_CONFLICT);
 same-identity approval rejected; an approval commits once (second use ⇒ REVIEW_REQUIRED again); off/monitor never
 hold. Gateway e2e: full → OPA REVIEW_REQUIRED → 202 + approval_id → checker approves → re-propose → commit.
+
+**Update (2026-12-06, OM-20):** ADR-022 (PROPOSED) adds `POST /review/v1/approvals/{approval_id}/decision`, where
+`checker_id` must equal the authenticated reviewer (checker role). The admin route stays for scripted harness runs
+only (results labelled SCRIPTED).

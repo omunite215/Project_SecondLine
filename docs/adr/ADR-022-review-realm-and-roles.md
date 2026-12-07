@@ -50,6 +50,12 @@ taken on the operator credential. §25 U4 (the role matrix) is open.
 - Risk: one shared login secret is not identity proofing. This is fine for a local, synthetic, single-operator demo,
   and must not be described as access control for real users.
 
+- Risks accepted for the local build (OM-20 reviews):
+  - `POST /review/v1/login` is not throttled. The secret is high-entropy (≥ 32 chars, random from bootstrap).
+  - An open SSE stream isn't re-checked against token expiry or user removal. It ends after at most 30 min.
+  - `manifest_ref` is shown to every reviewer, so runners must use split-neutral manifest names. Otherwise a blind
+    run's split could be read off the console (leakage audit; KG-15 to confirm).
+
 ## Verification
 OM-20 tests:
 - login is refused without the secret or for an unknown user;

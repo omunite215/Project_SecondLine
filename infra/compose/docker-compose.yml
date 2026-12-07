@@ -94,6 +94,9 @@ services:
       # OM-14 (ADR-018): receipt/checkpoint signing key (private; make bootstrap) and where checkpoints are anchored
       SL_RECEIPT_SIGNING_JWK_PATH: /run/secrets/receipt-signing.jwk
       SL_RECEIPT_ANCHOR_DIR: /anchors
+      # OM-20 / ADR-022: review realm (console). Synthetic users + the dev login secret.
+      LEDGER_REVIEW_USERS_PATH: /run/review/users.json
+      LEDGER_REVIEW_LOGIN_SECRET: ${LEDGER_REVIEW_LOGIN_SECRET:?run make bootstrap}
       # OM-17: OTLP traces + metrics to the collector; `make up` sets SL_OTLP_ENABLED=true when the obs profile runs.
       SL_OTLP_ENABLED: ${SL_OTLP_ENABLED:-false}
       SL_OTLP_TRACES_URL: http://otel-collector:4318/v1/traces
@@ -102,6 +105,7 @@ services:
       - ../../secrets/gateway-service.pub.jwk:/run/secrets/gateway-service.pub.jwk:ro
       - ../../secrets/receipt-signing.jwk:/run/secrets/receipt-signing.jwk:ro
       - ../../experiments/anchors:/anchors
+      - ../review/users.json:/run/review/users.json:ro
     ports: ["127.0.0.1:8081:8081"]
     mem_limit: 768m
     healthcheck:

@@ -217,7 +217,8 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - done: clean clone → demo in ≤ 10 min on the demo machine; demo-test green twice in a row.
 
 ### OM-24 · Architecture, threat model & runbooks
-- meta: P1 | M-5 | 1.5d | mcs=0.75d | deps: OM-18 | status: todo
+- meta: P1 | M-5 | 1.5d | mcs=0.75d | deps: OM-18 | status: review
 - refs: §7 §11 §12 §21 | REQ-015 | T-DOC-01 | SEC-01..14 | NFR-05
 - build: ARCHITECTURE.md (as-built diagram, trust boundaries, data flows, real-vs-stub table), docs/security-threat-model.md (SEC-01..14 → control → test → result), docs/runbooks.md (setup, reset, relay-crash recovery, key rotation, chaos reruns), OpenAPI links.
 - done: every SEC row cites a test ID + outcome or an explicit gap; the claims rule passes.
+- evidence: ARCHITECTURE.md (as-built diagram, trust boundaries, write path, real/stub/planned table), docs/security-threat-model.md (SEC-01..14 → control → named tests → result → gap with owning card), docs/runbooks.md (setup + known failures, reset, outbox relay recovery, key rotation, chaos/load reruns, halts); tests/kit/test_om_24_threat_model.py (14 rows, every cited test exists, claims rule); make kit-check OK

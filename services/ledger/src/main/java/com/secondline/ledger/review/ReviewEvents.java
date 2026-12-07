@@ -31,6 +31,8 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  * the resume cursor `<receipt seq>_<last decision id | 0>`. One poll every 250 ms per stream (SIMULATED latency
  * target < 1 s locally; no SLA), heartbeat comment every 15 s, 30 min per stream, at most 20 streams.
  */
+// web-only: its dependencies are not loaded by the one-shot migrator (profile migrate, no web server; OM-19)
+@org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication(type = org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication.Type.SERVLET)
 @RestController
 public class ReviewEvents {
     static final long POLL_MS = 250;

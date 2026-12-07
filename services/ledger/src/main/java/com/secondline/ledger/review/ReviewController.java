@@ -198,7 +198,7 @@ public class ReviewController {
         ObjectNode out = Contracts.MAPPER.createObjectNode();
         out.put("status", approvals.status(ns, approvalId, null).get("status").asText());
         jdbc.sql("SELECT approval_id, action_id, action_digest, evidence_versions::text, state_version, maker_id, requested_at, expires_at,"
-                        + " receipt FROM ledger.approval_requests WHERE ns = ? AND approval_id = ?")
+                        + " receipt, held_action::text FROM ledger.approval_requests WHERE ns = ? AND approval_id = ?")
                 .params(ns, approvalId).query((rs, i) -> {
                     ObjectNode req = out.putObject("request").put("approval_id", rs.getString(1)).put("action_id", rs.getString(2))
                             .put("action_digest", rs.getString(3));
@@ -206,6 +206,7 @@ public class ReviewController {
                     req.put("state_version", rs.getLong(5)).put("maker_id", rs.getString(6))
                             .put("requested_at", rs.getTimestamp(7).toInstant().toString()).put("expires_at", rs.getTimestamp(8).toInstant().toString());
                     out.set("held_receipt", CanonicalJson.parse(rs.getString(9)));
+                    heldAction(rs.getString(10), rs.getString(3)).ifPresent(a -> out.set("held_action", a));
                     return 1;
                 }).optional().orElseThrow(ReviewController::unknown);
         jdbc.sql("SELECT approval_id, action_digest, checker_id, decision, reason_code, decided_at FROM ledger.approval_decisions"
@@ -215,6 +216,17 @@ public class ReviewController {
                         .put("reason_code", rs.getString(5)).put("decided_at", rs.getTimestamp(6).toInstant().toString()))
                 .optional();
         return out;
+    }
+
+    /** OM-21 / SEC-10: the held action's digest fields, served only if they still re-digest to the bound action_digest. */
+    static java.util.Optional<JsonNode> heldAction(String stored, String digest) {
+        if (stored == null) return java.util.Optional.empty(); // held before contracts 2.13.0
+        JsonNode a = CanonicalJson.parse(stored);
+        if (!digest.equals(com.secondline.contracts.ActionDigest.of(a))) {
+            org.slf4j.LoggerFactory.getLogger(ReviewController.class).warn("held_action does not match action_digest; not served");
+            return java.util.Optional.empty();
+        }
+        return java.util.Optional.of(com.secondline.contracts.ActionDigest.bound(a));
     }
 
     private UUID nsOfApproval(UUID approvalId) {

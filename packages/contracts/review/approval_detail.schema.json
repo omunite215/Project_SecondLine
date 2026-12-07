@@ -26,6 +26,10 @@
     },
     "decision": {
       "$ref": "../approvals/approval_decision.schema.json"
+    },
+    "held_action": {
+      "$ref": "held_action.schema.json",
+      "description": "absent for holds made before contracts 2.13.0"
     }
   }
 }

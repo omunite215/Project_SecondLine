@@ -85,11 +85,11 @@ public class JdbcApprovals implements Approvals {
         }
         jdbc.sql("""
                         INSERT INTO ledger.approval_requests (ns, approval_id, run_id, action_id, break_id, action_digest,
-                            evidence_versions, state_version, maker_id, requested_at, expires_at, receipt)
-                        VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?)""")
+                            evidence_versions, state_version, maker_id, requested_at, expires_at, receipt, held_action)
+                        VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?::jsonb)""")
                 .params(c.ns(), approvalId, c.runId(), UUID.fromString(c.action().actionId()), c.brk().id(), digest,
                         versions.toString(), c.brk().stateVersion(), c.agentId(), Timestamp.from(now), Timestamp.from(now.plus(TTL)),
-                        CanonicalJson.canonicalize(receipt))
+                        CanonicalJson.canonicalize(receipt), CanonicalJson.canonicalize(ActionDigest.bound(c.raw())))
                 .update();
         return (ObjectNode) CanonicalJson.parse(CanonicalJson.canonicalize(receipt));
     }

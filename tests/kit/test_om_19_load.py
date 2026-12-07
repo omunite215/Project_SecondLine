@@ -14,7 +14,6 @@ FIX = json.loads((ROOT / "infra/k6/fixtures.json").read_text())
 LOAD_JS = (ROOT / "infra/k6/load.js").read_text()
 MAKE = (ROOT / "Makefile").read_text()
 COMPOSE = (ROOT / "infra/compose/docker-compose.yml").read_text()
-MAKEFILE = (ROOT / "Makefile").read_text()
 TOOLS = set(json.loads((ROOT / "packages/contracts/tools/INDEX.json").read_text())["tools"])
 
 
@@ -26,6 +25,20 @@ class Harness(unittest.TestCase):
         for name, body in FIX["tools"].items():
             self.assertEqual(body["run_id"], "__RUN__", name)  # the run comes from the token's run, per call
             self.assertNotIn("agent_explanation", body, name)
+
+    def test_OM_19_every_call_names_data_the_bundle_has_and_a_routed_tool(self):
+        # The first 2-minute run answered 403 on read_fx_snapshot / read_reference_data (the bundle had no rate and
+        # no such record) and 503 on get_action_status (not routed yet): a mix must measure answers, not refusals.
+        b, tools = FIX["bundle"], FIX["tools"]
+        fx = tools["read_fx_snapshot"]
+        self.assertIn((fx["base"], fx["quote"], fx["as_of_date"]),
+                      {(r["base"], r["quote"], r["as_of"]) for r in b["fx_rates"]})
+        known = {c["counterparty_id"] for c in b["counterparties"]} | {e["record_id"] for e in b["evidence"]
+                                                                      if e.get("kind") == "SSI_RECORD"}
+        self.assertIn(tools["read_reference_data"]["record_id"], known)
+        routes = (ROOT / "services/gateway/src/main/java/com/secondline/gateway/route/ToolRoutes.java").read_text()
+        for name in FIX["episode"]:
+            self.assertNotRegex(routes, rf'"{name}" -> unrouted', name)
 
     def test_OM_19_fixtures_carry_no_truth_or_canary(self):
         text = json.dumps(FIX)
@@ -61,7 +74,7 @@ class SecretMounts(unittest.TestCase):
         for m in mounts:
             self.assertRegex(m, r"read_only: true|:ro\b", m)
             self.assertNotIn("create_host_path", m, m)
-        up = re.search(r"^up:.*?(?=^\S)", MAKEFILE, re.M | re.S).group(0)
+        up = re.search(r"^up:.*?(?=^\S)", MAKE, re.M | re.S).group(0)
         self.assertIn("scripts/check_secrets.py", up)
 
     def test_OM_19_preflight_refuses_a_missing_or_directory_key(self):

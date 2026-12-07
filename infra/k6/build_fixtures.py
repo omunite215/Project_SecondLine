@@ -23,14 +23,19 @@ RUN, UUID_SLOT = "__RUN__", "__UUID__"
 
 # example id → minimal-bundle id (the bundle has one break, one trade, three evidence records, one instrument)
 IDS = {"brk_0000AB12": "brk_0000F001", "trd_00004521": "trd_0000B001", "ev_00000017": "evd_0000E001",
-       "XS0000000017": "XS0000000012"}
+       "XS0000000017": "XS0000000012",
+       "ssi_0000US01": "cpt_0000H001"}  # read_reference_data: the bundle's counterparty (it has no SSI record)
+# The minimal bundle has no FX rate; read_fx_snapshot needs one for the example's pair and date, or it is a 403.
+FX_RATE = {"rate_id": "fxr_0000K001", "base": "EUR", "quote": "USD", "rate": "1.0850", "source": "synthetic",
+           "as_of": "2026-03-02"}
 PER_CALL_UUIDS = ("action_id", "request_id", "idempotency_key")
 
-# One episode = the reads an investigator makes, one escalation, then a status check (all §10 tool names).
+# One episode = the reads an investigator makes, then one escalation (all §10 tool names). get_action_status is
+# left out until the gateway routes it (ToolRoutes: "pending OM-14"); an unrouted tool only measures a 503.
 EPISODE = ["list_breaks", "get_break", "read_trade", "read_bookings", "read_custodian_statement", "read_evidence",
            "read_settlement_status", "read_positions", "read_fx_snapshot", "read_reference_data",
            "get_break", "read_evidence", "read_bookings", "read_custodian_statement",
-           "escalate_break", "get_action_status"]
+           "escalate_break"]
 
 
 def rewrite(v):
@@ -56,6 +61,7 @@ def main() -> int:
 
     bundle = json.loads((C / "examples/scenario/world_bundle_minimal.json").read_text())
     bundle.pop("x-validates", None)
+    bundle["fx_rates"] = [FX_RATE]
     check("scenario/world_bundle.schema.json", bundle)
 
     tools = {}

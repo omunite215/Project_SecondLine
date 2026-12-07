@@ -89,7 +89,16 @@
     "version": 1
    }
   ],
-  "fx_rates": [],
+  "fx_rates": [
+   {
+    "as_of": "2026-03-02",
+    "base": "EUR",
+    "quote": "USD",
+    "rate": "1.0850",
+    "rate_id": "fxr_0000K001",
+    "source": "synthetic"
+   }
+  ],
   "institutions": [
    {
     "institution_id": "ins_0000G001",
@@ -193,8 +202,7 @@
   "read_evidence",
   "read_bookings",
   "read_custodian_statement",
-  "escalate_break",
-  "get_action_status"
+  "escalate_break"
  ],
  "label": "SCRIPTED",
  "run_request": {
@@ -219,10 +227,6 @@
    "run_id": "__RUN__",
    "tool_schema_version": "1.0",
    "type": "ESCALATE"
-  },
-  "get_action_status": {
-   "action_id": "__UUID__",
-   "run_id": "__RUN__"
   },
   "get_break": {
    "break_id": "brk_0000F001",
@@ -255,7 +259,7 @@
    "run_id": "__RUN__"
   },
   "read_reference_data": {
-   "record_id": "ssi_0000US01",
+   "record_id": "cpt_0000H001",
    "run_id": "__RUN__"
   },
   "read_settlement_status": {

@@ -39,6 +39,14 @@ def secs(duration: str) -> float:
     return float(duration[:-1]) * {"s": 1, "m": 60, "h": 3600}[duration[-1]]
 
 
+def mix() -> str:
+    """The episode as counts per kind, from the fixtures themselves (never a hand-kept description)."""
+    ep = json.loads((ROOT / "infra/k6/fixtures.json").read_text())["episode"]
+    reads = sum(1 for n in ep if n.startswith(("read_", "get_", "list_")))
+    rest = [n for n in ep if not n.startswith(("read_", "get_", "list_"))]
+    return ", ".join([f"{reads} reads"] + [f"{rest.count(n)} {n}" for n in dict.fromkeys(rest)])
+
+
 def main() -> int:
     runs = [json.loads(f.read_text()) for f in sorted(RUNS.glob("load-*.json"))]
     runs.sort(key=lambda d: (d["vus"], MODES.index(d["controls"]) if d["controls"] in MODES else 9))
@@ -50,13 +58,14 @@ def main() -> int:
          "(VERIFY: Kunal runs `make test-load` and adds his section).", "",
          "## Environment", "",
          f"- Host: {cpu()}, {os.cpu_count()} logical CPUs, {mem()}; {platform.system()} {platform.release()}",
-         "- Stack: `make up PROFILES=\"core app\"` with the compose mem_limits (ledger and gateway at 768 MB each, JVM -Xmx512m).",
+         "- Stack: the compose `core` + `app` services with their mem_limits (ledger and gateway at 768 MB each, JVM -Xmx512m),",
+         "  started by `make up PROFILES=\"core app\"` or as a side-by-side `docker compose -p <name>` project (runbooks §2).",
          "  Other projects' containers were also running on the host, so the numbers include that contention.",
          f"- Commit `{commit}`, generated {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}; raw k6 summaries in "
          "`experiments/runs/load/` (gitignored)",
          "- Load: k6 `constant-vus`. Each VU runs agent runs back to back. A run creates a namespace, loads the minimal world",
          "  bundle, creates a run in the given controls mode, then makes the fixed episode of tool calls through the gateway",
-         "  (`infra/k6/fixtures.json`: 14 reads, 1 escalate_break, 1 get_action_status). Parallel runs = VUs, each in its own namespace.",
+         f"  (`infra/k6/fixtures.json`: {mix()}). Parallel runs = VUs, each in its own namespace.",
          "- Latency = the client-side round trip for one tool call through the gateway (k6 `http_req_duration`), so it includes",
          "  the Docker bridge hop. The gateway's own on-path histogram (`gateway.onpath`, the H2 source) is not used here.",
          "",

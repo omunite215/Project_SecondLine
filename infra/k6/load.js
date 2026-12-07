@@ -12,10 +12,12 @@ const GATEWAY = __ENV.GATEWAY_URL || 'http://gateway:8080';
 const CONTROLS = __ENV.CONTROLS || 'full';
 const LEDGER_OP = __ENV.LEDGER_OPERATOR_TOKEN;
 const GATEWAY_OP = __ENV.GATEWAY_OPERATOR_TOKEN;
+const VUS = Number(__ENV.VUS || 50);
+const DURATION = __ENV.DURATION || '2m';
 
 export const options = {
   scenarios: {
-    runs: { executor: 'constant-vus', vus: Number(__ENV.VUS || 50), duration: __ENV.DURATION || '2m' },
+    runs: { executor: 'constant-vus', vus: VUS, duration: DURATION },
   },
   summaryTrendStats: ['p(50)', 'p(95)', 'p(99)', 'max', 'count'],
   // Never fail the run on a number: this test measures, it does not assert an SLA.
@@ -70,10 +72,8 @@ export default function () {
   const token = run.json('token');
   setupMs.add(Date.now() - t0);
 
-  let lastAction = null;
   for (const name of F.episode) {
     let body = fill(F.tools[name], runId);
-    if (name === 'get_action_status' && lastAction) body.action_id = lastAction;
     const r = json('POST', `${GATEWAY}/v1/runs/${runId}/tools/${name}`, body, token);
     toolMs.add(r.timings.duration, { tool: name, controls: CONTROLS });
     perTool[name].add(r.timings.duration);
@@ -81,14 +81,13 @@ export default function () {
     const ok = (EXPECTED[name] || [200]).includes(r.status);
     unexpected.add(!ok);
     if (!ok) warnOnce(`${name}: ${r.status} ${String(r.body).slice(0, 200)}`);
-    if (name === 'escalate_break') lastAction = body.action_id;
   }
   episodes.add(1);
 }
 
 export function handleSummary(data) {
-  const out = { label: 'SIMULATED', mix: F.label, controls: CONTROLS, vus: options.scenarios.runs.vus,
-    duration: options.scenarios.runs.duration, calls_per_episode: F.episode.length, metrics: {} };
+  const out = { label: 'SIMULATED', mix: F.label, controls: CONTROLS, vus: VUS,
+    duration: DURATION, calls_per_episode: F.episode.length, metrics: {} };
   for (const [k, v] of Object.entries(data.metrics)) {
     if (k.startsWith('tool_') || k.startsWith('run_setup') || k === 'episodes_completed' || k === 'http_req_failed') out.metrics[k] = v.values;
   }

@@ -169,11 +169,12 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 ## M-5 Product & hardening
 
 ### OM-17 · Observability stack & dashboards
-- meta: P1 | M-5 | 2d | mcs=0.5d | deps: OM-05, OM-13 | status: todo
+- meta: P1 | M-5 | 2d | mcs=0.5d | deps: OM-05, OM-13 | status: review
 - refs: §7 §17 §18 | REQ-014 | T-SWE-01 | NFR-10 | MET-09 MET-10
 - build: OTel Java agent on ledger + gateway; infra/observability/otel-collector.yaml → Jaeger (traces) + Prometheus; Grafana provisioned dashboards: gateway on-path p50/p95/p99 by tool × controls, deny rate by reason, approvals pending, outbox backlog/age, consumer lag + detection delay (KG-11/KG-13 metrics), halts; trace attributes run_id / action_id / tx_id. MCS: Jaeger + one dashboard.
 - done: one run traceable agent → mcp → gateway → ledger → outbox → supervisor in Jaeger; dashboards load from provisioning on a fresh `make up PROFILES="core app obs"`.
 - notes: from the OM-15 leakage audit: when this card adds a span exporter (OTLP), (1) build it only as a Spring bean so SpanExporterAllowlist wraps it (no SpanProcessor / SdkTracerProvider with an inline exporter; add a test that fails otherwise); (2) filter Resource to service.name and pin span/event NAME shapes in a test (FilteringSpanExporter filters attributes, links and status, not names or resource).
+- evidence: gateway suite 137 (1 pre-existing timing flake OM_05_ledgerDownOr5xxOrSlowIsRetryableUnavailable, 2/12 class runs) incl. OM_17_TracingExportTest 6; ledger suite 365 green incl. OM_17_TraceAcrossServicesTest (one trace id gateway→ledger, action tags, gauges); kit test_om_17_observability 8; live: Grafana provisions sl-overview (9 panels) + datasources on a fresh start. VERIFY: full make up PROFILES='core app obs' + make obs-check (didn't fit in 5.8 GB WSL). PARTLY MET: agent/MCP/supervisor hops PLANNED
 
 ### OM-18 · Chaos & fault-injection matrix
 - meta: P1 | M-5 | 2.5d | mcs=1d | deps: OM-13, OM-12, OM-10 | status: todo

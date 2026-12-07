@@ -13,7 +13,7 @@ const SENTENCE: Record<ErrorCode, string> = {
   DOMAIN_INVALID: "The request was malformed or failed a domain check. Nothing was changed.",
   INSUFFICIENT_EVIDENCE: "The cited evidence does not support the claimed reason.",
   RUN_HALTED: "The run is halted. No further actions are accepted for it.",
-  RETRYABLE_UNAVAILABLE: "The ledger is unavailable or did not answer with a contract error. Nothing is assumed; try again.",
+  RETRYABLE_UNAVAILABLE: "The service is unavailable or did not answer with a contract error. Nothing is assumed; try again.",
 };
 
 export function explain(code: ErrorCode): string {
@@ -35,5 +35,5 @@ export function parseError(status: number, body: string): Refusal {
   } catch {
     /* not JSON: fall through */
   }
-  return { status, error_code: "RETRYABLE_UNAVAILABLE", message: `the ledger answered HTTP ${status} without a contract error body` };
+  return { status, error_code: "RETRYABLE_UNAVAILABLE", message: `the API answered HTTP ${status} without a contract error body` };
 }

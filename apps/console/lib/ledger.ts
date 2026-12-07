@@ -1,40 +1,12 @@
 import "server-only";
-// OM-21: the console's only way to the review API (OM-20, ADR-022). Server-side, bearer from the session cookie, hard
-// timeout (headers and body), and every failure becomes a typed Refusal (lib/errors.ts). A 403 stays an inline refusal:
-// the realm answers 403 for unknown ids and refused decisions too, so it is not a sign-out signal.
-import { parseError, type Refusal } from "./errors";
+// OM-21: the console's only way to the review API (OM-20, ADR-022): bearer from the session cookie, fail-closed call
+// from lib/http.ts.
+import { makeCall, q, type Result } from "./http";
 import type { ApprovalDetail, BreakItem, DecisionLogEntry, DecisionReceipt, LoginResponse, Page, RunSummary } from "./types";
 
+export type { Result } from "./http";
 export const BASE = process.env.SL_REVIEW_API_URL ?? "http://127.0.0.1:8081";
-const TIMEOUT_MS = 8000;
-
-export type Result<T> = { ok: true; value: T } | { ok: false; refusal: Refusal };
-
-export async function call<T>(method: "GET" | "POST", path: string, token: string | null, body?: unknown): Promise<Result<T>> {
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (token) headers.Authorization = `Bearer ${token}`;
-  if (body !== undefined) headers["Content-Type"] = "application/json";
-  let res: Response;
-  let text: string;
-  try {
-    res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body),
-      cache: "no-store", redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS) });
-    text = await res.text(); // the timeout covers the body too; a stall or reset here is the same refusal
-  } catch {
-    return { ok: false, refusal: { status: 0, error_code: "RETRYABLE_UNAVAILABLE", message: "the review API did not answer" } };
-  }
-  if (!res.ok) return { ok: false, refusal: parseError(res.status, text) };
-  try {
-    return { ok: true, value: JSON.parse(text) as T };
-  } catch {
-    return { ok: false, refusal: parseError(502, text) };
-  }
-}
-
-const q = (p: Record<string, string | undefined>) => {
-  const s = new URLSearchParams(Object.entries(p).filter((e): e is [string, string] => !!e[1])).toString();
-  return s ? `?${s}` : "";
-};
+export const call = makeCall(BASE);
 
 export const api = {
   login: (user_id: string, login_secret: string) => call<LoginResponse>("POST", "/review/v1/login", null, { user_id, login_secret }),

@@ -14,8 +14,10 @@ export function When({ at }: { at: string }) {
 }
 
 // Golden rule 10: every number and timeline carries a provenance label. The review API does not serve the run
-// manifest's SIMULATED / SCRIPTED / REAL LLM RUN label yet, so the console says VERIFY rather than guess one.
-export function Provenance() {
+// manifest's SIMULATED / SCRIPTED / REAL LLM RUN label yet, so review pages say VERIFY rather than guess one; eval pages
+// pass the label the eval API serves.
+export function Provenance({ v }: { v?: string }) {
+  if (v) return <span className="label" data-provenance>{v.replaceAll("_", " ")}</span>;
   return (
     <span className="label" data-provenance
       title="Provenance not served by the review API yet: check the run manifest (SIMULATED / SCRIPTED / REAL LLM RUN)">VERIFY</span>

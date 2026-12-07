@@ -17,3 +17,12 @@ export type ApprovalDecision = R["schemas"]["approval_decision.schema"];
 export type DecisionReason = ApprovalDecision["reason_code"];
 export type ApprovalStatus = ApprovalDetail["status"];
 export type Page<T> = { items: T[]; next_cursor: string | null };
+// OM-22: eval API 1.1.0 (contracts 2.14.0 draft for KG-21)
+export type Campaign = S["campaign"];
+export type CampaignRun = S["campaign_run"];
+export type MetricsReport = S["metrics_report"];
+export type ReplayRequest = S["replay_request"];
+export type ReplayJob = S["replay_job"];
+export type ReplayMode = ReplayJob["mode"];
+export type ExportStatus = S["export_status"];
+export type Provenance = Campaign["provenance"];

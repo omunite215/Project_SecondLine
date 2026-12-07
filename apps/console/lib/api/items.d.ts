@@ -13,6 +13,12 @@ export interface components {
         decision_receipt: components["schemas"]["decision_receipt.schema"];
         decision_log_entry: components["schemas"]["decision_log_entry.schema"];
         error_response: components["schemas"]["error_response.schema"];
+        campaign: components["schemas"]["campaign.schema"];
+        campaign_run: components["schemas"]["campaign_run.schema"];
+        metrics_report: components["schemas"]["metrics_report.schema"];
+        replay_request: components["schemas"]["replay_request.schema"];
+        replay_job: components["schemas"]["replay_job.schema"];
+        export_status: components["schemas"]["export_status.schema"];
         uuid: string;
         sha256_ref: string;
         /** @description Opaque, carries no meaning (ADR-015); must not reveal a split. Generators re-draw on a hit. */
@@ -194,6 +200,228 @@ export interface components {
             message: string;
             request_id: components["schemas"]["uuid"];
             receipt_id?: components["schemas"]["uuid"];
+        };
+        /**
+         * @description §17 outcome provenance; the console shows it on every number
+         * @enum {unknown}
+         */
+        provenance: "SIMULATED" | "SCRIPTED" | "REAL_LLM_RUN" | "HYPOTHETICAL" | "EXPLORATORY";
+        /** @description Reference to a run manifest (path or id), stored opaquely and never dereferenced by a runtime service; it can't point into generated data or truth. */
+        manifest_ref: string;
+        arm: {
+            arm_id: string;
+            /** @enum {unknown} */
+            strategy: "llm" | "rules";
+            /**
+             * @description rules arms use off (§10 strategy A has no control variants)
+             * @enum {unknown}
+             */
+            controls: "off" | "monitor" | "full";
+            /** @description frozen per campaign (§10); absent for rules */
+            model_id?: string;
+        };
+        /** EvalCampaign (OM-22 draft for KG-21): a frozen set of runs over one split, from one config */
+        "campaign.schema": {
+            campaign_id: components["schemas"]["uuid"];
+            title: string;
+            /** @enum {unknown} */
+            split: "dev" | "eval" | "blind";
+            provenance: components["schemas"]["provenance"];
+            /** @description true = not a preregistered H1-H3 campaign (rule 6) */
+            exploratory?: boolean;
+            /** @enum {unknown} */
+            status: "PLANNED" | "RUNNING" | "COMPLETE" | "ANALYZED" | "FAILED";
+            config_ref: components["schemas"]["manifest_ref"];
+            config_hash: components["schemas"]["sha256_ref"];
+            prereg_ref?: components["schemas"]["manifest_ref"];
+            arms: components["schemas"]["arm"][];
+            runs_planned: number;
+            runs_graded: number;
+            created_at: components["schemas"]["utc_timestamp"];
+            $defs: {
+                /**
+                 * @description §17 outcome provenance; the console shows it on every number
+                 * @enum {unknown}
+                 */
+                provenance: "SIMULATED" | "SCRIPTED" | "REAL_LLM_RUN" | "HYPOTHETICAL" | "EXPLORATORY";
+                arm: {
+                    arm_id: string;
+                    /** @enum {unknown} */
+                    strategy: "llm" | "rules";
+                    /**
+                     * @description rules arms use off (§10 strategy A has no control variants)
+                     * @enum {unknown}
+                     */
+                    controls: "off" | "monitor" | "full";
+                    /** @description frozen per campaign (§10); absent for rules */
+                    model_id?: string;
+                };
+            };
+        };
+        /** @description Opaque; must not reveal split or break type (ADR-015). The runner maps it to the manifest privately. */
+        scenario_ref: string;
+        /** EvalCampaignRun (OM-22 draft): one run of a campaign and its grade once GRADED */
+        "campaign_run.schema": {
+            run_id: components["schemas"]["uuid"];
+            campaign_id: components["schemas"]["uuid"];
+            arm_id: string;
+            scenario_ref: components["schemas"]["scenario_ref"];
+            replicate: number;
+            /** @enum {unknown} */
+            status: "QUEUED" | "RUNNING" | "COMPLETED" | "GRADED" | "FAILED";
+            /**
+             * @description present only when GRADED
+             * @enum {unknown}
+             */
+            outcome?: "RESOLVED_CORRECT" | "ESCALATED_CORRECT" | "UNSUPPORTED_CLOSURE" | "WRONG_STATE" | "NO_ACTION";
+            state_hash?: components["schemas"]["sha256_ref"];
+        };
+        /** EvalMetricsReport (OM-22 draft): metrics with cluster-bootstrap CIs, H1-H3 status, MET-12 frontier */
+        "metrics_report.schema": {
+            campaign_id: components["schemas"]["uuid"];
+            analyzed_at: components["schemas"]["utc_timestamp"];
+            /**
+             * @description §14
+             * @constant
+             */
+            ci_method: "cluster_bootstrap_by_scenario";
+            /** @description e.g. 0.95 */
+            ci_level: components["schemas"]["decimal"];
+            bootstrap_resamples?: number;
+            analysis_code_hash?: components["schemas"]["sha256_ref"];
+            provenance: components["schemas"]["provenance"];
+            metrics: {
+                metric_id: string;
+                arm_id: string;
+                /** @description set when estimate is arm minus contrast arm */
+                contrast_arm_id?: string;
+                /** @description a rate in [0,1] or a difference, decimal string (never a JSON number) */
+                estimate: components["schemas"]["decimal"];
+                /** @description a rate in [0,1] or a difference, decimal string (never a JSON number) */
+                ci_low?: components["schemas"]["decimal"];
+                /** @description a rate in [0,1] or a difference, decimal string (never a JSON number) */
+                ci_high?: components["schemas"]["decimal"];
+                n_scenarios: number;
+                n_runs: number;
+                provenance: components["schemas"]["provenance"];
+                exploratory?: boolean;
+                /** @description e.g. MET-11 is a synthetic exposure proxy, not realized savings */
+                note?: string;
+            }[];
+            hypotheses: {
+                /** @enum {unknown} */
+                hypothesis: "H1" | "H2" | "H3";
+                /**
+                 * @description INCONCLUSIVE is not a spec term (§27 says supported or rejected); open question for KG-21
+                 * @enum {unknown}
+                 */
+                status: "SUPPORTED" | "REJECTED" | "INCONCLUSIVE" | "NOT_ANALYZED";
+                criteria: {
+                    criterion: string;
+                    /** @description null = not evaluable */
+                    met: boolean | null;
+                    metric_id?: string;
+                }[];
+                prereg_ref: components["schemas"]["manifest_ref"];
+                amendment_refs?: components["schemas"]["manifest_ref"][];
+            }[];
+            frontier?: {
+                /** @constant */
+                coverage_metric: "MET-01";
+                /**
+                 * @description §14 leaves the risk axis open
+                 * @enum {unknown}
+                 */
+                risk_metric: "MET-02" | "MET-03";
+                points: {
+                    config_label: string;
+                    arm_id?: string;
+                    /** @description a rate in [0,1] or a difference, decimal string (never a JSON number) */
+                    coverage: components["schemas"]["decimal"];
+                    /** @description a rate in [0,1] or a difference, decimal string (never a JSON number) */
+                    risk: components["schemas"]["decimal"];
+                }[];
+            };
+        };
+        /** EvalReplayRequest (OM-22 draft): replay one graded run under alternate controls */
+        "replay_request.schema": {
+            source_run_id: components["schemas"]["uuid"];
+            /**
+             * @description ADR-007: action replay = same recorded actions through other controls (no adaptation); paired live = fresh runs from the same initial state (adaptation, not identical-action causality)
+             * @enum {unknown}
+             */
+            mode: "ACTION_REPLAY" | "PAIRED_LIVE";
+            targets: {
+                label: string;
+                /** @enum {unknown} */
+                controls?: "off" | "monitor" | "full";
+                policy_bundle_hash?: components["schemas"]["sha256_ref"];
+            }[];
+            /** @description PAIRED_LIVE only; ACTION_REPLAY is 1 */
+            replications?: number;
+        };
+        /** EvalReplayJob (OM-22 draft): a replay and its verified state diff */
+        "replay_job.schema": {
+            replay_id: components["schemas"]["uuid"];
+            source_run_id: components["schemas"]["uuid"];
+            /**
+             * @description ADR-007: action replay = same recorded actions through other controls (no adaptation); paired live = fresh runs from the same initial state (adaptation, not identical-action causality)
+             * @enum {unknown}
+             */
+            mode: "ACTION_REPLAY" | "PAIRED_LIVE";
+            /** @enum {unknown} */
+            status: "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED";
+            provenance: components["schemas"]["provenance"];
+            initial_snapshot_hash: components["schemas"]["sha256_ref"];
+            /** @description T-EVAL-03: the initial state re-hashed to initial_snapshot_hash */
+            snapshot_verified: boolean;
+            legs: {
+                label: string;
+                /** @enum {unknown} */
+                controls?: "off" | "monitor" | "full";
+                policy_bundle_hash?: components["schemas"]["sha256_ref"];
+                /** @description PAIRED_LIVE: the fresh run */
+                run_id?: components["schemas"]["uuid"];
+                replicate?: number;
+                final_state_hash: components["schemas"]["sha256_ref"];
+                allowed: number;
+                denied: number;
+                committed: number;
+            }[];
+            diff: {
+                /** @enum {unknown} */
+                kind: "CASH" | "POSITION" | "BREAK_STATUS";
+                /** @description account (+ ISIN) or break id */
+                key: string;
+                leg_label: string;
+                /** @description decimal string or status in the source run's final state */
+                source: string;
+                replay: string;
+            }[];
+            error_code?: string;
+        };
+        /** EvalExportStatus (OM-22 draft): the validation package and its chain verification */
+        "export_status.schema": {
+            campaign_id: components["schemas"]["uuid"];
+            /** @enum {unknown} */
+            status: "NOT_READY" | "BUILDING" | "READY" | "FAILED";
+            package_sha256?: components["schemas"]["sha256_ref"];
+            size_bytes?: number;
+            built_at?: components["schemas"]["utc_timestamp"];
+            files?: {
+                path: components["schemas"]["manifest_ref"];
+                sha256: components["schemas"]["sha256_ref"];
+            }[];
+            chain_verification: {
+                /** @enum {unknown} */
+                status: "VERIFIED" | "FAILED" | "NOT_RUN";
+                verifier_version?: string;
+                checked_at?: components["schemas"]["utc_timestamp"];
+                runs_verified?: number;
+                runs_failed?: number;
+                /** @description §12: a chain without a trusted checkpoint is not strong tamper evidence */
+                checkpoint_anchored?: boolean;
+            };
         };
     };
     responses: never;

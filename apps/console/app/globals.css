@@ -92,3 +92,21 @@ dl.kv dt { color: var(--ink-2); } dl.kv dd { margin: 0; overflow-wrap: anywhere;
 @keyframes arrive { from { background: #fff3cf; } }
 .live { font-size: .85rem; }
 @media (max-width: 900px) { body { grid-template-columns: 1fr; } .rail { position: static; height: auto; } .split { grid-template-columns: 1fr; } }
+
+/* OM-22 frontier (one series: ink marks on the paper, recessive ruling-blue grid) */
+.frontier { margin: 0 0 1.5rem; }
+.frontier svg { display: block; max-width: 100%; height: auto; }
+.frontier .grid { stroke: var(--rule-soft); stroke-width: 1; }
+.frontier .axis { stroke: var(--ink-2); stroke-width: 1; }
+.frontier .tick { font: 11px var(--sans); fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+.frontier .axis-title { font: 12px var(--sans); fill: var(--ink); }
+.frontier .dot { fill: var(--ink); stroke: var(--paper); stroke-width: 2; }
+.frontier .hit { fill: transparent; }
+.frontier .hit:hover + .dot { r: 7; }
+.frontier .pt-label { font: 12px var(--sans); fill: var(--ink); }
+.mode-banner { border-left: 4px solid var(--ink); background: var(--band); padding: .6rem .9rem; margin: 0 0 1rem; }
+.hyp { border: 1px solid var(--rule-soft); padding: .6rem .9rem; margin: 0 0 .75rem; }
+.hyp h3 { margin: 0 0 .3rem; font-size: 1rem; }
+.legs { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; }
+fieldset { border: 1px solid var(--rule-soft); margin: 0 0 1rem; padding: .6rem .9rem; }
+legend { font-weight: 600; padding: 0 .3rem; }

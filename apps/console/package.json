@@ -9,7 +9,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "gen": "openapi-typescript ../../packages/contracts/openapi/review.yaml -o lib/api/review.d.ts && node scripts/gen-items.mjs",
+    "gen": "openapi-typescript ../../packages/contracts/openapi/review.yaml -o lib/api/review.d.ts && openapi-typescript ../../packages/contracts/openapi/eval.yaml -o lib/api/eval.d.ts && node scripts/gen-items.mjs",
     "dev": "next dev -p 3001",
     "build": "next build",
     "start": "next start -p 3001",

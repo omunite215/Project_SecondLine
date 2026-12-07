@@ -204,11 +204,12 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - evidence: make test-console: tsc clean; vitest 12/12 (JCS digest vectors, errors fail-closed, trace, ledger body failure → RETRYABLE_UNAVAILABLE); Playwright mock project 13/13 SIMULATED (T-UI-01 reason required, maker≠checker refused server-side, decision stored + reread, reader no form, digest mismatch / no held action not decidable, run trace stages + SSE, j/k/Enter, Enter on controls, provenance VERIFY, login secret/token server-side); kit tests OK incl. test_om_21_console_ci; clean-clone gen drift + typecheck OK; leakage audit clean; live project VERIFY
 
 ### OM-22 · Console: Counterfactual Lab, Validation, Evidence Export
-- meta: P2 | M-5 | 3d | deps: OM-21 | status: doing
+- meta: P2 | M-5 | 3d | deps: OM-21 | status: review
 - refs: §17 | REQ-011 REQ-014 REQ-015 | T-EVAL-03 | MET-12
 - skills: frontend-design
 - build: Lab: choose run → action replay vs paired live (explicit mode label) → side-by-side timelines + state diff from KG-21; Validation: campaign selector, metrics with CIs, H1–H3 status (supported / rejected / inconclusive), safe-automation-vs-risk frontier; Export: download the validation package + chain-verification status. Build against an openapi/eval.yaml mock until KG-21 lands. Never show illustrative numbers as results.
 - done: views render real campaign data with provenance labels; the Lab never conflates the two replay modes.
+- evidence: make test-console: tsc clean; vitest 17/17 (finding vs illustrative incl. exploratory/unregistered REAL LLM RUN, mode wording, plot coords); Playwright mock 26/26 SIMULATED (13 OM-21 + 13 OM-22: campaigns w/ split + provenance, metrics CI + provenance per row, SIMULATED/H marked illustrative, not-analyzed shows no numbers, MET-12 frontier points + axes, export checksum + chain status, download sha256 = package_sha256, proxy refuses mismatched bytes (502), not-ready no download, explicit mode required + ACTION_REPLAY sends 1 replication, PAIRED_LIVE legs × replications + wording, unverified snapshot no diff, queued replay no conclusions, held-out campaign not in Lab (rule 5), only GRADED runs offered); mutation check: removing the snapshot or checksum guard fails its test; leakage audit 2 must-fix fixed (contract if/then/else + 409 gate); code review 2 findings fixed; real campaign data VERIFY (needs KG-19..KG-21)
 
 ### OM-23 · Demo environment & fallback
 - meta: P0 | M-5 | 1.5d | mcs | deps: OM-21, SH-07 | status: todo

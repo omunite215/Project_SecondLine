@@ -58,7 +58,8 @@ def main() -> int:
          "(VERIFY: Kunal runs `make test-load` and adds his section).", "",
          "## Environment", "",
          f"- Host: {cpu()}, {os.cpu_count()} logical CPUs, {mem()}; {platform.system()} {platform.release()}",
-         "- Stack: `make up PROFILES=\"core app\"` with the compose mem_limits (ledger and gateway at 768 MB each, JVM -Xmx512m).",
+         "- Stack: the compose `core` + `app` services with their mem_limits (ledger and gateway at 768 MB each, JVM -Xmx512m),",
+         "  started by `make up PROFILES=\"core app\"` or as a side-by-side `docker compose -p <name>` project (runbooks §2).",
          "  Other projects' containers were also running on the host, so the numbers include that contention.",
          f"- Commit `{commit}`, generated {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}; raw k6 summaries in "
          "`experiments/runs/load/` (gitignored)",

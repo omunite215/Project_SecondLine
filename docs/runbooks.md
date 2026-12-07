@@ -21,8 +21,8 @@ in `.env` and `secrets/`. Never paste them into a terminal transcript, an issue 
 ### Known setup failures
 | Symptom | Cause | Fix |
 |---|---|---|
-| `up` says a secret bind-mount source does not exist | a key file is missing (compose refuses instead of creating a directory, OM-19) | `make bootstrap` |
-| ledger exits: "cannot read the receipt signing key file", or `make bootstrap` says "Is a directory" | an older compose created an empty **directory** at `secrets/<name>.jwk` before the key existed | `rmdir secrets/<name>.jwk && make bootstrap` (`rmdir` removes only an empty directory) |
+| `make up` prints `secrets/<name> is missing` or `is a directory` | a key file is missing; Docker Desktop turns a missing bind source into an empty root-owned directory whatever the compose syntax, so `make up` checks first (`scripts/check_secrets.py`, OM-19) | `make bootstrap` |
+| ledger exits: "cannot read the receipt signing key file" | the stack was started with plain `docker compose` before the key existed, and Docker created an empty **directory** at `secrets/<name>.jwk` | `make bootstrap`: it replaces an *empty* directory at a key path with the key, and refuses a non-empty one (move that aside first) |
 | `required variable … is missing a value: run make bootstrap` | `.env` predates a newer variable | `make bootstrap` (appends the missing keys only) |
 | `Ports are not available … 5432` (or 6379, 8080, 8081) | another project's container holds the host port | stop that container, or run with an override file that drops host ports (`ports: !reset []`); the services talk over the compose network and don't need host ports |
 | `ledger-migrate` fails on a check constraint in an old migration | the Postgres volume holds rows from an older schema | reset (section 2), or run under another compose project name (`docker compose -p sl-load …`), which gets a fresh volume |
@@ -71,7 +71,7 @@ How it works:
   needed) and rewrites `docs/chaos-results.md`. A failing or missing test makes its row fail. Results are SIMULATED.
 - `make load-fixtures` rebuilds the k6 episode from the contracts examples (schema-checked).
 - `make test-load VUS=50 DURATION=2m MODES="off monitor full"` runs on a running `core app` stack and rewrites
-  `docs/load-results.md`. Only the two operator tokens are passed into the k6 container. The numbers are SIMULATED
+  `docs/load-results.md` (for a `-p <name>` stack add `K6_NETWORK=<name>_default`). Only the two operator tokens are passed into the k6 container. The numbers are SIMULATED
   laptop measurements, not SLAs.
 
 ## 6. Halts and incidents

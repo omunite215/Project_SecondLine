@@ -1,7 +1,7 @@
 # Second-Line 2.0: architecture as built (OM-24)
 
 §7 §11 §12 §21 · REQ-015 · T-DOC-01. This page describes what the code in this repository does today, at the head of
-the `om/OM-24-docs` branch (stacked on OM-07 → OM-19). Parts that exist only in open PRs or on the board are labelled
+the `om/OM-24-docs` branch (stacked on OM-07 → OM-19, PR #106). Parts that exist only in open PRs or on the board are labelled
 as such. The design intent lives in `docs/spec/` and `docs/adr/`. Threat model: `docs/security-threat-model.md`.
 Runbooks: `docs/runbooks.md`.
 
@@ -97,7 +97,7 @@ committed rows are immutable: corrections append reversals.
 | OPA decision bundle + system.authz | built (OM-10, PR #82) | `make test-policy`; `tests/infra/test_om_10_policy_e2e.py` |
 | outbox → Kafka | built (OM-13, PR #99); relay on only when `LEDGER_KAFKA_BOOTSTRAP` is set | `OM_13_*`, `OM_18_BrokerOutageChaosTest` |
 | chaos matrix | built (OM-18, PR #103); SIMULATED | `make test-chaos` → `docs/chaos-results.md` |
-| load harness | built (OM-19, branch `om/OM-19-load`); measurement pending (VERIFY) | `make test-load` → `docs/load-results.md` |
+| load harness | built and measured on Om's laptop (OM-19, PR #106); SIMULATED, Kunal's laptop VERIFY | `make test-load` → `docs/load-results.md` |
 | MCP adapter | built, in PR #80 (OM-06), not on this branch | PR #80 |
 | agent (LangGraph) | in PR #90 (KG-08) | PR #90 |
 | supervisor | in PR #58 (KG-11), changes requested | PR #58 |

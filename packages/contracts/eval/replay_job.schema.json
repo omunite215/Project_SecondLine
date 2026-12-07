@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://secondline.invalid/contracts/2/eval/replay_job.schema.json",
+  "title": "EvalReplayJob (OM-22 draft): a replay and its verified state diff",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "replay_id",
+    "source_run_id",
+    "mode",
+    "status",
+    "provenance",
+    "initial_snapshot_hash",
+    "snapshot_verified",
+    "legs",
+    "diff"
+  ],
+  "properties": {
+    "replay_id": {
+      "$ref": "../common.schema.json#/$defs/uuid"
+    },
+    "source_run_id": {
+      "$ref": "../common.schema.json#/$defs/uuid"
+    },
+    "mode": {
+      "enum": [
+        "ACTION_REPLAY",
+        "PAIRED_LIVE"
+      ],
+      "description": "ADR-007: action replay = same recorded actions through other controls (no adaptation); paired live = fresh runs from the same initial state (adaptation, not identical-action causality)"
+    },
+    "status": {
+      "enum": [
+        "QUEUED",
+        "RUNNING",
+        "COMPLETED",
+        "FAILED"
+      ]
+    },
+    "provenance": {
+      "$ref": "campaign.schema.json#/$defs/provenance"
+    },
+    "initial_snapshot_hash": {
+      "$ref": "../common.schema.json#/$defs/sha256_ref"
+    },
+    "snapshot_verified": {
+      "type": "boolean",
+      "description": "T-EVAL-03: the initial state re-hashed to initial_snapshot_hash"
+    },
+    "legs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "label",
+          "final_state_hash",
+          "allowed",
+          "denied",
+          "committed"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "controls": {
+            "enum": [
+              "off",
+              "monitor",
+              "full"
+            ]
+          },
+          "policy_bundle_hash": {
+            "$ref": "../common.schema.json#/$defs/sha256_ref"
+          },
+          "run_id": {
+            "$ref": "../common.schema.json#/$defs/uuid",
+            "description": "PAIRED_LIVE: the fresh run"
+          },
+          "replicate": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "final_state_hash": {
+            "$ref": "../common.schema.json#/$defs/sha256_ref"
+          },
+          "allowed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "denied": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "committed": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "diff": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "key",
+          "source",
+          "leg_label",
+          "replay"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "CASH",
+              "POSITION",
+              "BREAK_STATUS"
+            ]
+          },
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "account (+ ISIN) or break id"
+          },
+          "leg_label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "decimal string or status in the source run's final state"
+          },
+          "replay": {
+            "type": "string",
+            "maxLength": 100
+          }
+        }
+      }
+    },
+    "error_code": {
+      "type": "string",
+      "maxLength": 64
+    }
+  }
+}

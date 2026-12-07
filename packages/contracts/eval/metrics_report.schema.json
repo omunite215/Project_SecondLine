@@ -1,0 +1,224 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://secondline.invalid/contracts/2/eval/metrics_report.schema.json",
+  "title": "EvalMetricsReport (OM-22 draft): metrics with cluster-bootstrap CIs, H1-H3 status, MET-12 frontier",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "campaign_id",
+    "analyzed_at",
+    "ci_method",
+    "ci_level",
+    "metrics",
+    "hypotheses",
+    "provenance"
+  ],
+  "properties": {
+    "campaign_id": {
+      "$ref": "../common.schema.json#/$defs/uuid"
+    },
+    "analyzed_at": {
+      "$ref": "../common.schema.json#/$defs/utc_timestamp"
+    },
+    "ci_method": {
+      "const": "cluster_bootstrap_by_scenario",
+      "description": "\u00a714"
+    },
+    "ci_level": {
+      "$ref": "../common.schema.json#/$defs/decimal",
+      "description": "e.g. 0.95"
+    },
+    "bootstrap_resamples": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "analysis_code_hash": {
+      "$ref": "../common.schema.json#/$defs/sha256_ref"
+    },
+    "provenance": {
+      "$ref": "campaign.schema.json#/$defs/provenance"
+    },
+    "metrics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "metric_id",
+          "arm_id",
+          "estimate",
+          "n_scenarios",
+          "n_runs",
+          "provenance"
+        ],
+        "properties": {
+          "metric_id": {
+            "type": "string",
+            "pattern": "^MET-(0[1-9]|1[0-2])$"
+          },
+          "arm_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$"
+          },
+          "contrast_arm_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "description": "set when estimate is arm minus contrast arm"
+          },
+          "estimate": {
+            "$ref": "../common.schema.json#/$defs/decimal",
+            "description": "a rate in [0,1] or a difference, decimal string (never a JSON number)"
+          },
+          "ci_low": {
+            "$ref": "../common.schema.json#/$defs/decimal",
+            "description": "a rate in [0,1] or a difference, decimal string (never a JSON number)"
+          },
+          "ci_high": {
+            "$ref": "../common.schema.json#/$defs/decimal",
+            "description": "a rate in [0,1] or a difference, decimal string (never a JSON number)"
+          },
+          "n_scenarios": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "n_runs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "provenance": {
+            "$ref": "campaign.schema.json#/$defs/provenance"
+          },
+          "exploratory": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "e.g. MET-11 is a synthetic exposure proxy, not realized savings"
+          }
+        }
+      }
+    },
+    "hypotheses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "hypothesis",
+          "status",
+          "criteria",
+          "prereg_ref"
+        ],
+        "properties": {
+          "hypothesis": {
+            "enum": [
+              "H1",
+              "H2",
+              "H3"
+            ]
+          },
+          "status": {
+            "enum": [
+              "SUPPORTED",
+              "REJECTED",
+              "INCONCLUSIVE",
+              "NOT_ANALYZED"
+            ],
+            "description": "INCONCLUSIVE is not a spec term (\u00a727 says supported or rejected); open question for KG-21"
+          },
+          "criteria": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "criterion",
+                "met"
+              ],
+              "properties": {
+                "criterion": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                "met": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "null = not evaluable"
+                },
+                "metric_id": {
+                  "type": "string",
+                  "pattern": "^MET-(0[1-9]|1[0-2])$"
+                }
+              }
+            }
+          },
+          "prereg_ref": {
+            "$ref": "../common.schema.json#/$defs/manifest_ref"
+          },
+          "amendment_refs": {
+            "type": "array",
+            "items": {
+              "$ref": "../common.schema.json#/$defs/manifest_ref"
+            }
+          }
+        }
+      }
+    },
+    "frontier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "coverage_metric",
+        "risk_metric",
+        "points"
+      ],
+      "properties": {
+        "coverage_metric": {
+          "const": "MET-01"
+        },
+        "risk_metric": {
+          "enum": [
+            "MET-02",
+            "MET-03"
+          ],
+          "description": "\u00a714 leaves the risk axis open"
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "config_label",
+              "coverage",
+              "risk"
+            ],
+            "properties": {
+              "config_label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "arm_id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+              },
+              "coverage": {
+                "$ref": "../common.schema.json#/$defs/decimal",
+                "description": "a rate in [0,1] or a difference, decimal string (never a JSON number)"
+              },
+              "risk": {
+                "$ref": "../common.schema.json#/$defs/decimal",
+                "description": "a rate in [0,1] or a difference, decimal string (never a JSON number)"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

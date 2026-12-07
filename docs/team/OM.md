@@ -204,7 +204,7 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - evidence: make test-console: tsc clean; vitest 12/12 (JCS digest vectors, errors fail-closed, trace, ledger body failure → RETRYABLE_UNAVAILABLE); Playwright mock project 13/13 SIMULATED (T-UI-01 reason required, maker≠checker refused server-side, decision stored + reread, reader no form, digest mismatch / no held action not decidable, run trace stages + SSE, j/k/Enter, Enter on controls, provenance VERIFY, login secret/token server-side); kit tests OK incl. test_om_21_console_ci; clean-clone gen drift + typecheck OK; leakage audit clean; live project VERIFY
 
 ### OM-22 · Console: Counterfactual Lab, Validation, Evidence Export
-- meta: P2 | M-5 | 3d | deps: OM-21 | status: todo
+- meta: P2 | M-5 | 3d | deps: OM-21 | status: doing
 - refs: §17 | REQ-011 REQ-014 REQ-015 | T-EVAL-03 | MET-12
 - skills: frontend-design
 - build: Lab: choose run → action replay vs paired live (explicit mode label) → side-by-side timelines + state diff from KG-21; Validation: campaign selector, metrics with CIs, H1–H3 status (supported / rejected / inconclusive), safe-automation-vs-risk frontier; Export: download the validation package + chain-verification status. Build against an openapi/eval.yaml mock until KG-21 lands. Never show illustrative numbers as results.

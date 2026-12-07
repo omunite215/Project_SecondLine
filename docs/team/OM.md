@@ -196,11 +196,12 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - evidence: ledger suite 374 green (before the item-schema follow-up; OM_20_* + OM_11_* re-run green after): OM_20_ReviewApiTest (login, realm isolation, checker-only + as itself, maker=checker refused, keyset pages, typed items), OM_20_ReviewEventsTest (new receipt over SSE < 1 s locally SIMULATED, Last-Event-ID resume, 403 without token), OM_20_ReviewUsersTest; contracts-check + kit OK; leakage audit clean; ADR-022 PROPOSED
 
 ### OM-21 · Console core: break queue, approvals, run trace
-- meta: P1 | M-5 | 4d | mcs=2d | deps: OM-20 | status: todo
+- meta: P1 | M-5 | 4d | mcs=2d | deps: OM-20 | status: review
 - refs: §17 §4 | REQ-013 | T-UI-01 | NFR-12 | SEC-10
 - skills: frontend-design
 - build: apps/console (Next.js + TypeScript, typed clients via openapi-typescript): role-aware login; Operations break queue (filters status / type / severity / as-of; internal vs custodian evidence side by side); approval inbox (evidence refs + versions, proposed vs resulting state delta, digest, mandatory reason code, maker/checker shown); run-trace timeline (proposal → policy → approval → commit/deny → outbox → monitor → receipt → grade) with SIMULATED / SCRIPTED / REAL LLM RUN labels; SSE with polling fallback; keyboard navigation. MCS: approval inbox + run trace.
 - done: Playwright T-UI-01: approval needs a reason code; maker ≠ checker enforced server-side; decision stored.
+- evidence: make test-console: tsc clean; vitest 12/12 (JCS digest vectors, errors fail-closed, trace, ledger body failure → RETRYABLE_UNAVAILABLE); Playwright mock project 13/13 SIMULATED (T-UI-01 reason required, maker≠checker refused server-side, decision stored + reread, reader no form, digest mismatch / no held action not decidable, run trace stages + SSE, j/k/Enter, Enter on controls, provenance VERIFY, login secret/token server-side); kit tests OK incl. test_om_21_console_ci; clean-clone gen drift + typecheck OK; leakage audit clean; live project VERIFY
 
 ### OM-22 · Console: Counterfactual Lab, Validation, Evidence Export
 - meta: P2 | M-5 | 3d | deps: OM-21 | status: todo

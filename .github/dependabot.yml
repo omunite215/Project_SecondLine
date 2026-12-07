@@ -42,3 +42,14 @@ updates:
       - dependency-name: "redis"                       # 7 pinned; 8 changed the license (AGPL/SSPL/RSAL)
         update-types: ["version-update:semver-major"]
 # KG-01 adds uv; OM-21 adds npm. tests/kit enforces coverage.
+  # OM-21 console (pnpm lockfile)
+  - package-ecosystem: npm
+    directory: "/apps/console"
+    schedule:
+      interval: weekly
+    groups:
+      console-minor:
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "*"                           # majors (Next, React, TS) need a planned bump
+        update-types: ["version-update:semver-major"]

@@ -189,10 +189,11 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - done: docs/load-results.md with environment, concurrency, numbers and limits; no SLA language.
 
 ### OM-20 · Review API (approvals, runs, live updates)
-- meta: P1 | M-5 | 2d | mcs=1d | deps: OM-11, OM-14 | status: todo
+- meta: P1 | M-5 | 2d | mcs=1d | deps: OM-11, OM-14 | status: review
 - refs: §17 §8 §4 | REQ-013 | T-UI-01 | SEC-10
 - build: ledger /review/v1: breaks, runs, actions, decisions, receipts (paginated); approve/reject (checker role, reason code, digest echo); SSE /review/v1/runs/{id}/events; local synthetic users maker / checker / validator / engineer with dev JWT login; publish openapi/review.yaml.
 - done: API tests incl. maker = checker rejection; SSE delivers run events in < 1 s locally.
+- evidence: ledger suite 374 green (before the item-schema follow-up; OM_20_* + OM_11_* re-run green after): OM_20_ReviewApiTest (login, realm isolation, checker-only + as itself, maker=checker refused, keyset pages, typed items), OM_20_ReviewEventsTest (new receipt over SSE < 1 s locally SIMULATED, Last-Event-ID resume, 403 without token), OM_20_ReviewUsersTest; contracts-check + kit OK; leakage audit clean; ADR-022 PROPOSED
 
 ### OM-21 · Console core: break queue, approvals, run trace
 - meta: P1 | M-5 | 4d | mcs=2d | deps: OM-20 | status: todo

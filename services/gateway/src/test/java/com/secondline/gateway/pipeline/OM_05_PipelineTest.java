@@ -256,6 +256,19 @@ class OM_05_PipelineTest {
         verify(ledger).postAction(eq(NS), any(), any(), eq(HASH), eq(false));
     }
 
+    /** Review #98: OPA said ALLOW but the ledger held the action itself (its own review types, ADR-021) ⇒ the
+     *  decision log records REVIEW_REQUIRED, never ALLOW for a call that executed nothing. */
+    @Test
+    void OM_11_ledgerHoldAfterOpaAllowIsLoggedAsReviewRequired() throws Exception {
+        controls("full");
+        when(policy.decide(any(), anyString(), any(), any())).thenReturn(new PolicyDecision("ALLOW", "ok", HASH));
+        ObjectNode held = heldReceipt();
+        when(ledger.postAction(eq(NS), any(), any(), any(), anyBoolean())).thenReturn(new LedgerResponse(202, held));
+        ToolResult r = call("propose_adjustment", adjustment());
+        assertThat(r.status()).isEqualTo(202);
+        assertThat(logged().decision()).isEqualTo("REVIEW_REQUIRED");
+    }
+
     /** A DecisionReceipt the ledger issues for a held action: decision REVIEW_REQUIRED + approval_id. */
     static ObjectNode heldReceipt() throws Exception {
         ObjectNode r = (ObjectNode) example("propose_adjustment").deepCopy();

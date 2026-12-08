@@ -30,7 +30,10 @@ com.secondline.ledger
                  checks; READ COMMITTED + break FOR UPDATE + PK, ADR-019 Addendum B) · Approvals port (OM-11): last full-only
                  check; X-Policy-Decision: REVIEW_REQUIRED → 202 hold          [built, OM-08 OM-09 OM-11]
   approvals/     JdbcApprovals + ApprovalController (OM-11, ADR-021): hold = request row + REVIEW_REQUIRED receipt (202),
-                 30 min expiry (PLANNED, SH-10), decision via admin realm (checker ≠ maker, same digest), single use,
+                 30 min expiry (PLANNED, SH-10), decision via admin realm = SCRIPTED reviewer, only with
+                 `ledger.approvals.scripted-checker.enabled` (env LEDGER_APPROVALS_SCRIPTED_CHECKER_ENABLED, default false;
+                 a harness/demo that approves must set it), checker usr_ only (service + DB CHECK), checker_kind
+                 HUMAN|SCRIPTED stored per decision and never agent-visible (ADR-014 Addendum C); same digest, single use,
                  GET …/approvals/{id}?run_id= status; the EXECUTED receipt names the approval                  [built]
   outbox/ receipts/   same-transaction outbox; per-run receipt hash chain
   security/      LedgerSecurityConfig: one filter chain per realm, default deny, every refusal 403

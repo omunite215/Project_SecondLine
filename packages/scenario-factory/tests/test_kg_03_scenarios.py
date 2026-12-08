@@ -256,7 +256,8 @@ def test_KG_03_b3_break_trade_size_does_not_separate_the_variants(currency: str)
         ]
     lo = max(min(v) for v in sizes.values())
     hi = min(max(v) for v in sizes.values())
-    assert lo < hi, f"size ranges don't overlap: {({k: (min(v), max(v)) for k, v in sizes.items()})}"
+    ranges = {k: (min(v), max(v)) for k, v in sizes.items()}
+    assert lo < hi, f"size ranges don't overlap: {ranges}"
     for a, va in sizes.items():
         _, med, _ = _quantiles(va)
         for b, vb in sizes.items():

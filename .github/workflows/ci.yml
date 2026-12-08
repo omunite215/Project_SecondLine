@@ -98,6 +98,17 @@ jobs:
         with:
           node-version: "22"
       - run: corepack enable  # pnpm at the version package.json's packageManager pins
+      - id: pnpm-store  # OM-25: cache the content-addressed store; the lockfile still decides what's installed
+        run: echo "dir=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm-store.outputs.dir }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('apps/console/pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
+      - uses: actions/cache@v6  # Playwright browsers; system deps still come from `install --with-deps`
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('apps/console/pnpm-lock.yaml') }}
       - run: pnpm install --frozen-lockfile
       - name: Generated API types match packages/contracts
         run: pnpm gen && git diff --exit-code lib/api

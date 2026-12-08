@@ -40,11 +40,11 @@ The driver owns the outcome and schedules the session; the other person contribu
 - evidence: ADR-014 ACCEPTED, merged #13 + AMENDMENT-1 #17 (2026-10-29)
 
 ### SH-06 · Metric denominators & estimators
-- meta: P0 | M-0 | om=0.25d kg=0.75d | mcs | driver: kg | deps: SH-04, SH-05 | status: review
+- meta: P0 | M-0 | om=0.25d kg=0.75d | mcs | driver: kg | deps: SH-04, SH-05 | status: done
 - refs: §14 §13 | U6 | MET-01..12 | H1 H2 H3 | REQ-007 REQ-014
 - build: draft experiments/prereg/preregistration.md §Metrics: numerator + denominator for MET-01..12, unit of analysis, H1 "applicable opportunity", H2 latency span start/end (Om defines the gateway span boundaries), pass^k estimator (all-k, not pass@k), cluster structure.
 - done: both sign off; frozen later in KG-16.
-- evidence: prereg §Metrics drafted (experiments/prereg/preregistration.md); tests/kit/test_sh_06_prereg.py green; sign-off pending on PR
+- evidence: PR #53 merged (577d102): prereg §Metrics MET-01..12 + H1–H3 operationalizations; Om signed off decisions (a)–(h) on #53 (2026-11-30), recorded in the prereg Decision record; tests/kit/test_sh_06_prereg.py green; freeze in KG-16
 
 ### SH-14 · Integration cadence (ongoing)
 - meta: P1 | M-0 | om=1d kg=1d | mcs | driver: om | deps: SH-01 | status: todo
@@ -114,11 +114,11 @@ The driver owns the outcome and schedules the session; the other person contribu
 - done: every row links a test or states the gap; the claims rule passes.
 
 ### SH-13 · Source reconciliation & citation verification
-- meta: P1 | M-5 | om=0.25d kg=0.5d | driver: kg | deps: SH-01 | status: review
+- meta: P1 | M-5 | om=0.25d kg=0.5d | driver: kg | deps: SH-01 | status: done
 - refs: §2 §16 §24 §6 | U13 | RSK-15 | B7 B8
 - build: try to reconcile PoC 1,035 vs 729 from the original logs (else keep both as POC-REPORTED with a note); verify ISO 20022 / T2S codes (LACK, MONY, CLAC, CMON, LATE) and BIC↔LEI caveats against official sources; verify the DOI/URL of every reference used in the report; mark each VERIFY item resolved or unresolved.
 - done: docs/sources-verification.md with a status per claim.
-- evidence: docs/sources-verification.md: PoC 1,035 vs 729 UNRESOLVED (no logs; units differ, both POC-REPORTED); LACK/MONY/CLAC/CMON/LATE RESOLVED vs ECB T2S, CYCL unresolved; BIC-LEI caveat RESOLVED (45k BIC figure VERIFY); 38 distinct references, 41 URLs re-runnable via scripts/check_sources.py (titles in docs/sources-check.json; SR 11-7 CORRECTED -> SR 26-2)
+- evidence: PR #59 merged (3027ff8): docs/sources-verification.md with a status per claim (38 references, 41 URLs, docs/sources-check.json via scripts/check_sources.py); Om approved
 
 ### SH-15 · Final report / paper
 - meta: P0 | M-5 | om=2d kg=2.5d | mcs | driver: kg | deps: KG-19, OM-24 | status: todo

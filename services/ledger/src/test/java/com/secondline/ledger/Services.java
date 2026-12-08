@@ -75,6 +75,12 @@ public final class Services {
                 .setControllerAdvice(new ErrorAdvice()).build();
     }
 
+    /** OM-17 SH-06: the on-path sample routes (internal append + admin read). */
+    public static MockMvc onPathMvc() {
+        return MockMvcBuilders.standaloneSetup(new com.secondline.ledger.onpath.OnPathSampleController(namespaces(), JdbcClient.create(DS)))
+                .setControllerAdvice(new ErrorAdvice()).build();
+    }
+
     public static MockMvc adminMvc() {
         return MockMvcBuilders.standaloneSetup(new AdminController(namespaces(), loader(), exporter(), JdbcClient.create(DS)))
                 .setControllerAdvice(new ErrorAdvice()).build();

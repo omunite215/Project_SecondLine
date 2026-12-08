@@ -1,6 +1,6 @@
 # Gateway → ledger only (OM-04 reads, OM-08 actions). The ledger re-checks everything (§8 step 5) and is the only writer.
 openapi: 3.1.0
-info: {title: Second-Line ledger internal, version: 1.5.0}
+info: {title: Second-Line ledger internal, version: 1.6.0}
 paths:
   /internal/v1/ns/{ns}/actions:
     post:
@@ -210,6 +210,20 @@ paths:
         '201': {description: stored}
         '403': {description: 'PERMISSION_DENIED: ns not available or run not registered in it', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '422': {description: 'DOMAIN_INVALID: not a decision_log_entry, or decision_id already stored', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+  # OM-17 (SH-06 decision h): per-call on-path samples, written by the gateway after the response; append-only.
+  /internal/v1/ns/{ns}/onpath-samples:
+    post:
+      summary: Append one on-path sample for a run in this ns (idempotent by request_id)
+      operationId: append_onpath_sample
+      parameters:
+        - {name: ns, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '../runs/onpath_sample.schema.json'}}}}
+      responses:
+        '201': {description: stored (or the identical sample was already stored)}
+        '403': {description: 'PERMISSION_DENIED: ns not available or run not registered in it', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '409': {description: 'IDEMPOTENCY_CONFLICT: request_id already stored with another body', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '422': {description: 'DOMAIN_INVALID: not an onpath_sample', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
   # OM-12 (ADR-014 Addendum B): durable run control state. Gateway realm only; the supervisor halts via the gateway.
   /internal/v1/ns/{ns}/runs/{run_id}:

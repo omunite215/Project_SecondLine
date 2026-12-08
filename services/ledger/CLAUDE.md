@@ -32,6 +32,9 @@ com.secondline.ledger
   approvals/     JdbcApprovals + ApprovalController (OM-11, ADR-021): hold = request row + REVIEW_REQUIRED receipt (202),
                  30 min expiry (PLANNED, SH-10), decision via admin realm (checker ≠ maker, same digest), single use,
                  GET …/approvals/{id}?run_id= status; the EXECUTED receipt names the approval                  [built]
+  onpath/        OnPathSampleController (OM-17, SH-06 h): POST /internal/v1/ns/{ns}/onpath-samples (gateway realm,
+                 schema-checked, run must exist, idempotent by request_id; append-only V014) · admin keyset reader
+                 GET /admin/v1/ns/{ns}/runs/{run_id}/onpath-samples (at, request_id). Not in ns_export / state hash [built]
   outbox/        OM-13 relay (ADR-004, T-SWE-03): OutboxRelay.drainOnce = one tx: advisory leader lock → oldest
                  unpublished FOR UPDATE (not SKIP LOCKED: order) → publish (broker ack) → stamp published_at; a failed
                  publish stops the batch (order) + backoff, ERROR after 5 on one seq, never skipped; ≤ 20 s per drain; a crash republishes (at-least-once, dedupe by event_id). KafkaOutboxPublisher:

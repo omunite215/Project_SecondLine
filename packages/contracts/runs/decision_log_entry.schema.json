@@ -21,6 +21,10 @@
     "run_id": {
       "$ref": "../common.schema.json#/$defs/uuid"
     },
+    "request_id": {
+      "$ref": "../common.schema.json#/$defs/uuid",
+      "description": "OM-17 (contracts 2.15.0, SH-06 decision h): the tool call's request id, the join key to its onpath_sample"
+    },
     "tool": {
       "$ref": "../common.schema.json#/$defs/tool_name"
     },

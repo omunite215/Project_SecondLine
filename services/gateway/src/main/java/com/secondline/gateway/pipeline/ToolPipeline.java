@@ -84,6 +84,7 @@ public class ToolPipeline {
             AUDIT.warn("decision=DENY stage=token tool={} request_id={}", tool, call.requestId()); // never the token
             return error(e, call, null, null);
         }
+        com.secondline.gateway.observe.OnPathContext.verified(claims.ns(), claims.runId(), claims.controls()); // OM-17 SH-06 (h)
         Decision d = new Decision(call, claims);
         RunGuard.Admission admitted;
         try {
@@ -338,7 +339,7 @@ public class ToolPipeline {
             meters.counter("gateway.decisions", "tool", TOOLS.contains(call.tool()) ? call.tool() : "unknown", "decision", decision,
                     "error_code", code == null ? "none" : code, "controls", claims.controls(), "stage", stage.wire()).increment();
             try {
-                log.record(claims.ns(), new DecisionLogEntry(id, claims.runId(), call.tool(), actionId, breakId, actionType, decision,
+                log.record(claims.ns(), new DecisionLogEntry(id, claims.runId(), call.requestId(), call.tool(), actionId, breakId, actionType, decision,
                         code, claims.controls(), bundleHash, digest, stage.wire(), clock.instant()));
             } catch (RuntimeException e) {
                 // An action decision the policy can't see later: in full, later policy calls on this run fail closed.

@@ -21,6 +21,9 @@ com.secondline.gateway
              verified run or "none" — OM-17) · FilteringSpanExporter (keys, names, Resource = service.name) ·
              UntrustedTraceContextFilter (agent trace headers dropped: every call is a new root) · OM-17 `gateway.decisions`
              counter {tool, decision, error_code, controls, stage} in ToolPipeline; LedgerClient forwards only `traceparent`
+             · SH-06 (c)+(h): `gateway.ledger.call` {tool, kind, status} in LedgerClient; OnPathContext (per-request
+             ledger/decision-log nanos, verified run) → one raw sample per verified call → OnPathSampleWriter (bounded
+             queue, off-thread; `gateway.onpath_sample_dropped` / `_missed`, never changes a response)
   config/    GatewayConfig wiring; gateway.* properties in application.yml
 ```
 ## Commands

@@ -56,7 +56,7 @@ public class GatewayConfig {
     @Bean
     LedgerClient ledgerClient(SigningKeys runKeys, Clock clock, @Value("${gateway.service-jwk-path:}") String servicePath,
                               @Value("${gateway.ledger-url}") String url, @Value("${gateway.ledger-timeout:2s}") Duration timeout,
-                              com.secondline.gateway.client.TraceHeaders trace) {
+                              com.secondline.gateway.client.TraceHeaders trace, io.micrometer.core.instrument.MeterRegistry meters) {
         // OM-07: a separate service key (the ledger trusts only its public half); one key for both would let any
         // run token's signature verify at the ledger, leaving typ/aud as the only barrier.
         if (servicePath.isBlank()) throw new IllegalStateException("gateway.service-jwk-path (GATEWAY_SERVICE_JWK_PATH) is not set");
@@ -64,7 +64,23 @@ public class GatewayConfig {
         if (serviceKeys.kid().equals(runKeys.kid()) || serviceKeys.publicJwk().getX().equals(runKeys.publicJwk().getX())) {
             throw new IllegalStateException("gateway.service-jwk-path must be a different key from gateway.signing-jwk-path");
         }
-        return new LedgerClient(url, new ServiceTokens(serviceKeys, clock), timeout, trace);
+        return new LedgerClient(url, new ServiceTokens(serviceKeys, clock), timeout, trace, meters);
+    }
+
+    /**
+     * OM-17, SH-06 decision (h): raw per-call on-path samples, written off the request thread. A sample that fails its
+     * schema or that the ledger refuses counts as missed (gateway.onpath_sample_missed); a response never changes.
+     */
+    @Bean(destroyMethod = "close")
+    com.secondline.gateway.observe.OnPathSampleWriter onPathSampleWriter(LedgerClient ledger, SchemaRegistry schemas,
+            io.micrometer.core.instrument.MeterRegistry meters, @Value("${gateway.onpath-sample.capacity:10000}") int capacity) {
+        return new com.secondline.gateway.observe.OnPathSampleWriter((ns, sample) -> {
+            if (!schemas.validate("runs/onpath_sample.schema.json", sample).isEmpty()) {
+                throw new IllegalStateException("on-path sample fails runs/onpath_sample.schema.json");
+            }
+            int status = ledger.appendOnPathSample(ns, sample).status();
+            if (status >= 300) throw new IllegalStateException("ledger refused the on-path sample: " + status);
+        }, meters, capacity);
     }
 
     /** OM-17 security review: inbound trace context is dropped before Spring's server observation (HIGHEST_PRECEDENCE + 1). */

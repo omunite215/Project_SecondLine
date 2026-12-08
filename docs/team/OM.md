@@ -141,9 +141,15 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 ### OM-13 · Transactional outbox & Kafka relay
 - meta: P1 | M-3 | 2d | mcs | learn | deps: OM-08 | status: review
 - refs: §12 §7 | REQ-008 | T-SWE-03 T-SWE-01 | SEC-08 | F7 | ADR-004 | NFR-03 | RSK-08
-- build: outbox row (§12 envelope fields + traceparent) in the same transaction as every committed change and every receipt; relay = scheduled poller with FOR UPDATE SKIP LOCKED, publish keyed by run_id to `ledger.events`, mark published, retry with backoff; metrics: backlog size, oldest-unpublished age.
+- build: outbox row (§12 envelope fields + traceparent) in the same transaction as every committed change and every receipt; relay = scheduled poller (FOR UPDATE in seq order; one leader), publish keyed by `ns:aggregate_id` to `ledger.events` (review #99; was run_id), mark published, retry with backoff; metrics: backlog size, oldest-unpublished age.
 - done: T-SWE-03: kill the relay between commit and publish ⇒ after restart every event_id is published (duplicates allowed, deduped downstream); Testcontainers Kafka integration green; KG-11 consumes the topic.
 - evidence: OM_13_OutboxRelayTest 10/10 incl. T_SWE_03; OM_13_KafkaRelayTest 2/2 (Testcontainers Kafka); OM_13_OutboxConfigTest 2/2; make test-ledger 336 (1 ArchUnit fix, rerun green); kit-check OK
+
+### OM-30 · Supervisor-down degraded mode
+- meta: P2 | M-3 | 1d | deps: OM-13, KG-11 | status: todo
+- refs: §12 §7 | REQ-008 | NFR-03 | RSK-08 | ADR-014 Addendum B
+- build: what the platform does when no supervisor consumer is live or its lag exceeds a bound: halt new writes in monitor/full runs (fail closed) or mark the run degraded, chosen in an ADR-014 addendum; lag metric from the consumer group; split out of OM-12/OM-13 (review #99).
+- done: a monitor/full run with the supervisor stopped is halted or flagged per the addendum, tested; until then Addendum B's rule holds (such eval runs are excluded and counted).
 
 ### OM-14 · Decision receipts: hash chain, signatures, checkpoints
 - meta: P1 | M-3 | 2d | mcs=1d | learn | deps: OM-08 | status: todo

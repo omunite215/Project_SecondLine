@@ -38,7 +38,9 @@ com.secondline.ledger
   outbox/        OM-13 relay (ADR-004, T-SWE-03): OutboxRelay.drainOnce = one tx: advisory leader lock → oldest
                  unpublished FOR UPDATE (not SKIP LOCKED: order) → publish (broker ack) → stamp published_at; a failed
                  publish stops the batch (order) + backoff, ERROR after 5 on one seq, never skipped; ≤ 20 s per drain; a crash republishes (at-least-once, dedupe by event_id). KafkaOutboxPublisher:
-                 ledger.events, key run_id, value envelope JCS, headers sl-ns / sl-event-type. OutboxConfig only when
+                 ledger.events, key ns:aggregate_id (per-break order, review #99), value envelope JCS (no ns: spec §12), headers sl-ns (the ns) / sl-event-type;
+                 each row is schema-checked (and aggregate_id = envelope's) before sending, a bad row stalls (never skipped), aborts
+                 count toward STUCK; a dead producer is dropped and rebuilt lazily on the next publish. OutboxConfig only when
                  LEDGER_KAFKA_BOOTSTRAP is set; OutboxMetrics always (backlog / oldest_unpublished_age / publish_failures) [built]
   receipts/      per-run receipt hash chain (written by actions/ReceiptWriter; signatures OM-14)
   security/      LedgerSecurityConfig: one filter chain per realm, default deny, every refusal 403

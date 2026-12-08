@@ -192,15 +192,20 @@ def _generate(
     pick = streams.stream("pick")
     if break_type == AUTO:
         break_type = tuple(VARIANTS)[index % len(VARIANTS)]
-    if break_type is not None and variant is None:
-        variant = pick.choice(VARIANTS[break_type])
+    # Always take the same draws, so passing currency or variant explicitly never shifts later picks (review #54).
+    if break_type is not None:
+        drawn_variant = pick.choice(VARIANTS[break_type])
+        variant = variant if variant is not None else drawn_variant
     types = [break_type] if break_type else []
     variants = [variant or ""] if break_type else []
-    ccy = currency or pick.choice(CURRENCIES)
+    drawn_ccy = pick.choice(CURRENCIES)
+    ccy = currency or drawn_ccy
     as_of = _as_of(types, variants, pick)
     phrases = splits.PHRASES[universe.phrasing]
     sim = Simulator(streams.stream("lifecycle"), ids, world, ccy, as_of, band=universe.band, phrases=phrases)
     sim.phrasing = universe.phrasing
+    # B1 holiday: the market is closed on as_of for the whole scenario (review #54)
+    sim.market_closed_on_as_of = ("B1_TIMING_CUTOFF", "holiday") in zip(types, variants, strict=True)
     for _ in range(pick.randrange(1, 5)):
         sim.settled_trade()  # background trades that reconcile cleanly
     plans = [_BUILDERS[b](sim, v) for b, v in zip(types, variants, strict=True)]

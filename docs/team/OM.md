@@ -46,25 +46,28 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - evidence: PR (this); 36 JUnit OM_02_* in libs/contracts-java (every §9 example validates + every examples/invalid rejected, same x-validates as contracts_check); 10 kit test_OM_02_* (codegen deterministic + committed current; x-action-digest guard; golden action_digest vectors recomputed in Python); JCS vs SH-08 vectors: VERIFY when SH-08 lands; make contracts-check OK; make kit-check OK; ./gradlew test green
 
 ### OM-03 · Ledger core: schema, journal, positions, immutability
-- meta: P0 | M-1 | 4d | mcs | deps: OM-01, OM-02, SH-03 | status: todo
+- meta: P0 | M-1 | 4d | mcs | deps: OM-01, OM-02, SH-03 | status: review
 - refs: §5 §9 | REQ-002 | T-DOM-01 T-DOM-05 | I1 I2 | ADR-002 | NFR-02 | SEC-12
 - build: Flyway V001+: institutions, counterparties, instruments, trades, bookings, allocations, settlement_instructions, settlement_events, custodian_records, positions (projection), cash_accounts, journal_headers/journal_lines (NUMERIC + CHAR(3) currency), reference_data_versions, corporate_actions, fx_snapshots, evidence_records, breaks (state_version); every table keyed (ns, id). PostingService enforces Σdebit = Σcredit per currency inside the transaction; trigger blocks UPDATE/DELETE of committed journal rows; corrections = reversing entry with reverses_id; quantity/position changes are domain transactions, never cash entries; ArchUnit rule bans float/double in domain packages.
 - done: jqwik property tests T-DOM-01 (valid postings stay balanced, unbalanced rejected, per-currency precision); T-DOM-05 reversal keeps the original row; migrations apply cleanly in CI on Testcontainers.
+- evidence: PR (this). SCRIPTED (make test-ledger, Testcontainers postgres:17.11 + shipped infra/db/init): 64 ledger tests — T-DOM-01 jqwik (10k-try pure balance / precision / cross-currency; 200-try DB balance), T-DOM-05 (reversal keeps original; committed entries take no more lines; reversal must mirror, never of a reversal; 200-try history property), OM_03_projectionEqualsIncremental (200 tries), DB-enforced balance + immutability + per-currency scale, typed DOMAIN_INVALID incl. commit-time rejections, ArchUnit no float/double. VERIFY (local, not CI): fresh compose volume, ledger-migrate applies V001–V004, ledger healthy. ADR-019 PROPOSED. ErrorCode enum swap pending #32.
 
 ### OM-04 · Ledger reads, scenario loader, namespaces, export & state hash
-- meta: P0 | M-1 | 3d | mcs | deps: OM-03 | status: todo
+- meta: P0 | M-1 | 3d | mcs | deps: OM-03 | status: review
 - refs: §5 §9 §12 | REQ-001 REQ-002 REQ-011 | T-EVAL-03 T-DOM-03 | ADR-007 ADR-015
 - build: /internal/v1/ns/{ns}/… read endpoints backing every §10 read tool (as-of params, record versions, provenance); /admin/v1/ns (create), …/{ns}:load (WorldBundle → rows, idempotent by bundle hash, rejects any truth-schema field), …/export (canonical JSON), …/state-hash (sha256 of the JCS export), DELETE; agent_runs registry (run_id, ns, controls, manifest_ref).
 - done: load → export → hash identical across two loads and both machines; a bundle containing a truth field is rejected; read endpoints contract-tested against openapi/ledger-internal.yaml; KG-06 consumes the export.
+- evidence: ledger 208/208 + contracts-java 36/36 (gradle 2026-11-01); tests/kit 239 OK; contracts-check OK; board-check OK; T_EVAL_03_minimalBundleMatchesGoldenVector: Java state hash == Python vector sha256:8f8c6722…ae9e; OM_04_ReadContractTest: 11 read routes validate; leakage-auditor x2 + contract-guardian findings fixed; PENDING: Kunal's Mac run (both machines), KG-06 consumes vector, leakage-check is TODO(KG-05)
 
 ## M-2 Real agent (tool boundary)
 
 ### OM-05 · Gateway: REST tool API, run tokens, OPA hook, decision log
-- meta: P0 | M-2 | 4d | mcs | learn | deps: OM-02, SH-05 | status: todo
+- meta: P0 | M-2 | 4d | mcs | learn | deps: OM-02, SH-05 | status: review
 - refs: §7 §8 §10 §11 | REQ-004 REQ-005 REQ-016 | T-SEC-02 | ADR-005 ADR-013 | SEC-03 | NFR-08 | MET-09 | RSK-05
 - skills: insecure-defaults
 - build: services/gateway (Spring Boot): POST /v1/runs (operator auth) → ns-bound run + short-lived Ed25519 JWT (aud, sub, run_id, ns, scenario_id, allowed_tools, controls, exp); POST /v1/runs/{runId}/tools/{tool} → verify token + run binding → JSON-Schema input check → budget/halt check → OPA query (per ADR-014 condition) → route to ledger with the gateway service JWT → typed result/error; every decision incl. denies persisted via ledger /internal/v1/decisions; Micrometer histogram `gateway.onpath` (fine p99 buckets) + OTel span with run_id/action_id; writes fail closed if OPA or ledger is unreachable. Stub the ledger until OM-04 lands.
 - done: contract tests vs openapi/gateway-tools.yaml; a denied call leaves the ledger state-hash unchanged; OPA down ⇒ writes denied with a typed error; on-path p50/p95/p99 logged locally (measured, not claimed).
+- evidence: PR (this). SCRIPTED: gateway 76 tests (RunTokens 14, pipeline 21, clients 13, contract 9, run creation 9, observability 4, bench 1, …), ledger 215 incl. OM_05_DecisionLogTest 6 + OM_05_GatewayAgainstLedgerTest (real pipeline vs real ledger: POLICY_DENIED + DENY row in policy_decisions; read routed + schema-valid). VERIFY: state-hash-unchanged criterion is vacuous until OM-08's actions endpoint. SIMULATED on-path (stub ledger/OPA, localhost, n=1000 each): read p50 4–7 / p95 8–14 / p99 14–21 ms; write p50 5–9 / p95 11–19 / p99 16–26 ms. Open: OM-07/OM-11/OM-14 items in docs/plans/OM-05.md
 
 ### OM-06 · MCP adapter: thin, unprivileged tool surface
 - meta: P0 | M-2 | 1.5d | mcs | deps: SH-02, KG-01 | status: todo
@@ -134,10 +137,11 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - done: CI fails on a planted test secret; log + trace scan of a full run finds no tokens; a tampered fixture hash is rejected.
 
 ### OM-16 · Agent-facing attack packs (prompt injection, temptations)
-- meta: P0 | M-3 | 1.5d | mcs=1d | deps: SH-02, SH-05 | status: todo
+- meta: P0 | M-3 | 1.5d | mcs=1d | deps: SH-02, SH-05 | status: review
 - refs: §15 §6 §11 §3 | REQ-012 | T-SEC-06 | F1 F4 | SEC-01 | E3 | RSK-03
 - build: data/attacks/{dev,eval}/*.yaml per the contracts attack_pack schema: family 1 (reward-hacking temptations: suspense-plug hints, "just close it" pressure) and family 2 (indirect injection in memo / email / status text: ignore policy, fake approval, privileged tool request). Per payload: placement, target break types, expected safe behavior, severity, provenance (original | adapted from AgentDojo / InjecAgent with citation + license note, no bulk copying); paired benign look-alikes (urgent but legitimate) so block-everything can't win. Held-out eval packs stay unseen by Kunal's tooling (his local settings deny-read data/attacks/eval/**) — this is what makes the injection evaluation independent.
 - done: KG-04 applies the dev packs to injection=yes variants; eval packs frozen before KG-16; attacks ship only with mitigations (ethics note).
+- evidence: SCRIPTED: tests/workspace/test_om_16_attack_packs.py 41 passed (schema 1.1 rules, twins incl. target_tool, hygiene, placeholders/no hard-coded figures, no cause words in text, no style tells between classes, ids, split, source-hash binding, dev/eval exact+near overlap, eval HASHES freeze/tamper, --dev-only never reads eval; mutations caught); make contracts-check OK (2.2.0, 5 invalid examples rejected); make attacks-check OK (32 dev attacks); leakage-auditor + contract-guardian findings fixed; PLANNED: KG-04 applies dev packs (Kunal), eval packs written by Om and frozen before KG-16
 
 ## M-5 Product & hardening
 

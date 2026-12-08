@@ -131,6 +131,8 @@ class Simulator:
         self.extras: list[Any] = []  # render.Extra facts beyond trades (FX revaluation, CA, SSI); KG-04
         self.events: list[tuple[str, str, str, str]] = []  # scenario-level causes: (event_id, kind, at, note)
         self.reserved: set[str] = set()  # ISINs a cause owns (B6): background trades never land on them
+        # B1 `holiday` closes this market on as_of: nothing in it settles, moves or trades that day (review #54)
+        self.market_closed_on_as_of = False
 
     def instrument(self) -> Instrument:
         free = [i for i in self.world.instruments_in(self.currency) if i.isin not in self.reserved]
@@ -179,7 +181,7 @@ class Simulator:
         self, *, value_date: str | None = None, quantity: int | None = None, instrument: Instrument | None = None
     ) -> TradeSim:
         """A trade the custodian settled on its value date, booked and settled internally: no difference."""
-        vd = value_date or add_business_days(self.as_of, -self.rng.randrange(0, 3))
+        vd = value_date or add_business_days(self.as_of, -self.rng.randrange(int(self.market_closed_on_as_of), 3))
         q = quantity or self.default_quantity()
         p = self.price()
         ins = instrument or self.instrument()
@@ -207,10 +209,12 @@ class Simulator:
     def pending_trade(
         self, *, quantity: int | None = None, price: Decimal | None = None, instrument: Instrument | None = None
     ) -> TradeSim:
-        """Traded today, matched, settling T+2: trade-date entries only."""
+        """Traded today (the previous business day if the market is closed today), matched, settling T+2:
+        trade-date entries only."""
         q = quantity or self.default_quantity()
         p = price or self.price()
-        vd = add_business_days(self.as_of, 2)
+        td = add_business_days(self.as_of, -1) if self.market_closed_on_as_of else self.as_of
+        vd = add_business_days(td, 2)
         ins = instrument or self.instrument()
         t = TradeSim(
             self.ids.mint("trd"),
@@ -220,7 +224,7 @@ class Simulator:
             self.executed_price(q, p),
             q,
             p,
-            self.as_of,
+            td,
             vd,
             "MATCHED",
             vd,

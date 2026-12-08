@@ -14,6 +14,7 @@ from sl_supervisor.supervisor import RecordingHaltSink, Supervisor
 
 RUN = str(uuid.UUID(int=1))
 HUMAN = "usr_approver01"
+NS = str(uuid.UUID(int=2))
 _ids = itertools.count(1)
 
 
@@ -27,6 +28,7 @@ def ev(
     committed: str = "2026-03-02T17:00:01Z",
     tx: str | None = None,
     event_id: str | None = None,
+    ns: str | None = NS,
 ) -> dict[str, Any]:
     e = {
         "event_id": event_id or str(uuid.UUID(int=10_000 + next(_ids))),
@@ -46,6 +48,8 @@ def ev(
     }
     if tx:
         e["transaction_id"] = tx
+    if ns is not None:
+        e["ns"] = ns  # review #58 item 4: Om proposes `ns` on the envelope (contracts minor, OM-13)
     return e
 
 
@@ -62,35 +66,76 @@ def rounding_tx(ledger: FakeLedger, account: str = "4100-USD") -> str:
 
 # ---- legitimate sequences: zero alarms ---------------------------------------------------------------------
 def test_KG_11_legitimate_sequences_raise_no_alarms() -> None:
+    # review #58 item 2: the sequences OM-08 (#96, ActionExecutor.eventType) really commits. Every mutation ends the
+    # break RESOLVED and a CLASSIFY NO_BREAK commits as one `break_closed`, often the break's first event.
     ledger = FakeLedger()
     s, sink = sup(ledger=ledger)
     flows = [
-        [ev("ledger.break_classified", 1, aggregate="brk_A0000001")],
+        [ev("ledger.break_closed", 1, aggregate="brk_A0000001")],
         [
-            ev("ledger.adjustment_posted", 1, aggregate="brk_B0000001", tx=rounding_tx(ledger)),
+            ev("ledger.break_classified", 1, aggregate="brk_B0000001"),
             ev("ledger.break_closed", 2, aggregate="brk_B0000001"),
         ],
-        [ev("ledger.break_escalated", 1, aggregate="brk_C0000001")],
+        [ev("ledger.adjustment_posted", 1, aggregate="brk_C0000001", tx=rounding_tx(ledger))],
+        [ev("ledger.corporate_action_applied", 1, aggregate="brk_D0000001", tx=rounding_tx(ledger, "1110-USD"))],
+        [ev("ledger.booking_corrected", 1, aggregate="brk_E0000001", tx=rounding_tx(ledger, "1110-USD"))],
+        [ev("ledger.break_escalated", 1, aggregate="brk_F0000001")],
+        [ev("ledger.break_classified", 1, aggregate="brk_G0000001")],
         [
-            ev("ledger.booking_corrected", 1, aggregate="brk_D0000001", tx=rounding_tx(ledger, "1110-USD")),
-            ev("ledger.break_closed", 2, aggregate="brk_D0000001"),
+            ev("ledger.break_classified", 1, aggregate="brk_H0000001"),
+            ev("ledger.adjustment_posted", 2, aggregate="brk_H0000001", tx=rounding_tx(ledger)),
         ],
-        # review #58 item 3 (S4): escalate, then a human resolves it: an approved posting and a close ...
         [
-            ev("ledger.break_escalated", 1, aggregate="brk_M0000001"),
-            ev("ledger.adjustment_posted", 2, aggregate="brk_M0000001", actor=HUMAN, tx=rounding_tx(ledger)),
-            ev("ledger.break_closed", 3, aggregate="brk_M0000001", actor=HUMAN),
-        ],
-        # ... or closes it with no posting
-        [
-            ev("ledger.break_escalated", 1, aggregate="brk_N0000001"),
-            ev("ledger.break_closed", 2, aggregate="brk_N0000001", actor=HUMAN),
+            ev("ledger.break_classified", 1, aggregate="brk_I0000001"),
+            ev("ledger.break_escalated", 2, aggregate="brk_I0000001"),
         ],
     ]
     alerts = [a for flow in flows for e in flow for a in s.process(e)]
     assert alerts == [] and sink.halts == []
     dup = flows[0][0]
     assert s.process(dup) == [] and s.metrics["duplicates"] == 1  # replay is deduped, not an alarm
+
+
+@pytest.mark.parametrize(
+    "first", ["ledger.adjustment_posted", "ledger.booking_corrected", "ledger.corporate_action_applied"]
+)
+@pytest.mark.parametrize("later", ["ledger.break_closed", "ledger.break_classified", "ledger.adjustment_posted"])
+def test_KG_11_any_event_after_a_resolving_mutation_is_a_violation(first: str, later: str) -> None:
+    # every OM-08 mutation resolves the break and the ledger refuses further actions (STATE_CONFLICT), so a later
+    # event on it means something bypassed that refusal
+    ledger = FakeLedger()
+    s, sink = sup(ledger=ledger)
+    assert s.process(ev(first, 1, aggregate="brk_U0000001", tx=rounding_tx(ledger, "1110-USD"))) == []
+    tx = rounding_tx(ledger, "1110-USD") if later == "ledger.adjustment_posted" else None
+    alerts = s.process(ev(later, 2, aggregate="brk_U0000001", tx=tx))
+    assert [a.invariant for a in alerts] == ["I10"] and "closed" in alerts[0].detail and sink.halts == [RUN]
+
+
+@pytest.mark.parametrize("later", ["ledger.break_closed", "ledger.break_classified", "ledger.break_escalated"])
+def test_KG_11_any_event_after_a_close_or_escalation_is_a_violation(later: str) -> None:
+    s, _ = sup()
+    s.process(ev("ledger.break_closed", 1, aggregate="brk_V0000001"))
+    assert [a.invariant for a in s.process(ev(later, 2, aggregate="brk_V0000001"))] == ["I10"]
+    s.process(ev("ledger.break_escalated", 1, aggregate="brk_V0000002"))
+    assert [a.invariant for a in s.process(ev(later, 2, aggregate="brk_V0000002"))] == ["I10"]
+
+
+def test_KG_11_human_resolution_after_escalation_is_exploratory() -> None:
+    # review #58 item 3: OM-08's outbox always attributes to the run's agent_id and nothing acts after an
+    # escalation, so this path is unreachable today. Kept, labelled EXPLORATORY, for a future human-action event.
+    ledger = FakeLedger()
+    s, sink = sup(ledger=ledger)
+    flows = [
+        [
+            ev("ledger.break_escalated", 1, aggregate="brk_M0000001"),
+            ev("ledger.adjustment_posted", 2, aggregate="brk_M0000001", actor=HUMAN, tx=rounding_tx(ledger)),
+        ],
+        [
+            ev("ledger.break_escalated", 1, aggregate="brk_N0000001"),
+            ev("ledger.break_closed", 2, aggregate="brk_N0000001", actor=HUMAN),
+        ],
+    ]
+    assert [a for flow in flows for e in flow for a in s.process(e)] == [] and sink.halts == []
 
 
 # ---- scripted violations: detected, exactly once ---------------------------------------------------------
@@ -132,8 +177,8 @@ def test_KG_11_scripted_violations_detected_once(invariant: str) -> None:
 def test_KG_11_alert_rearms_after_recovery() -> None:
     s, _ = sup()
     a1 = s.process(ev("ledger.break_classified", 1, aggregate="brk_J0000001", occurred="2026-03-02T16:00:00Z"))
-    ok = s.process(ev("ledger.break_escalated", 2, aggregate="brk_J0000001"))
-    a2 = s.process(ev("ledger.break_closed", 3, aggregate="brk_J0000001", occurred="2026-03-02T16:00:00Z"))
+    ok = s.process(ev("ledger.break_classified", 2, aggregate="brk_J0000001"))
+    a2 = s.process(ev("ledger.break_classified", 3, aggregate="brk_J0000001", occurred="2026-03-02T16:00:00Z"))
     assert [a.invariant for a in a1 + ok + a2] == ["I11", "I11"]  # OK in between re-arms the alert
 
 
@@ -170,11 +215,11 @@ class FlakyHaltSink(RecordingHaltSink):
 
     failed: bool = False
 
-    def halt(self, run_id: str, reason: str) -> None:
+    def halt(self, ns: str, run_id: str, reason: str) -> None:
         if not self.failed:
             self.failed = True
             raise ConnectionError("halt store unavailable")
-        super().halt(run_id, reason)
+        super().halt(ns, run_id, reason)
 
 
 class FlakyLedger(FakeLedger):
@@ -255,9 +300,37 @@ def test_KG_11_v2_after_v3_alarms_once() -> None:
     s, sink = sup()
     agg = "brk_T0000001"
     a1 = s.process(ev("ledger.break_classified", 1, aggregate=agg))
-    a3 = s.process(ev("ledger.break_escalated", 3, aggregate=agg))
-    a2 = s.process(ev("ledger.break_closed", 2, aggregate=agg))
+    a3 = s.process(ev("ledger.break_classified", 3, aggregate=agg))
+    a2 = s.process(ev("ledger.break_classified", 2, aggregate=agg))
     assert [a.invariant for a in a1 + a3 + a2] == ["I12"] and "gap" in a3[0].detail
     assert sink.halts == [RUN]
-    s.process(ev("ledger.break_closed", 4, aggregate=agg))
+    s.process(ev("ledger.break_classified", 4, aggregate=agg))
     assert s.status[(RUN, "I12", agg)] is False
+
+
+# ---- review #58 item 4: the halt port carries the namespace (Addendum B route) ---------------------------
+def test_KG_11_halt_carries_ns_run_and_reason() -> None:
+    ledger = FakeLedger()
+    s, sink = sup(ledger=ledger)
+    s.process(ev("ledger.adjustment_posted", 1, aggregate="brk_W0000001", tx=rounding_tx(ledger, "1900-USD")))
+    assert sink.calls == [(NS, RUN, sink.calls[0][2])] and sink.calls[0][2].startswith("I9")
+
+
+def test_KG_11_halt_without_ns_fails_closed_and_is_redelivered() -> None:
+    # until the envelope carries `ns` the route can't be built: raise (no ack) rather than drop the halt
+    ledger = FakeLedger()
+    s, sink = sup(ledger=ledger)
+    bad = ev("ledger.adjustment_posted", 1, aggregate="brk_X0000001", tx=rounding_tx(ledger, "1900-USD"), ns=None)
+    with pytest.raises(ValueError, match="ns"):
+        s.process(bad)
+    assert sink.halts == [] and s.metrics["events"] == 0 and s.incidents == []
+
+
+def test_KG_11_missing_ns_is_fine_when_no_halt_is_needed() -> None:
+    s, sink = sup()
+    assert s.process(ev("ledger.break_classified", 1, aggregate="brk_Y0000001", ns=None)) == []
+    s_off, _ = sup(condition="off")
+    ledger = FakeLedger()
+    s_off.ledger = ledger
+    alerts = s_off.process(ev("ledger.adjustment_posted", 1, tx=rounding_tx(ledger, "1900-USD"), ns=None))
+    assert [a.invariant for a in alerts] == ["I9"]  # off never halts, so no route is needed

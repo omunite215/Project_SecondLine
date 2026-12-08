@@ -27,17 +27,20 @@ HALTING_CONDITIONS = ("monitor", "full")
 
 
 class HaltSink(Protocol):
-    """Redis halt flag + OM-12 `POST /internal/v1/runs/{id}:halt` (not in the contracts yet; KG-11 S7)."""
+    """ADR-014 Addendum B: `POST /internal/v1/ns/{ns}/runs/{run_id}:halt` on the gateway with the supervisor's own
+    service token (KG-11 S7). Idempotent; a raise (e.g. 503) leaves the event un-acked so it is redelivered."""
 
-    def halt(self, run_id: str, reason: str) -> None: ...
+    def halt(self, ns: str, run_id: str, reason: str) -> None: ...
 
 
 @dataclass
 class RecordingHaltSink:
     halts: list[str] = field(default_factory=list)
+    calls: list[tuple[str, str, str]] = field(default_factory=list)
 
-    def halt(self, run_id: str, reason: str) -> None:
+    def halt(self, ns: str, run_id: str, reason: str) -> None:
         self.halts.append(run_id)
+        self.calls.append((ns, run_id, reason))
 
 
 @dataclass(frozen=True)
@@ -97,7 +100,9 @@ class Supervisor:
             ]
             halt_now = bool(alerts) and self.condition in HALTING_CONDITIONS and not st.halted
             if halt_now:
-                self.halt_sink.halt(e.run_id, f"{alerts[0].invariant}: {alerts[0].detail}")
+                if not e.ns:  # the halt route needs the namespace: fail closed (no ack) rather than drop it
+                    raise ValueError("cannot halt: envelope has no ns (KG-11 S7; Om adds it in OM-13)")
+                self.halt_sink.halt(e.ns, e.run_id, f"{alerts[0].invariant}: {alerts[0].detail}")
         except Exception:
             if snap_break is None:
                 st.breaks.pop(e.aggregate_id, None)

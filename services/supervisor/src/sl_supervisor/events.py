@@ -9,7 +9,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-# KG-11 S2: the event types the monitors key on. Om's OM-13 outbox must emit these names (or rename here).
+# KG-11 S2: the event types the monitors key on, exactly what OM-08 (#96, ActionExecutor.eventType) commits.
+# Every mutation ends the break RESOLVED; CLASSIFY NO_BREAK commits as `break_closed`, other CLASSIFYs as
+# `break_classified`; ESCALATE as `break_escalated`.
 MUTATIONS = frozenset({"ledger.adjustment_posted", "ledger.booking_corrected", "ledger.corporate_action_applied"})
 CLASSIFIED, ESCALATED, CLOSED = "ledger.break_classified", "ledger.break_escalated", "ledger.break_closed"
 HUMAN_ACTOR_PREFIXES = ("usr_",)  # approvers / operators; everything else is treated as the agent
@@ -41,6 +43,7 @@ class Event:
     aggregate_id: str
     aggregate_version: int
     transaction_id: str | None
+    ns: str | None = None  # review #58 item 4: Om adds `ns` to the envelope (contracts minor, OM-13); needed to halt
 
     @classmethod
     def from_envelope(cls, e: dict[str, Any]) -> Event:
@@ -57,6 +60,7 @@ class Event:
             e["aggregate_id"],
             int(e["aggregate_version"]),
             e.get("transaction_id"),
+            e.get("ns"),
         )
 
     @property

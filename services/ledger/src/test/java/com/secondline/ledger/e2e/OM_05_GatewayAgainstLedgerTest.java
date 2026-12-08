@@ -65,6 +65,7 @@ class OM_05_GatewayAgainstLedgerTest {
         r.add("spring.datasource.username", () -> "ledger_svc");
         r.add("spring.datasource.password", () -> LedgerDb.APP_PW);
         LedgerAuth.register(r);
+        r.add("ledger.approvals.scripted-checker.enabled", () -> "true"); // the e2e approves via the SCRIPTED route
     }
 
     @BeforeAll

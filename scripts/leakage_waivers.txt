@@ -1,0 +1,21 @@
+# Leakage-scan waivers (KG-05 scripts/leakage.py) for deliberate guards: code that must NAME a truth field or the
+# canary prefix in order to reject, redact or assert its absence (golden rule 4, ADR-015, T-DOM-03).
+# One row per (kind, exact path): kind<TAB>path<TAB>reason. No globs. Both people own this file (CODEOWNERS).
+# tests/kit/test_kg_05_guard_waivers.py fails on a malformed row, a missing path, or a stale row (the file no longer
+# names what it is waived for). Add a row in the same PR as the guard; remove it with the guard.
+canary	services/gateway/src/test/java/com/secondline/gateway/client/OM_05_ClientsTest.java	asserts a schema error is DOMAIN_INVALID and never echoes the canary-bearing input
+canary	services/gateway/src/test/java/com/secondline/gateway/pipeline/OM_05_PipelineTest.java	asserts error bodies never echo request text that carries a canary
+truth-field	services/gateway/src/test/java/com/secondline/gateway/pipeline/OM_05_PipelineTest.java	asserts a ledger response carrying root_cause fails closed and never reaches the agent
+canary	services/ledger/src/main/java/com/secondline/ledger/load/BundleGuard.java	loader rejects any bundle value containing the canary prefix (T-DOM-03)
+truth-field	services/ledger/src/main/java/com/secondline/ledger/load/BundleGuard.java	loader rejects B1-B8 root-cause labels as visible values (T-DOM-03)
+truth-field	services/ledger/src/main/java/com/secondline/ledger/load/TruthKeys.java	derives the forbidden truth keys from truth.schema.json so the loader can reject them
+canary	services/ledger/src/main/resources/db/migration/V005__load_and_reads.sql	CHECK constraint refuses canary text in instrument names (defence in depth)
+truth-field	services/ledger/src/test/java/com/secondline/ledger/OM_03_SchemaTest.java	asserts the ledger schema has no truth columns (negative guard, #35)
+canary	services/ledger/src/test/java/com/secondline/ledger/OM_04_SchemaTest.java	asserts the DB CHECK rejects canary text
+truth-field	services/ledger/src/test/java/com/secondline/ledger/OM_04_SchemaTest.java	asserts the DB rejects a root-cause label in a visible column
+truth-field	services/ledger/src/test/java/com/secondline/ledger/admin/OM_04_AdminApiTest.java	asserts :load refuses a bundle carrying truth_ref (422)
+truth-field	services/ledger/src/test/java/com/secondline/ledger/decisions/OM_05_DecisionLogTest.java	asserts the decision log refuses an entry with a root_cause field
+truth-field	services/ledger/src/test/java/com/secondline/ledger/load/OM_04_LoaderTest.java	asserts the loader refuses a bundle with a root_cause key
+canary	services/ledger/src/test/java/com/secondline/ledger/load/T_DOM_03_BundleGuardTest.java	asserts the loader refuses canary text in evidence (T-DOM-03)
+truth-field	services/ledger/src/test/java/com/secondline/ledger/load/T_DOM_03_BundleGuardTest.java	asserts TruthKeys covers the truth schema's keys (T-DOM-03)
+canary	services/ledger/src/test/java/com/secondline/ledger/read/OM_04_ReadApiTest.java	asserts no read response contains the canary prefix

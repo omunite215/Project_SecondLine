@@ -65,7 +65,11 @@ PRIVILEGED = (
     "tests/workspace/test_kg_01_codegen.py",
     "data/attacks",  # attack packs (x-privileged; OM-16): name B1–B8 targets and the canary pattern on purpose
     "scripts/attack_packs.py",  # their checker (OM-16)
-    "tests/workspace/test_om_16_attack_packs.py",
+    "tests/kit/test_om_16_attack_packs.py",  # its test from #111 on (review #55 item 1)
+    "tests/workspace/test_om_16_attack_packs.py",  # where #81 put it on main; drop once #111 moves it
+    "experiments/prereg",  # the preregistration defines the grader's truth inputs; a design doc like docs/
+    "scripts/leakage_waivers.txt",  # its reasons say what each guard names
+    "tests/kit/test_kg_05_guard_waivers.py",  # Om's test that keeps those rows honest (#114)
 )
 # The canary prefix is allowed here (schemas reject it with `"not": {"pattern": "SLCANARY-"}`); truth fields are not.
 PREFIX_ALLOWED = ("packages/contracts/*.schema.json",)
@@ -80,8 +84,6 @@ WAIVED = {
         "description prose names the excluded fields; reword in the same contract follow-up",
     ("truth-field", "packages/contracts/py/src/sl_contracts/_generated/scenario/manifest.py"):
         "generated docstring of the manifest description; goes with the manifest.schema.json fix",
-    ("truth-field", "services/ledger/src/test/java/com/secondline/ledger/OM_03_SchemaTest.java"):
-        "negative guard test: asserts the ledger schema has no truth columns (Om, #35)",
 }
 SKIP_DIRS = {".git", "node_modules", ".venv", "__pycache__", ".gradle", ".mypy_cache", ".ruff_cache",
              ".pytest_cache", ".hypothesis", ".uv-cache"}
@@ -97,6 +99,44 @@ TRUTH_RE = re.compile(r"\b(" + "|".join(TRUTH_FIELDS) + r")\b|\bB[1-8]_[A-Z][A-Z
 IMPORT_RE = re.compile(r"^\s*(from|import)\s+(sl_factory|sl_eval)\b", re.M)
 OPAQUE_RE = re.compile(r"^[a-z]{2,6}_[0-9A-Za-z]{8,32}$")
 SPLIT_WORD = re.compile(r"(dev|eval|blind|test)", re.I)
+# Deliberate guards (Om's area: code that must NAME a truth field or the canary prefix to reject, redact or assert
+# its absence) are waived in a data file both of us own, not here (review #55 item 2). Format per row:
+# kind<TAB>path<TAB>reason, '#' comments; exact paths only. A malformed file fails the scan closed (exit 2).
+# A `canary` waiver covers the generic prefix only: a real collected canary is never waivable.
+WAIVER_FILE = "scripts/leakage_waivers.txt"
+WAIVER_KINDS = ("canary", "truth-field")
+
+
+class WaiverError(Exception):
+    pass
+
+
+def load_waivers(root: Path) -> dict[tuple[str, str], str]:
+    f = root / WAIVER_FILE
+    if not f.exists():
+        return {}
+    out: dict[tuple[str, str], str] = {}
+    for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        cols = line.split("\t")
+        if len(cols) != 3:
+            raise WaiverError(f"{WAIVER_FILE}:{n}: expected kind<TAB>path<TAB>reason")
+        kind, path, reason = cols
+        if kind not in WAIVER_KINDS:
+            raise WaiverError(f"{WAIVER_FILE}:{n}: kind must be one of {', '.join(WAIVER_KINDS)}")
+        if any(c in path for c in "*?[]") or path != path.strip() or not path:
+            raise WaiverError(f"{WAIVER_FILE}:{n}: exact paths only, never a glob")
+        if not (root / path).is_file():
+            raise WaiverError(f"{WAIVER_FILE}:{n}: no such file (remove the waiver with its guard)")
+        if not reason.strip():
+            raise WaiverError(f"{WAIVER_FILE}:{n}: say why the file must name it")
+        if (kind, path) in out:
+            raise WaiverError(f"{WAIVER_FILE}:{n}: duplicate ({kind}, path)")
+        out[(kind, path)] = reason.strip()
+    return out
+
+
 ID_KEY = re.compile(r"(_id|_ids|_ref)$")
 ESCAPE_RE = re.compile(r"\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})")
 JOIN_RE = re.compile(r"\s+|\\[nrt]|[\"']\s*\+\s*[\"']")  # whitespace, escaped newlines, "a" + "b" concatenation
@@ -118,11 +158,13 @@ class Scan:
         self.findings: list[str] = []
         self.notes: list[str] = []
         self.deny = PRIVILEGED + tuple(self._privileged_schemas())
+        self.waived = {**WAIVED, **load_waivers(root)}
 
-    def hit(self, rule: str, path: Path | str, line: int | None = None) -> None:
+    def hit(self, rule: str, path: Path | str, line: int | None = None, waivable: bool = True) -> None:
         where = path if isinstance(path, str) else path.relative_to(self.root).as_posix()
-        if (rule, where) in WAIVED:
-            self.notes.append(f"waived {rule} {where}: {WAIVED[(rule, where)]}")
+        base = where.split("!", 1)[0]  # an archive member is waived through its archive's path
+        if waivable and (rule, base) in self.waived:
+            self.notes.append(f"waived {rule} {where}: {self.waived[(rule, base)]}")
             return
         self.findings.append(f"LEAK {rule} {where}" + (f":{line}" if line else ""))
 
@@ -178,11 +220,14 @@ class Scan:
                     self.hit("unreadable", p)
                 continue
             plain, encoded = rules[not privileged and not _matches(rel, PREFIX_ALLOWED)]
+            real_plain, real_enc = rules[False]
             for name, text in members:
                 where = rel + (f"!{name}" if name else "")
                 line = _first_line(text, plain)
                 if line is not None or _canary_derived(text, plain, encoded):
-                    self.hit("canary", where, line)
+                    real_line = _first_line(text, real_plain) if real else None
+                    collected = real_line is not None or (bool(real) and _canary_derived(text, real_plain, real_enc))
+                    self.hit("canary", where, real_line if collected else line, waivable=not collected)
                 if privileged:
                     continue
                 for n, ln in enumerate(text.splitlines(), 1):
@@ -343,7 +388,11 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     ap.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     a = ap.parse_args(argv)
-    scan = Scan(a.root.resolve())
+    try:
+        scan = Scan(a.root.resolve())
+    except WaiverError as e:
+        print(f"leakage-check: {e}", file=sys.stderr)
+        return 2
     findings = scan.run()
     for f in findings:
         print(f)

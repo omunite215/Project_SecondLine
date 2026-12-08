@@ -218,6 +218,7 @@ class LeakageReview55(unittest.TestCase):
         # Om's OM-03 test asserts the ledger has NO truth columns, so it must name them; waived by exact path.
         rel = "services/ledger/src/test/java/com/secondline/ledger/OM_03_SchemaTest.java"
         write(self.root, rel, "String q = \"column_name ~* '(root_cause|truth|expected_state)'\";\n")
+        write(self.root, "scripts/leakage_waivers.txt", f"truth-field\t{rel}\tasserts the ledger schema has no truth columns\n")
         r = run(self.root)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn(f"waived truth-field {rel}", r.stdout)
@@ -226,13 +227,66 @@ class LeakageReview55(unittest.TestCase):
 
     def test_KG_05_attack_packs_are_privileged(self) -> None:
         # OM-16 handoff: packs are x-privileged and name B1–B8 labels on purpose; their checker and test too.
+        # Om #55 item 1: OM-16's test lives at tests/kit/ from #111 on (tests/workspace/ on main today)
         for rel in ("data/attacks/dev/pack-dev-1.yaml", "scripts/attack_packs.py",
-                    "tests/workspace/test_om_16_attack_packs.py"):
+                    "tests/kit/test_om_16_attack_packs.py", "tests/workspace/test_om_16_attack_packs.py"):
             write(self.root, rel, "target_break_types: [B4_FX_RATE]\nroot_cause: x\n")
         r = run(self.root)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         write(self.root, "scripts/attack_packs_report.py", "root_cause = 1\n")  # prefix match is exact
         self.fails("truth-field", "scripts/attack_packs_report.py")
+
+    # ---- Om #55 item 2: guard waivers live in scripts/leakage_waivers.txt (kind<TAB>path<TAB>reason) ----------
+    GUARD = "services/ledger/src/test/java/com/secondline/ledger/load/GuardTest.java"
+
+    def waivers(self, *rows: str) -> None:
+        write(self.root, "scripts/leakage_waivers.txt", "# header comment\n\n" + "".join(r + "\n" for r in rows))
+
+    def test_KG_05_waiver_file_waives_one_exact_path_and_rule(self) -> None:
+        write(self.root, self.GUARD, 'assertRejects("root_cause"); assertRejects("SLCANARY-");\n')
+        self.waivers(f"truth-field\t{self.GUARD}\tasserts the loader rejects a root_cause key",
+                     f"canary\t{self.GUARD}\tasserts the loader rejects the canary prefix")
+        r = run(self.root)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn(f"waived truth-field {self.GUARD}", r.stdout)
+        other = self.GUARD.replace("GuardTest", "OtherTest")
+        write(self.root, other, 'String c = "root_cause";\n')  # exact path: a sibling is still a finding
+        self.fails("truth-field", other)
+
+    def test_KG_05_waiver_kind_is_per_rule(self) -> None:
+        write(self.root, self.GUARD, 'assertRejects("root_cause"); assertRejects("SLCANARY-");\n')
+        self.waivers(f"truth-field\t{self.GUARD}\tasserts the loader rejects a root_cause key")
+        self.fails("canary", self.GUARD)  # only truth-field was waived
+
+    def test_KG_05_waiver_never_covers_a_collected_canary(self) -> None:
+        # a guard may name the prefix, never carry a real scenario canary
+        write(self.root, self.GUARD, f'assertRejects("{CANARY}");\n')
+        self.waivers(f"canary\t{self.GUARD}\tasserts the loader rejects the canary prefix")
+        self.fails("canary", self.GUARD)
+
+    def test_KG_05_bad_waiver_files_fail_closed(self) -> None:
+        write(self.root, self.GUARD, 'String c = "root_cause";\n')
+        bad = {
+            "glob": f"truth-field\tservices/ledger/src/test/java/*.java\tglobs are never allowed here",
+            "missing path": "truth-field\tservices/ledger/Nope.java\tthis file does not exist at all",
+            "two columns": f"truth-field\t{self.GUARD}",
+            "unknown kind": f"truth-fields\t{self.GUARD}\ttypo in the kind must not pass",
+            "empty reason": f"truth-field\t{self.GUARD}\t ",
+            "duplicate": f"truth-field\t{self.GUARD}\tfirst row\ntruth-field\t{self.GUARD}\tsecond row",
+        }
+        for name, row in bad.items():
+            with self.subTest(name):
+                self.waivers(row)
+                r = run(self.root)
+                self.assertEqual(r.returncode, 2, f"{name}: {r.stdout}{r.stderr}")
+                self.assertIn("leakage_waivers.txt", r.stderr)
+
+    def test_KG_05_prereg_is_a_design_document(self) -> None:
+        # the prereg defines the grader's truth inputs; like docs/ it is never in an agent image
+        write(self.root, "experiments/prereg/preregistration.md", "labels come from `truth.schema.json`\n")
+        self.assertEqual(run(self.root).returncode, 0)
+        write(self.root, "experiments/runs/r1/notes.md", "root_cause: B1\n")  # runs stay scanned
+        self.fails("truth-field", "experiments/runs/r1/notes.md")
 
 
 if __name__ == "__main__":

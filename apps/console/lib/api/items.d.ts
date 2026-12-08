@@ -72,7 +72,8 @@ export interface components {
         "approval_decision.schema": {
             approval_id: components["schemas"]["uuid"];
             action_digest: components["schemas"]["sha256_ref"];
-            checker_id: components["schemas"]["opaque_id"];
+            /** @description A reviewer identity (usr_), never an agent or service id (ADR-014 Addendum C). Whether the reviewer is HUMAN or SCRIPTED is set by the ledger from the route, never taken from this body. */
+            checker_id: components["schemas"]["opaque_id"] & unknown;
             /** @enum {unknown} */
             decision: "APPROVE" | "REJECT";
             /** @enum {unknown} */

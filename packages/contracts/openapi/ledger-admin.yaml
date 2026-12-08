@@ -70,7 +70,7 @@ paths:
         '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
   /admin/v1/ns/{ns}/approvals/{approval_id}/decision:
     post:
-      summary: 'Checker decision on a held action (OM-11, ADR-021). Interim operator-realm route until OM-20 adds the reviewer login and /review/v1.'
+      summary: 'SCRIPTED reviewer decision on a held action (OM-11, ADR-021, ADR-014 Addendum C). Off unless ledger.approvals.scripted-checker.enabled; every decision it takes is recorded checker_kind SCRIPTED. Human decisions go through /review/v1 (OM-20).'
       operationId: decide_approval
       parameters:
         - {name: ns, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
@@ -78,7 +78,7 @@ paths:
       requestBody: {content: {application/json: {schema: {$ref: '../approvals/approval_decision.schema.json'}}}}
       responses:
         '200': {description: decided, content: {application/json: {schema: {$ref: '../tools/get_approval_status.output.schema.json'}}}}
-        '403': {description: 'PERMISSION_DENIED: unknown approval in this ns, or checker_id equals the maker', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '403': {description: 'PERMISSION_DENIED: the scripted reviewer route is disabled, checker_id is not a reviewer (usr_) id, unknown approval in this ns, or checker_id equals the maker', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '409': {description: 'APPROVAL_EXPIRED: expired, already decided, or the digest does not match the request', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '422': {description: 'DOMAIN_INVALID: body is not an ApprovalDecision or approval_id differs from the path', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}

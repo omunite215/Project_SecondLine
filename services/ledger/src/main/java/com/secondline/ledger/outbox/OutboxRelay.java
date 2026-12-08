@@ -2,6 +2,7 @@ package com.secondline.ledger.outbox;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.secondline.contracts.CanonicalJson;
+import com.secondline.contracts.SchemaRegistry;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -18,12 +19,13 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       drainers, and skipping a row someone else locked would let a later event of its run overtake it);</li>
  *   <li>per row, in seq order: publish (broker ack), then stamp {@code published_at} (once; V008 trigger).</li>
  * </ol>
- * Per-run order: a run's outbox rows are inserted under ReceiptWriter's per-run advisory lock, so their seq order is
- * their commit order (see {@link com.secondline.ledger.actions.OutboxWriter}). A failed publish stops the batch, so no
- * later event overtakes an earlier one; rows already stamped commit. A crash between publish and stamp republishes on
- * the next drain: at-least-once, consumers dedupe by event_id (§12). A poison event stalls the relay (fail closed, never
- * skipped: skipping would break per-run order and needs an ADR); it is logged at ERROR after repeated failures and
- * shows as a growing oldest_unpublished_age.
+ * Per-break order (review #99): records are keyed {@code ns:aggregate_id}. A break's outbox rows are inserted while
+ * its {@code FOR UPDATE} is held, so their seq order is their commit order (see
+ * {@link com.secondline.ledger.actions.OutboxWriter}). A failed publish stops the batch, so no later event overtakes an
+ * earlier one; rows already stamped commit. A crash between publish and stamp republishes on the next drain:
+ * at-least-once, consumers dedupe by event_id (§12). A poison event (failed publish, or an envelope that isn't a
+ * ledger.events envelope) stalls the relay (fail closed, never skipped: skipping would break per-break order and needs
+ * an ADR); it is logged at ERROR after repeated failures and shows as a growing oldest_unpublished_age.
  */
 public class OutboxRelay {
     private static final Logger log = LoggerFactory.getLogger(OutboxRelay.class);
@@ -31,6 +33,9 @@ public class OutboxRelay {
     private static final int LOCK_CLASS = 1313;
     private static final int LOCK_RELAY = 1;
     static final int STUCK_AFTER = 5;
+    private static final SchemaRegistry SCHEMAS = SchemaRegistry.load();
+    /** failedAt's seq for a drain that aborted before it reached a row (DB error, …): consecutive aborts are counted. */
+    private static final long ABORTED = Long.MIN_VALUE;
 
     private final JdbcClient jdbc;
     private final TransactionTemplate tx;
@@ -63,7 +68,7 @@ public class OutboxRelay {
         } catch (RuntimeException e) {
             // Rolled back: any stamps of this batch are undone and those events go out again (at-least-once).
             log.warn("outbox drain aborted and rolled back", e);
-            failed();
+            failedAt(ABORTED); // review #99: repeated aborts reach the STUCK ERROR like a repeated publish failure
         }
     }
 
@@ -74,16 +79,26 @@ public class OutboxRelay {
         Integer n = tx.execute(s -> {
             Boolean leader = jdbc.sql("SELECT pg_try_advisory_xact_lock(?, ?)").params(LOCK_CLASS, LOCK_RELAY).query(Boolean.class).single();
             if (!Boolean.TRUE.equals(leader)) return 0; // another instance is draining
-            List<OutboxRecord> rows = jdbc.sql("""
-                            SELECT ns, event_id, seq, event_type, envelope FROM ledger.outbox_events
+            List<Row> rows = jdbc.sql("""
+                            SELECT ns, event_id, seq, event_type, aggregate_id, envelope FROM ledger.outbox_events
                             WHERE published_at IS NULL ORDER BY seq LIMIT ? FOR UPDATE""")
                     .param(batch)
-                    .query((rs, i) -> record(rs.getObject("ns", UUID.class), rs.getObject("event_id", UUID.class), rs.getLong("seq"),
-                            rs.getString("event_type"), rs.getString("envelope")))
+                    .query((rs, i) -> new Row(rs.getObject("ns", UUID.class), rs.getObject("event_id", UUID.class), rs.getLong("seq"),
+                            rs.getString("event_type"), rs.getString("aggregate_id"), rs.getString("envelope")))
                     .list();
             int published = 0;
-            for (OutboxRecord r : rows) {
+            for (Row row : rows) {
                 if (System.nanoTime() > deadline) break; // bounded transaction: the rest goes in the next drain
+                OutboxRecord r;
+                try {
+                    r = record(row);
+                } catch (PoisonRow e) {
+                    // Fail closed (review #99): never sent, never skipped; counted like a failed publish so a stall
+                    // reaches the STUCK ERROR. Every later event waits behind it.
+                    log.warn("outbox event seq={} event_id={} can't be published; batch stopped: {}", row.seq(), row.eventId(), e.getMessage());
+                    stoppedAt[0] = row.seq();
+                    return published;
+                }
                 try {
                     publisher.publish(r);
                 } catch (OutboxPublisher.PublishFailed e) {
@@ -105,13 +120,33 @@ public class OutboxRelay {
         return n == null ? 0 : n;
     }
 
-    /** Fail closed: an envelope without a textual run_id would lose its per-run key; the drain aborts instead. */
-    private static OutboxRecord record(UUID ns, UUID eventId, long seq, String eventType, String envelope) {
-        JsonNode runId = CanonicalJson.parse(envelope).get("run_id");
-        if (runId == null || !runId.isTextual() || runId.asText().isBlank()) {
-            throw new IllegalStateException("outbox event without run_id: seq=" + seq + " event_id=" + eventId);
+    private record Row(UUID ns, UUID eventId, long seq, String eventType, String aggregateId, String envelope) {}
+
+    /** A row that can never be published as it stands (review #99): the relay stalls on it rather than skip it. */
+    static final class PoisonRow extends RuntimeException {
+        PoisonRow(String message) {
+            super(message);
         }
-        return new OutboxRecord(ns, eventId, seq, eventType, runId.asText(), envelope);
+    }
+
+    /**
+     * Fail closed before anything is sent: the envelope must be a ledger.events envelope (contract schema), and the
+     * row's aggregate_id, which becomes the Kafka key, must be the envelope's.
+     */
+    private static OutboxRecord record(Row row) {
+        JsonNode env;
+        try {
+            env = CanonicalJson.parse(row.envelope());
+        } catch (RuntimeException e) {
+            throw new PoisonRow("envelope is not strict JSON");
+        }
+        if (!SCHEMAS.validate("events/envelope.schema.json", env).isEmpty()) {
+            throw new PoisonRow("envelope does not match events/envelope.schema.json");
+        }
+        if (row.aggregateId() == null || row.aggregateId().isBlank() || !row.aggregateId().equals(env.path("aggregate_id").asText())) {
+            throw new PoisonRow("aggregate_id is blank or differs from the envelope's");
+        }
+        return new OutboxRecord(row.ns(), row.eventId(), row.seq(), row.eventType(), row.ns() + ":" + row.aggregateId(), row.envelope());
     }
 
     private void failedAt(long seq) {

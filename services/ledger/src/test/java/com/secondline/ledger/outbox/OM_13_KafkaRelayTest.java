@@ -27,7 +27,8 @@ import org.testcontainers.kafka.KafkaContainer;
 
 /**
  * OM-13 card: commit → outbox → relay → a real Kafka broker (Testcontainers, the compose image). The record is what
- * KG-11 consumes: topic ledger.events, key = run_id, value = the envelope JCS (schema-valid), header sl-ns.
+ * KG-11 consumes: topic ledger.events, key = ns:aggregate_id (review #99), value = the envelope JCS (schema-valid),
+ * header sl-ns (the namespace; not in the envelope).
  */
 class OM_13_KafkaRelayTest {
     static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.4.0").withEnv("KAFKA_HEAP_OPTS", "-Xmx384m -Xms128m");
@@ -44,7 +45,7 @@ class OM_13_KafkaRelayTest {
     }
 
     @Test
-    void OM_13_eventsReachKafkaKeyedByRunWithTheEnvelope() throws Exception {
+    void OM_13_eventsReachKafkaKeyedByBreakWithTheEnvelope() throws Exception {
         exec(superuser(), "UPDATE ledger.outbox_events SET published_at = now() WHERE published_at IS NULL");
         UUID[] nr = OM_13_Events.committed(2);
         try (KafkaOutboxPublisher kafka = new KafkaOutboxPublisher(KAFKA.getBootstrapServers(), Duration.ofSeconds(20))) {
@@ -65,10 +66,10 @@ class OM_13_KafkaRelayTest {
         List<UUID> ids = OM_13_OutboxRelayTest.committedIds(nr[0]);
         for (int i = 0; i < 2; i++) {
             ConsumerRecord<String, byte[]> r = got.get(i);
-            assertThat(r.key()).isEqualTo(nr[1].toString());
             JsonNode envelope = CanonicalJson.parse(new String(r.value(), StandardCharsets.UTF_8));
+            assertThat(r.key()).as("ns:aggregate_id (review #99)").isEqualTo(nr[0] + ":" + envelope.get("aggregate_id").asText());
             assertThat(schemas.validate("events/envelope.schema.json", envelope)).as(envelope.toString()).isEmpty();
-            assertThat(envelope.get("event_id").asText()).as("per-run commit order").isEqualTo(ids.get(i).toString());
+            assertThat(envelope.get("event_id").asText()).as("commit order").isEqualTo(ids.get(i).toString());
             assertThat(new String(r.headers().lastHeader("sl-ns").value(), StandardCharsets.UTF_8)).isEqualTo(nr[0].toString());
             assertThat(new String(r.headers().lastHeader("sl-event-type").value(), StandardCharsets.UTF_8))
                     .isEqualTo(envelope.get("event_type").asText());

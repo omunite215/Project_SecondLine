@@ -102,7 +102,7 @@ public class JdbcApprovals implements Approvals {
 
     /** The checker's decision (ADR-021): one per request, while PENDING and unexpired, digest-bound, checker ≠ maker. */
     /** Reviewer ids (ADR-014 Addendum C); the contract pattern and the DB CHECK say the same. */
-    static final String REVIEWER_PREFIX = "usr_";
+    public static final String REVIEWER_PREFIX = "usr_";
 
     public ObjectNode decide(UUID ns, UUID approvalId, String body, CheckerKind kind) {
         JsonNode d;

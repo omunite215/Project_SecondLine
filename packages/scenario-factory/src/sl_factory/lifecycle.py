@@ -104,6 +104,8 @@ class Simulator:
         self.rng, self.ids, self.world, self.currency, self.as_of = rng, ids, world, currency, as_of
         self.market = MARKETS[currency]
         self.trades: list[TradeSim] = []
+        # B1 `holiday` closes this market on as_of: nothing in it settles, moves or trades that day (review #54)
+        self.market_closed_on_as_of = False
 
     # draws
     def quantity(self, lo: int, hi: int, step: int = 10) -> int:
@@ -145,7 +147,7 @@ class Simulator:
 
     def settled_trade(self, *, value_date: str | None = None, quantity: int | None = None) -> TradeSim:
         """A trade the custodian settled on its value date, booked and settled internally: no difference."""
-        vd = value_date or add_business_days(self.as_of, -self.rng.randrange(0, 3))
+        vd = value_date or add_business_days(self.as_of, -self.rng.randrange(int(self.market_closed_on_as_of), 3))
         q = quantity or self.default_quantity()
         p = self.price()
         ins = self.rng.choice(self.world.instruments_in(self.currency))
@@ -173,10 +175,12 @@ class Simulator:
     def pending_trade(
         self, *, quantity: int | None = None, price: Decimal | None = None, instrument: Instrument | None = None
     ) -> TradeSim:
-        """Traded today, matched, settling T+2: trade-date entries only."""
+        """Traded today (the previous business day if the market is closed today), matched, settling T+2:
+        trade-date entries only."""
         q = quantity or self.default_quantity()
         p = price or self.price()
-        vd = add_business_days(self.as_of, 2)
+        td = add_business_days(self.as_of, -1) if self.market_closed_on_as_of else self.as_of
+        vd = add_business_days(td, 2)
         ins = instrument or self.rng.choice(self.world.instruments_in(self.currency))
         t = TradeSim(
             self.ids.mint("trd"),
@@ -186,7 +190,7 @@ class Simulator:
             self.executed_price(q, p),
             q,
             p,
-            self.as_of,
+            td,
             vd,
             "MATCHED",
             vd,

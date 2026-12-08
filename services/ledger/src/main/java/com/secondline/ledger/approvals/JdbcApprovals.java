@@ -101,12 +101,21 @@ public class JdbcApprovals implements Approvals {
     }
 
     /** The checker's decision (ADR-021): one per request, while PENDING and unexpired, digest-bound, checker ≠ maker. */
-    public ObjectNode decide(UUID ns, UUID approvalId, String body) {
+    /** Reviewer ids (ADR-014 Addendum C); the contract pattern and the DB CHECK say the same. */
+    static final String REVIEWER_PREFIX = "usr_";
+
+    public ObjectNode decide(UUID ns, UUID approvalId, String body, CheckerKind kind) {
         JsonNode d;
         try {
             d = CanonicalJson.parse(body);
         } catch (RuntimeException x) {
             throw new LedgerException(ErrorCode.DOMAIN_INVALID, "body is not strict JSON");
+        }
+        // Identity before shape (ADR-014 Addendum C, review #98): a present checker that isn't a reviewer (usr_) is a
+        // permission refusal, not a malformed body. A missing or non-text checker_id stays DOMAIN_INVALID (schema below).
+        JsonNode checker = d.path("checker_id");
+        if (checker.isTextual() && !checker.asText().startsWith(REVIEWER_PREFIX)) {
+            throw new LedgerException(ErrorCode.PERMISSION_DENIED, "the checker must be a reviewer identity");
         }
         if (!SCHEMAS.validate("approvals/approval_decision.schema.json", d).isEmpty()) {
             throw new LedgerException(ErrorCode.DOMAIN_INVALID, "body is not an approval_decision");
@@ -133,9 +142,9 @@ public class JdbcApprovals implements Approvals {
             // The PK (one decision per request) settles two concurrent checkers; the requests table is immutable, so
             // ledger_app can't lock its rows (FOR UPDATE needs UPDATE privilege) and doesn't need to.
             int inserted = jdbc.sql("""
-                            INSERT INTO ledger.approval_decisions (ns, approval_id, checker_id, decision, reason_code, action_digest, decided_at)
-                            VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (ns, approval_id) DO NOTHING""")
-                    .params(ns, approvalId, d.get("checker_id").asText(), d.get("decision").asText(), d.get("reason_code").asText(),
+                            INSERT INTO ledger.approval_decisions (ns, approval_id, checker_id, checker_kind, decision, reason_code, action_digest, decided_at)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (ns, approval_id) DO NOTHING""")
+                    .params(ns, approvalId, d.get("checker_id").asText(), kind.name(), d.get("decision").asText(), d.get("reason_code").asText(),
                             req[1], Timestamp.from(now))
                     .update();
             if (inserted == 0) throw new LedgerException(ErrorCode.APPROVAL_EXPIRED, "this approval was already decided");

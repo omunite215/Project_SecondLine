@@ -178,6 +178,8 @@ export interface components {
         "decision_log_entry.schema": {
             decision_id: components["schemas"]["uuid"];
             run_id: components["schemas"]["uuid"];
+            /** @description OM-17 (contracts 2.15.0, SH-06 decision h): the tool call's request id, the join key to its onpath_sample */
+            request_id?: components["schemas"]["uuid"];
             tool: components["schemas"]["tool_name"];
             action_id?: components["schemas"]["uuid"];
             break_id?: components["schemas"]["opaque_id"];

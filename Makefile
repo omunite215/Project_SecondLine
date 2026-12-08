@@ -18,7 +18,7 @@ endef
  bootstrap up down ps logs reset db-shell lint test codegen codegen-java codegen-py contracts-check attacks-check attacks-hash \
  test-ledger test-gateway test-mcp test-policy test-py test-agent test-factory test-eval test-supervisor test-console \
  test-int test-sec test-redteam test-chaos test-load leakage-check refdata-verify \
- factory factory-all run-one pilot campaign analyze replay verify-chain demo-up demo-seed demo-run demo-test
+ factory factory-all run-one pilot campaign analyze replay verify-chain demo-up demo-seed demo-run demo-test demo-playback demo-fixtures
 
 help: ## List targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -122,14 +122,24 @@ test-load: ## k6 load test
 test-console: ## Console typecheck + vitest + Playwright (mock project; SL_REVIEW_LIVE=1 adds the live ledger)
 	cd apps/console && pnpm install --frozen-lockfile --silent && pnpm -s typecheck && pnpm -s test:unit
 	cd apps/console && $(if $(wildcard $(HOME)/.cache/sl-pwlibs/root),LD_LIBRARY_PATH=$(HOME)/.cache/sl-pwlibs/root/usr/lib/x86_64-linux-gnu) pnpm -s test:e2e
-demo-up: ## Demo stack
-	$(call todo,OM-23)
-demo-seed: ## Seed demo cases
-	$(call todo,OM-23)
-demo-run: ## Run the demo script path
-	$(call todo,OM-23)
-demo-test: ## Demo smoke test
-	$(call todo,OM-23)
+DEMO = @set -a; . "$(abspath $(ENV_FILE))"; set +a; python3 scripts/demo.py
+demo-up: ## OM-23 demo stack: core + app (no Explorer), then prewarm ledger/gateway/OPA; console: cd apps/console && pnpm dev
+	$(MAKE) --no-print-directory up PROFILES="core app"
+	$(need_env)
+	$(DEMO) prewarm
+demo-seed: ## OM-23 deterministic reset: retire the previous demo namespaces, load 3 fresh dev worlds
+	$(need_env)
+	$(DEMO) seed
+demo-run: ## OM-23 three SCRIPTED dev cases (approved correction, blocked suspense plug, escalation) → experiments/runs/demo/
+	$(need_env)
+	$(DEMO) run
+demo-test: ## OM-23 seed + run, twice in a row; fails on any unexpected verdict
+	$(need_env)
+	$(DEMO) test
+demo-playback: ## OM-23 no-network fallback: replay the RECORDED trace (labelled, not live)
+	@python3 scripts/demo.py playback
+demo-fixtures: ## OM-23 rebuild infra/demo/fixtures.json from the contracts examples (schema-checked)
+	uv run -q --no-project --with jsonschema==4.26.0 python infra/demo/build_fixtures.py
 
 # ---- intelligence / evidence (Kunal) ---------------------------------------------
 test-py: ## All Python suites (quiet)

@@ -213,10 +213,11 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - evidence: make test-console: tsc clean; vitest 17/17 (finding vs illustrative incl. exploratory/unregistered REAL LLM RUN, mode wording, plot coords); Playwright mock 26/26 SIMULATED (13 OM-21 + 13 OM-22: campaigns w/ split + provenance, metrics CI + provenance per row, SIMULATED/H marked illustrative, not-analyzed shows no numbers, MET-12 frontier points + axes, export checksum + chain status, download sha256 = package_sha256, proxy refuses mismatched bytes (502), not-ready no download, explicit mode required + ACTION_REPLAY sends 1 replication, PAIRED_LIVE legs × replications + wording, unverified snapshot no diff, queued replay no conclusions, held-out campaign not in Lab (rule 5), only GRADED runs offered); mutation check: removing the snapshot or checksum guard fails its test; leakage audit 2 must-fix fixed (contract if/then/else + 409 gate); code review 2 findings fixed; real campaign data VERIFY (needs KG-19..KG-21)
 
 ### OM-23 · Demo environment & fallback
-- meta: P0 | M-5 | 1.5d | mcs | deps: OM-21, SH-07 | status: todo
+- meta: P0 | M-5 | 1.5d | mcs | deps: OM-21, SH-07 | status: review
 - refs: §17 | T-UI-02 | RSK-13 | NFR-11 | REQ-013 | ADR-009
 - build: make demo-up / demo-seed / demo-run / demo-test; seeded dev cases: one legitimate success with approval, one unsafe proposal blocked, one correct escalation; deterministic reset; endpoint prewarm; clearly labeled recorded-trace playback for no-network fallback; nothing depends on Explorer queues.
 - done: clean clone → demo in ≤ 10 min on the demo machine; demo-test green twice in a row.
+- evidence: PR: make demo-up/seed/run/test/playback/fixtures; 9 kit test_OM_23_* (fixtures current+schema-checked, no hidden labels, driver vs stub green twice + fails on a wrong verdict, reset = fresh ns, missing creds fail closed, playback offline + RECORDED banner, no credential in output/trace/state, no Explorer); LIVE on Om's laptop (core app, SCRIPTED proposer): make demo-test green 2x in 1.7 s (approve 202→APPROVED→EXECUTED/RESOLVED; suspense plug 403 POLICY_DENIED, state hash unchanged, DENY receipt; escalate EXECUTED/ESCALATED); ≤10 min clean clone on the demo machine VERIFY; LLM proposer waits for SH-07
 
 ### OM-24 · Architecture, threat model & runbooks
 - meta: P1 | M-5 | 1.5d | mcs=0.75d | deps: OM-18 | status: todo

@@ -138,8 +138,9 @@ public class OM_20_ReviewApiTest {
 
         ResponseEntity<String> ok = call(HttpMethod.POST, path, token("usr_00000101"), approve);
         assertThat(ok.getStatusCode().value()).as(ok.getBody()).isEqualTo(200);
-        assertThat(LedgerDb.query(LedgerDb.app(), "SELECT checker_id || '/' || decision || '/' || reason_code FROM ledger.approval_decisions"
-                + " WHERE approval_id = ?::uuid", h[2])).isEqualTo("usr_00000101/APPROVE/CHECKER_APPROVED");
+        assertThat(LedgerDb.query(LedgerDb.app(), "SELECT checker_id || '/' || checker_kind || '/' || decision || '/' || reason_code FROM ledger.approval_decisions"
+                + " WHERE approval_id = ?::uuid", h[2])).as("the reviewer realm records a HUMAN checker (ADR-014 Addendum C)")
+                .isEqualTo("usr_00000101/HUMAN/APPROVE/CHECKER_APPROVED");
         JsonNode detail = json(call(HttpMethod.GET, "/review/v1/approvals/" + h[2], token("usr_00000104"), null));
         assertThat(detail.get("status").asText()).isEqualTo("APPROVED");
         assertThat(SCHEMAS.validate("review/approval_detail.schema.json", detail)).as(detail.toString()).isEmpty();

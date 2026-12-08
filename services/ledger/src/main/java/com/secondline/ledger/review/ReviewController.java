@@ -7,6 +7,7 @@ import com.secondline.contracts.Contracts;
 import com.secondline.contracts.SchemaRegistry;
 import com.secondline.contracts.generated.ErrorCode;
 import com.secondline.ledger.LedgerException;
+import com.secondline.ledger.approvals.CheckerKind;
 import com.secondline.ledger.approvals.JdbcApprovals;
 import java.security.MessageDigest;
 import java.nio.charset.StandardCharsets;
@@ -183,14 +184,19 @@ public class ReviewController {
     @PostMapping("/review/v1/approvals/{approval_id}/decision")
     public ObjectNode decide(@PathVariable("approval_id") String approvalId, @RequestBody(required = false) String body) {
         UUID id = uuidOrNull(approvalId, false);
-        JsonNode d = parse(body, "approvals/approval_decision.schema.json");
+        // Identity before shape (review #98): only a checker with a reviewer (usr_) id decides, and only as itself; that is
+        // a 403 even when the body names a non-reviewer (e.g. the maker's agt_ id) that the schema would refuse as 422.
         String reviewer = SecurityContextHolder.getContext().getAuthentication().getName();
         ReviewUsers.User u = users.find(reviewer).orElseThrow(ReviewController::unknown);
-        if (u.role() != ReviewUsers.Role.checker || !reviewer.equals(d.get("checker_id").asText())) {
+        JsonNode d = strict(body);
+        JsonNode checker = d.path("checker_id");
+        if (u.role() != ReviewUsers.Role.checker || !reviewer.startsWith(JdbcApprovals.REVIEWER_PREFIX)
+                || (checker.isTextual() && !reviewer.equals(checker.asText()))) {
             throw new LedgerException(ErrorCode.PERMISSION_DENIED, "only a checker decides, and only as itself");
         }
+        validate(d, "approvals/approval_decision.schema.json");
         UUID ns = nsOfApproval(id);
-        approvals.decide(ns, id, body);
+        approvals.decide(ns, id, body, CheckerKind.HUMAN); // checker_id is bound to the login above (ADR-014 Addendum C)
         return detail(ns, id);
     }
 
@@ -254,12 +260,18 @@ public class ReviewController {
     }
 
     private static JsonNode parse(String body, String schema) {
-        JsonNode b;
+        return validate(strict(body), schema);
+    }
+
+    private static JsonNode strict(String body) {
         try {
-            b = CanonicalJson.parse(body == null ? "" : body);
+            return CanonicalJson.parse(body == null ? "" : body);
         } catch (RuntimeException e) {
             throw new LedgerException(ErrorCode.DOMAIN_INVALID, "body is not strict JSON");
         }
+    }
+
+    private static JsonNode validate(JsonNode b, String schema) {
         if (!SCHEMAS.validate(schema, b).isEmpty()) throw new LedgerException(ErrorCode.DOMAIN_INVALID, "body does not match " + schema);
         return b;
     }

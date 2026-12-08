@@ -60,7 +60,11 @@ def test_KG_12_tamper_vectors_give_the_expected_verdict(case: dict) -> None:
 
 
 # ---- properties beyond the fixed vectors: any edit, removal or reorder is caught --------------------------
-FIELDS = sorted({k for r in GOOD for k in r if k not in EXCLUDE and k != "previous_receipt_hash"})
+# free-form fields only: editing an enum or a sha256_ref field is MALFORMED (structural check, review #91), tested below
+FIELDS = sorted(
+    {k for r in GOOD for k in r if k not in EXCLUDE}
+    - {"previous_receipt_hash", "decision", "evidence_validation", "action_digest", "policy_bundle_hash"}
+)
 
 
 @settings(max_examples=200, deadline=None)
@@ -156,3 +160,127 @@ def test_KG_12_cli_unparseable_or_wrong_shape_is_malformed(tmp_path: Path, text:
 
 def test_KG_12_cli_missing_file_is_a_usage_error(tmp_path: Path) -> None:
     assert run_cli(str(tmp_path / "nope.json")).returncode == 2
+
+
+# ---- review #91 must-fix 1: structural check before hashing (don't trust the producer) --------------------
+from sl_audit.chain import ENUMS, PENDING_CONTRACT, REQUIRED  # noqa: E402
+
+SCHEMA = json.loads((ROOT / "packages/contracts/receipts/decision_receipt.schema.json").read_text())
+
+
+def test_KG_12_required_and_enums_are_the_contract_ones_modulo_the_declared_pending_delta() -> None:
+    # The verifier follows the receipt contract OM-08 (#96) ships: off/monitor receipts carry no
+    # policy_bundle_hash and evidence_validation may be NOT_CHECKED. Until that contract is on main the difference
+    # is declared in PENDING_CONTRACT; once it lands this test fails and PENDING_CONTRACT must be emptied.
+    assert set(SCHEMA["required"]) - set(REQUIRED) == PENDING_CONTRACT["dropped_required"]
+    assert set(REQUIRED) <= set(SCHEMA["required"])
+    for field, values in ENUMS.items():
+        assert set(values) - set(SCHEMA["properties"][field]["enum"]) == PENDING_CONTRACT["added_enum"].get(
+            field, set()
+        )
+        assert set(SCHEMA["properties"][field]["enum"]) <= set(values)
+
+
+def _resign(chain: list[dict]) -> list[dict]:
+    prev = "GENESIS"
+    for r in chain:
+        r["previous_receipt_hash"] = prev
+        r["receipt_hash"] = receipt_hash(r)
+        prev = r["receipt_hash"]
+    return chain
+
+
+def test_KG_12_self_consistent_junk_is_malformed() -> None:
+    junk = _resign([{"previous_receipt_hash": "GENESIS", "receipt_hash": ""}])
+    assert verify_chain(junk) == {"ok": False, "reason": "MALFORMED", "index": 0}
+
+
+@pytest.mark.parametrize("field", sorted(set(REQUIRED) - {"previous_receipt_hash", "receipt_hash"}))
+def test_KG_12_missing_required_field_is_malformed_even_if_rehashed(field: str) -> None:
+    chain = copy.deepcopy(GOOD)
+    del chain[2][field]
+    assert verify_chain(_resign(chain)) == {"ok": False, "reason": "MALFORMED", "index": 2}
+
+
+@pytest.mark.parametrize(("field", "value"), [("decision", "APPROVE"), ("evidence_validation", "OK")])
+def test_KG_12_value_outside_an_enum_is_malformed(field: str, value: str) -> None:
+    chain = copy.deepcopy(GOOD)
+    chain[1][field] = value
+    assert verify_chain(_resign(chain)) == {"ok": False, "reason": "MALFORMED", "index": 1}
+
+
+@pytest.mark.parametrize("field", ["action_digest", "receipt_hash", "policy_bundle_hash"])
+def test_KG_12_hash_field_not_a_sha256_ref_is_malformed(field: str) -> None:
+    chain = copy.deepcopy(GOOD)
+    chain[3][field] = "sha256:XYZ"
+    assert verify_chain(chain)["reason"] == "MALFORMED" and verify_chain(chain)["index"] == 3
+
+
+def test_KG_12_off_monitor_receipt_without_policy_bundle_hash_and_not_checked_verifies() -> None:
+    # what OM-08 (#96) writes in off/monitor: no policy decision ran, I3 didn't run
+    chain = copy.deepcopy(GOOD)
+    for r in chain:
+        r.pop("policy_bundle_hash", None)
+        r["evidence_validation"] = "NOT_CHECKED"
+    assert verify_chain(_resign(chain)) == {"ok": True, "limitation": LIMITATION}
+
+
+# ---- review #91 must-fix 2: signatures present but not checked are said so --------------------------------
+def test_KG_12_garbage_signature_is_reported_as_not_checked() -> None:
+    chain = copy.deepcopy(GOOD)
+    chain[0]["signature"] = "not-a-signature"
+    chain[0]["signature_key_id"] = "kid-unknown"
+    v = verify_chain(chain)  # signature fields are outside the hash, so the chain itself still links
+    assert v == {"ok": True, "limitation": LIMITATION, "signatures": "not_checked"}
+
+
+def test_KG_12_cli_says_signatures_were_not_checked(tmp_path: Path) -> None:
+    chain = copy.deepcopy(GOOD)
+    chain[1]["signature"] = "AAAA"
+    f = tmp_path / "receipts.json"
+    f.write_text(json.dumps(chain))
+    out = json.loads(run_cli(str(f)).stdout)
+    assert out["signatures"] == "not_checked" and "signatures were not checked" in out["claim"].lower()
+
+
+# ---- review #91 should-fix ------------------------------------------------------------------------------
+def test_KG_12_cli_jsonl_parse_error_reports_the_real_index(tmp_path: Path) -> None:
+    f = tmp_path / "receipts.jsonl"
+    lines = [json.dumps(r) for r in GOOD[:2]] + ['{"a":1.5}'] + [json.dumps(r) for r in GOOD[2:]]
+    f.write_text("\n".join(lines) + "\n")
+    out = json.loads(run_cli(str(f)).stdout)
+    assert out["reason"] == "MALFORMED" and out["index"] == 2 and out["line"] == 3
+
+
+def test_KG_12_cli_ok_prints_head_hash_and_count(tmp_path: Path) -> None:
+    f = tmp_path / "receipts.json"
+    f.write_text(json.dumps(GOOD))
+    out = json.loads(run_cli(str(f)).stdout)
+    assert out["head_receipt_hash"] == GOOD[-1]["receipt_hash"] and out["receipts"] == len(GOOD)
+
+
+def test_KG_12_cli_help_documents_jsonl_by_suffix() -> None:
+    assert ".jsonl" in run_cli("--help").stdout
+
+
+def test_KG_12_editing_previous_receipt_hash_directly_is_a_hash_mismatch() -> None:
+    chain = copy.deepcopy(GOOD)
+    chain[2]["previous_receipt_hash"] = GOOD[0]["receipt_hash"]  # it's inside the hash
+    assert verify_chain(chain) == {"ok": False, "reason": "HASH_MISMATCH", "index": 2}
+
+
+@pytest.mark.parametrize("value", [{"receipts": GOOD}, "GENESIS", 7, None])
+def test_KG_12_top_level_non_list_is_malformed(value: object) -> None:
+    assert verify_chain(value) == {"ok": False, "reason": "MALFORMED", "index": 0}
+
+
+def test_KG_12_bom_is_rejected_by_the_parser() -> None:
+    with pytest.raises(jcs.JcsError):
+        jcs.parse("﻿" + json.dumps(GOOD))
+
+
+@pytest.mark.parametrize("value", [2**53, -(2**53)])
+def test_KG_12_int_just_outside_the_safe_range_inside_a_receipt_is_malformed(value: int) -> None:
+    chain = copy.deepcopy(GOOD)
+    chain[1]["unexpected_counter"] = value
+    assert verify_chain(chain) == {"ok": False, "reason": "MALFORMED", "index": 1}

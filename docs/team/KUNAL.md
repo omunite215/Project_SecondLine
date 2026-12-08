@@ -87,7 +87,7 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 - refs: §12 §9 | REQ-009 | T-SEC-05 | SEC-09 | ADR-012 | E7 | RSK-09
 - build: packages/audit-verifier: `sl-verify <run export>` recomputes JCS hashes, chain links, signatures (published key ids), gaps / reorders / missing denials, anchors; tamper tests (modify / remove / reorder) with expected detections; documents what it cannot detect (privileged rewrite without an external anchor).
 - done: SH-08 vectors pass; T-SEC-05 report against a real OM-14 chain.
-- evidence: part 1: packages/audit-verifier sl-verify (stdlib RFC 8785 JCS + receipt_hash + GENESIS links, closed verdicts); make test-audit 57 passed: 14 SH-08 JCS vectors + 10 must_reject + 5 receipt hashes/canonical forms + 9 tamper verdicts + hypothesis edit/rehash/remove/reorder + dropped-tail limitation + CLI; test-py 126; done waits on SH-08 part 2 (Ed25519 + checkpoints) and a real OM-14 chain (T-SEC-05)
+- evidence: part 1: packages/audit-verifier sl-verify (stdlib RFC 8785 JCS, receipt structural check per OM-08's receipt contract, receipt_hash + GENESIS links, closed verdicts; signatures reported not_checked); make test-audit 86 passed (SH-08 JCS/must_reject/receipt/tamper vectors, hypothesis edit/rehash/remove/reorder, junk/missing-field/enum/hash-pattern MALFORMED, off/monitor NOT_CHECKED receipt, CLI); test-py 155; NOT done: Ed25519 + checkpoints wait for SH-08 part 2, missing denials for OM-14, T-SEC-05 on a real OM-14 chain
 
 ### KG-13 · Python observability & cost metrics
 - meta: P1 | M-3 | 0.5d | mcs | deps: KG-08 | status: todo

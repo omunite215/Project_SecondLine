@@ -23,7 +23,8 @@ CREATE INDEX approval_requests_by_digest ON ledger.approval_requests (ns, run_id
 CREATE TABLE ledger.approval_decisions (
     ns            uuid NOT NULL,
     approval_id   uuid NOT NULL,
-    checker_id    text NOT NULL,
+    checker_id    text NOT NULL CONSTRAINT approval_decisions_checker_is_reviewer CHECK (checker_id ~ '^usr_'),  -- ADR-014 Addendum C: a reviewer, never agt_/svc_
+    checker_kind  text NOT NULL CONSTRAINT approval_decisions_checker_kind CHECK (checker_kind IN ('HUMAN', 'SCRIPTED')),  -- from the route, never the body
     decision      text NOT NULL CHECK (decision IN ('APPROVE', 'REJECT')),
     reason_code   text NOT NULL,
     action_digest text NOT NULL CHECK (action_digest ~ '^sha256:[0-9a-f]{64}$'),

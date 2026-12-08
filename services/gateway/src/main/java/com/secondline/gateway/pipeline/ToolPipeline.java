@@ -183,7 +183,9 @@ public class ToolPipeline {
             return d.deny(Stage.LEDGER, new GatewayException(ErrorCode.RETRYABLE_UNAVAILABLE,
                     "ledger answer did not match its contract"), bundleHash);
         }
-        if (review) d.review(bundleHash);
+        // A 202 is a hold whatever OPA said: the ledger requires review for its own types (ADR-021, review #98), and
+        // the log must never call ALLOW a call that executed nothing.
+        if (review || r.status() == 202) d.review(bundleHash);
         else d.allow(bundleHash);
         return new ToolResult(r.status(), r.body(), claims.runId());
     }

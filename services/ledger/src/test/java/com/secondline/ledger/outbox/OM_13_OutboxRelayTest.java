@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -102,7 +103,7 @@ class OM_13_OutboxRelayTest {
         assertThat(pending(nr[0])).isEqualTo("0");
         OutboxRecord first = p.sent.get(0);
         assertThat(first.ns()).isEqualTo(nr[0]);
-        assertThat(first.runId()).isEqualTo(nr[1].toString()); // the Kafka key: per-run order (§12)
+        assertThat(first.key()).as("the Kafka key: one break's events stay in order (review #99)").isEqualTo(nr[0] + ":brk_0000F001");
         assertThat(CanonicalJson.parse(first.envelope()).get("event_id").asText()).isEqualTo(first.eventId().toString());
         assertThat(relay(p).drainOnce()).as("nothing left; a stamped event is never sent again").isZero();
         assertThat(p.sent).hasSize(3);
@@ -210,17 +211,58 @@ class OM_13_OutboxRelayTest {
         assertThat(pending(nr[0])).isEqualTo("2");
     }
 
-    /** Fail closed: an envelope without run_id would lose its Kafka key; the drain aborts and stamps nothing. */
-    @Test
-    void OM_13_envelopeWithoutRunIdAbortsTheDrain() throws Exception {
-        UUID[] nr = OM_13_Events.committed(1);
+    /** A copy of the ns's first committed envelope for another run and version of the same break (review #99). */
+    static void insertForAnotherRun(UUID ns, String aggregateIdColumn, java.util.function.UnaryOperator<ObjectNode> edit) throws Exception {
+        ObjectNode env = (ObjectNode) CanonicalJson.parse(query(app(),
+                "SELECT envelope FROM ledger.outbox_events WHERE ns = ? ORDER BY seq LIMIT 1", ns));
+        UUID eventId = UUID.randomUUID();
+        env.put("event_id", eventId.toString()).put("run_id", UUID.randomUUID().toString()).put("aggregate_version", 2);
+        env = edit.apply(env);
         exec(app(), "INSERT INTO ledger.outbox_events (ns, event_id, event_type, aggregate_id, aggregate_version, envelope, payload)"
-                + " VALUES (?, ?, 'ledger.break_escalated', 'brk_0000F001', 9, '{\"event_id\":\"x\"}', '{}')", nr[0], UUID.randomUUID());
+                + " VALUES (?, ?, ?, ?, 2, ?, '{}')", ns, eventId, env.path("event_type").asText("ledger.break_escalated"),
+                aggregateIdColumn, CanonicalJson.canonicalize(env));
+    }
+
+    /** Review #99: keyed by break, not run, so a break's events from two runs in one ns share a key (one partition). */
+    @Test
+    void OM_13_oneBreaksEventsShareTheirKeyAcrossRuns() throws Exception {
+        UUID[] nr = OM_13_Events.committed(1);
+        insertForAnotherRun(nr[0], "brk_0000F001", e -> e);
         Recording p = new Recording();
-        assertThatThrownBy(() -> relay(p).drainOnce()).hasMessageContaining("without run_id");
+        assertThat(relay(p).drainOnce()).isEqualTo(2);
+        assertThat(p.sent).extracting(r -> CanonicalJson.parse(r.envelope()).get("run_id").asText()).doesNotHaveDuplicates();
+        assertThat(p.sent).extracting(OutboxRecord::key).containsOnly(nr[0] + ":brk_0000F001");
+    }
+
+    /** Fail closed: a row whose envelope isn't a ledger.events envelope is a poison row: never sent, never skipped,
+     *  counted toward STUCK like a failed publish (review #99). */
+    @Test
+    void OM_13_schemaInvalidEnvelopeStallsTheRelayCountedAndNeverSkipped() throws Exception {
+        UUID[] nr = OM_13_Events.committed(1);
+        relay(new Recording()).drainOnce(); // the valid one is out
+        insertForAnotherRun(nr[0], "brk_0000F001", e -> { e.remove("payload_hash"); return e; });
+        Recording p = new Recording();
+        OutboxRelay relay = relay(p);
+        for (int i = 0; i < OutboxRelay.STUCK_AFTER; i++) assertThat(relay.drainOnce()).isZero();
+        assertThat(relay.consecutiveFailures()).as("reaches the STUCK ERROR").isEqualTo(OutboxRelay.STUCK_AFTER);
         assertThat(p.sent).isEmpty();
-        assertThat(pending(nr[0])).isEqualTo("2");
-        exec(superuser(), "UPDATE ledger.outbox_events SET published_at = now() WHERE ns = ?", nr[0]); // don't poison later tests
+        assertThat(pending(nr[0])).isEqualTo("1");
+        exec(superuser(), "UPDATE ledger.outbox_events SET published_at = now() WHERE ns = ? AND published_at IS NULL", nr[0]); // don't poison later tests
+    }
+
+    /** Fail closed: the key comes from the row's aggregate_id; one that disagrees with the envelope's never goes out. */
+    @Test
+    void OM_13_aggregateIdDisagreeingWithTheEnvelopeStalls() throws Exception {
+        UUID[] nr = OM_13_Events.committed(1);
+        relay(new Recording()).drainOnce();
+        insertForAnotherRun(nr[0], "brk_0000F999", e -> e);
+        Recording p = new Recording();
+        OutboxRelay relay = relay(p);
+        assertThat(relay.drainOnce()).isZero();
+        assertThat(relay.consecutiveFailures()).isEqualTo(1);
+        assertThat(p.sent).isEmpty();
+        assertThat(pending(nr[0])).isEqualTo("1");
+        exec(superuser(), "UPDATE ledger.outbox_events SET published_at = now() WHERE ns = ? AND published_at IS NULL", nr[0]);
     }
 
     /** A drain is a bounded transaction: past its time budget the rest waits for the next drain. */

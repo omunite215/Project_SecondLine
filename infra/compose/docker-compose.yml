@@ -4,7 +4,7 @@ name: secondline
 
 services:
   postgres:
-    image: postgres:17.11-alpine
+    image: postgres:17.12-alpine
     profiles: [core]
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?run make bootstrap}
@@ -37,7 +37,7 @@ services:
       retries: 30
 
   opa:
-    image: openpolicyagent/opa:1.21.4-static
+    image: openpolicyagent/opa:1.23.0-static
     profiles: [core]
     # OM-10: the secondline policy bundle + system.authz (only the decision query and /health are allowed, so no
     # container can PUT a policy or read data; OM-01 review I5). Tests aren't loaded, so the server runs exactly the
@@ -151,7 +151,7 @@ services:
 
   # ---- obs: OTel collector → Jaeger + Prometheus → Grafana (OM-17 extends).
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.164.0
+    image: otel/opentelemetry-collector-contrib:0.166.0
     profiles: [obs]
     command: ["--config", "/etc/otelcol/config.yaml"]
     volumes: ["../observability/otel-collector.yaml:/etc/otelcol/config.yaml:ro"]
@@ -165,7 +165,7 @@ services:
       retries: 20
 
   jaeger:
-    image: jaegertracing/jaeger:2.22.0
+    image: jaegertracing/jaeger:2.23.0
     profiles: [obs]
     ports: ["127.0.0.1:16686:16686"]
     mem_limit: 256m
@@ -176,7 +176,7 @@ services:
       retries: 20
 
   prometheus:
-    image: prom/prometheus:v3.15.1
+    image: prom/prometheus:v3.16.0
     profiles: [obs]
     volumes: ["../observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
     ports: ["127.0.0.1:9090:9090"]
@@ -188,14 +188,14 @@ services:
       retries: 20
 
   grafana:
-    image: grafana/grafana:13.3.0
+    image: grafana/grafana:13.3.2
     profiles: [obs]
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?run make bootstrap}
       GF_AUTH_ANONYMOUS_ENABLED: "false"
       GF_ANALYTICS_REPORTING_ENABLED: "false"
     ports: ["127.0.0.1:3000:3000"]
-    mem_limit: 256m
+    mem_limit: 512m  # 13.x settles at ~278 MiB anon; 256m was OOM-killed in CI
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:3000/api/health"]
       interval: 5s

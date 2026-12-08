@@ -102,11 +102,15 @@ def generate_scenario(
     pick = streams.stream("pick")
     if break_type == AUTO:
         break_type = tuple(VARIANTS)[index % len(VARIANTS)]
-    if break_type is not None and variant is None:
-        variant = pick.choice(VARIANTS[break_type])
-    ccy = currency or pick.choice(CURRENCIES)
+    # Always take the same draws, so passing currency or variant explicitly never shifts later picks (review #54).
+    if break_type is not None:
+        drawn_variant = pick.choice(VARIANTS[break_type])
+        variant = variant if variant is not None else drawn_variant
+    drawn_ccy = pick.choice(CURRENCIES)
+    ccy = currency or drawn_ccy
     as_of = add_business_days(_FIRST_AS_OF, pick.randrange(0, 250))
     sim = Simulator(streams.stream("lifecycle"), ids, world, ccy, as_of)
+    sim.market_closed_on_as_of = break_type == "B1_TIMING_CUTOFF" and variant == "holiday"
     for _ in range(pick.randrange(1, 5)):
         sim.settled_trade()  # background trades that reconcile cleanly
     plan = _BUILDERS[break_type](sim, variant or "") if break_type else None

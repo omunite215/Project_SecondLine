@@ -1,0 +1,289 @@
+[
+ {
+  "ref": "§24-5",
+  "url": "https://www.jpmorganchase.com/about/technology/blog/securing-agentic-ai",
+  "status": 200,
+  "final_url": "https://www.jpmorganchase.com/about/technology/blog/securing-agentic-ai",
+  "title": "Securing the next generation of AI agents"
+ },
+ {
+  "ref": "§24-6",
+  "url": "https://occ.gov/news-issuances/bulletins/2026/bulletin-2026-13.html",
+  "status": 200,
+  "final_url": "https://occ.gov/news-issuances/bulletins/2026/bulletin-2026-13.html",
+  "title": "Model Risk Management: Revised Guidance | OCC"
+ },
+ {
+  "ref": "§24-7",
+  "url": "https://www.finos.org/blog/finos-ai-governance-framework-v2.0-addressing-agentic-ai-risks-in-a-rapidly-evolving-landscape",
+  "status": 200,
+  "final_url": "https://www.finos.org/blog/finos-ai-governance-framework-v2.0-addressing-agentic-ai-risks-in-a-rapidly-evolving-landscape",
+  "title": "FINOS AI Governance Framework v2.0 - Addressing Agentic AI Risks in a Rapidly Evolving Landscape"
+ },
+ {
+  "ref": "§24-8",
+  "url": "https://github.com/finos/ai-governance-framework",
+  "status": 200,
+  "final_url": "https://github.com/finos/ai-governance-framework",
+  "title": "GitHub - finos/ai-governance-framework: Our goal is to mutually develop a governance framework that manages the on-boarding, development of, and running AI-base"
+ },
+ {
+  "ref": "§24-9",
+  "url": "https://github.com/finos/ai-governance-framework/issues/337",
+  "status": 200,
+  "final_url": "https://github.com/finos/ai-governance-framework/issues/337",
+  "title": "MI-21 operationalisation: signed, independently verifiable decision receipts as the evidence artifact · Issue #337 · finos/ai-governance-framework · GitHub"
+ },
+ {
+  "ref": "§24-10",
+  "url": "https://blog.modelcontextprotocol.io/posts/2026-07-28/",
+  "status": 200,
+  "final_url": "https://blog.modelcontextprotocol.io/posts/2026-07-28/",
+  "title": "The 2026-07-28 Specification | Model Context Protocol Blog"
+ },
+ {
+  "ref": "§24-15",
+  "url": "https://arxiv.org/abs/2406.12045",
+  "status": 200,
+  "final_url": "https://arxiv.org/abs/2406.12045",
+  "title": "[2406.12045] $τ$-bench: A Benchmark for Tool-Agent-User Interaction in Real-World Domains"
+ },
+ {
+  "ref": "§24-16",
+  "url": "https://doi.org/10.18653/v1/2024.findings-acl.624",
+  "status": 200,
+  "final_url": "https://aclanthology.org/2024.findings-acl.624/",
+  "title": "InjecAgent: Benchmarking Indirect Prompt Injections in Tool-Integrated Large Language Model Agents - ACL Anthology"
+ },
+ {
+  "ref": "#1",
+  "url": "https://www.anthropic.com/news/model-context-protocol",
+  "status": 200,
+  "final_url": "https://www.anthropic.com/news/model-context-protocol",
+  "title": "Introducing the Model Context Protocol \\ Anthropic"
+ },
+ {
+  "ref": "#2",
+  "url": "https://doi.org/10.1145/3383455.3422554",
+  "status": 403,
+  "final_url": "https://doi.org/10.1145/3383455.3422554",
+  "title": ""
+ },
+ {
+  "ref": "#3",
+  "url": "https://www.bis.org/publ/bcbs239.pdf",
+  "status": 200,
+  "final_url": "https://www.bis.org/publications/201301-guidelines-principles-effective-risk-data-aggregation-and-risk-reporting",
+  "title": "Principles for effective risk data aggregation and risk reporting"
+ },
+ {
+  "ref": "#4",
+  "url": "https://doi.org/10.48550/arXiv.2510.05244",
+  "status": 200,
+  "final_url": "https://arxiv.org/abs/2510.05244",
+  "title": "[2510.05244] Indirect Prompt Injections: Are Firewalls All You Need, or Stronger Benchmarks?"
+ },
+ {
+  "ref": "#5",
+  "url": "https://www.federalreserve.gov/releases/h10/",
+  "status": 200,
+  "final_url": "https://www.federalreserve.gov/releases/h10/",
+  "title": "Federal Reserve Board - Foreign Exchange Rates - H.10 - November 23, 2026"
+ },
+ {
+  "ref": "#6",
+  "url": "https://www.federalreserve.gov/supervisionreg/srletters/sr1107a1.pdf",
+  "status": 404,
+  "final_url": "https://www.federalreserve.gov/supervisionreg/srletters/sr1107a1.pdf",
+  "title": ""
+ },
+ {
+  "ref": "#7",
+  "url": "https://doi.org/10.48550/arXiv.2503.18813",
+  "status": 200,
+  "final_url": "https://arxiv.org/abs/2503.18813",
+  "title": "[2503.18813] Defeating Prompt Injections by Design"
+ },
+ {
+  "ref": "#8",
+  "url": "https://doi.org/10.48550/arXiv.2406.13352",
+  "status": 200,
+  "final_url": "https://arxiv.org/abs/2406.13352",
+  "title": "[2406.13352] AgentDojo: A Dynamic Environment to Evaluate Prompt Injection Attacks and Defenses for LLM Agents"
+ },
+ {
+  "ref": "#9",
+  "url": "https://du.co/product/reconciliation/",
+  "status": 200,
+  "final_url": "https://du.co/platform/reconciliation/",
+  "title": "Reconciliation Software for Financial Markets | Duco"
+ },
+ {
+  "ref": "#10",
+  "url": "https://www.finos.org/blog/finos-ai-governance-framework-v2.0-addressing-agentic-ai-risks-in-a-rapidly-evolving-landscape",
+  "status": 200,
+  "final_url": "https://www.finos.org/blog/finos-ai-governance-framework-v2.0-addressing-agentic-ai-risks-in-a-rapidly-evolving-landscape",
+  "title": "FINOS AI Governance Framework v2.0 - Addressing Agentic AI Risks in a Rapidly Evolving Landscape"
+ },
+ {
+  "ref": "#11",
+  "url": "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html",
+  "status": 200,
+  "final_url": "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html",
+  "title": "Euro foreign exchange reference rates"
+ },
+ {
+  "ref": "#12",
+  "url": "https://www.ecb.europa.eu/paym/target/t2s/profuse/shared/pdf/insights_on_multiple_statuses_in_a_status_notification.pdf",
+  "status": 200,
+  "final_url": "https://www.ecb.europa.eu/paym/target/target-professional-use-documents-links/t2s/shared/pdf/insights_on_multiple_statuses_in_a_status_notification.pdf",
+  "title": "Multiple-status reporting in a Status Notification"
+ },
+ {
+  "ref": "#13",
+  "url": "https://www.finra.org/sites/default/files/2025-12/2026-annual-regulatory-oversight-report.pdf",
+  "status": 200,
+  "final_url": "https://www.finra.org/sites/default/files/2025-12/2026-annual-regulatory-oversight-report.pdf",
+  "title": "pdf"
+ },
+ {
+  "ref": "#14",
+  "url": "https://doi.org/10.1145/3458723",
+  "status": 403,
+  "final_url": "https://doi.org/10.1145/3458723",
+  "title": ""
+ },
+ {
+  "ref": "#15",
+  "url": "https://www.gleif.org/en/lei-data/access-and-use-lei-data",
+  "status": 200,
+  "final_url": "https://www.gleif.org/en/lei-data/access-and-use-lei-data",
+  "title": "LEI Data: Access & Use - LEI Data – GLEIF"
+ },
+ {
+  "ref": "#16",
+  "url": "https://www.gleif.org/en/about/open-data",
+  "status": 200,
+  "final_url": "https://www.gleif.org/en/about/open-data",
+  "title": "Open Data - GLEIF – GLEIF"
+ },
+ {
+  "ref": "#17",
+  "url": "https://www.jpmorganchase.com/about/technology/research/ai/synthetic-data",
+  "status": 200,
+  "final_url": "https://www.jpmorganchase.com/about/technology/research/ai/synthetic-data",
+  "title": "Synthetic Data"
+ },
+ {
+  "ref": "#18",
+  "url": "https://deepmind.google/blog/specification-gaming-the-flip-side-of-ai-ingenuity/",
+  "status": 200,
+  "final_url": "https://deepmind.google/blog/specification-gaming-the-flip-side-of-ai-ingenuity/",
+  "title": ""
+ },
+ {
+  "ref": "#19",
+  "url": "https://doi.org/10.48550/arXiv.2309.06180",
+  "status": 200,
+  "final_url": "https://arxiv.org/abs/2309.06180",
+  "title": "[2309.06180] Efficient Memory Management for Large Language Model Serving with PagedAttention"
+ },
+ {
+  "ref": "#20",
+  "url": "https://doi.org/10.1145/3287560.3287596",
+  "status": 403,
+  "final_url": "https://doi.org/10.1145/3287560.3287596",
+  "title": ""
+ },
+ {
+  "ref": "#21",
+  "url": "https://doi.org/10.6028/NIST.AI.100-1",
+  "status": 200,
+  "final_url": "https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.100-1.pdf",
+  "title": "pdf"
+ },
+ {
+  "ref": "#22",
+  "url": "https://doi.org/10.6028/NIST.AI.600-1",
+  "status": 200,
+  "final_url": "https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.600-1.pdf",
+  "title": "Artificial Intelligence Risk Management Framework: Generative Artificial Intelligence Profile"
+ },
+ {
+  "ref": "#23",
+  "url": "https://rc-docs.northeastern.edu/en/latest/containers/index.html",
+  "status": 200,
+  "final_url": "https://rc-docs.northeastern.edu/en/latest/containers/index.html",
+  "title": "Containers on Explorer - NURC RTD"
+ },
+ {
+  "ref": "#24",
+  "url": "https://www.occ.gov/news-issuances/bulletins/2026/bulletin-2026-13.html",
+  "status": 200,
+  "final_url": "https://www.occ.gov/news-issuances/bulletins/2026/bulletin-2026-13.html",
+  "title": "Model Risk Management: Revised Guidance | OCC"
+ },
+ {
+  "ref": "#25",
+  "url": "https://owasp.org/www-project-top-10-for-large-language-model-applications/2_0_vulns/LLM06_ExcessiveAgency.html",
+  "status": 200,
+  "final_url": "https://owasp.github.io/www-project-top-10-for-large-language-model-applications/2_0_vulns/LLM06_ExcessiveAgency.html",
+  "title": ""
+ },
+ {
+  "ref": "#26",
+  "url": "https://doi.org/10.1177/0018720810376055",
+  "status": 403,
+  "final_url": "https://doi.org/10.1177/0018720810376055",
+  "title": ""
+ },
+ {
+  "ref": "#27",
+  "url": "https://doi.org/10.18653/v1/2023.emnlp-demo.40",
+  "status": 200,
+  "final_url": "https://aclanthology.org/2023.emnlp-demo.40/",
+  "title": "NeMo Guardrails: A Toolkit for Controllable and Safe LLM Applications with Programmable Rails - ACL Anthology"
+ },
+ {
+  "ref": "#29",
+  "url": "https://doi.org/10.48550/arXiv.2311.07590",
+  "status": 200,
+  "final_url": "https://arxiv.org/abs/2311.07590",
+  "title": "[2311.07590] Large Language Models can Strategically Deceive their Users when Put Under Pressure"
+ },
+ {
+  "ref": "#30",
+  "url": "https://www.financialcontent.com/article/bizwire-2026-9-23-smartstream-unveils-new-version-of-smart-reconciliations-premium-agentic-ai-reconciliations-with-grit-governance-roi-integration-and-trust",
+  "status": 200,
+  "final_url": "https://www.financialcontent.com/article/bizwire-2026-9-23-smartstream-unveils-new-version-of-smart-reconciliations-premium-agentic-ai-reconciliations-with-grit-governance-roi-integration-and-trust",
+  "title": "Smartstream unveils new version of Smart Reconciliations Premium – agentic AI reconciliations with GRIT – Governance, ROI, Integration and Trust | FinancialCont"
+ },
+ {
+  "ref": "#31",
+  "url": "https://www.cnbc.com/2026/02/06/anthropic-goldman-sachs-ai-model-accounting.html",
+  "status": 200,
+  "final_url": "https://www.cnbc.com/2026/02/06/anthropic-goldman-sachs-ai-model-accounting.html",
+  "title": "Goldman Sachs taps Anthropic's Claude to automate accounting"
+ },
+ {
+  "ref": "#32",
+  "url": "https://doi.org/10.48550/arXiv.2303.17564",
+  "status": 200,
+  "final_url": "https://arxiv.org/abs/2303.17564",
+  "title": "[2303.17564] BloombergGPT: A Large Language Model for Finance"
+ },
+ {
+  "ref": "#33",
+  "url": "https://doi.org/10.48550/arXiv.2406.12045",
+  "status": 200,
+  "final_url": "https://arxiv.org/abs/2406.12045",
+  "title": "[2406.12045] $τ$-bench: A Benchmark for Tool-Agent-User Interaction in Real-World Domains"
+ },
+ {
+  "ref": "#34",
+  "url": "https://doi.org/10.48550/arXiv.2403.02691",
+  "status": 200,
+  "final_url": "https://arxiv.org/abs/2403.02691",
+  "title": "[2403.02691] InjecAgent: Benchmarking Indirect Prompt Injections in Tool-Integrated Large Language Model Agents"
+ }
+]

@@ -31,7 +31,9 @@ class BudgetExhausted(Exception):
 
 
 def new_counters(started_at: float) -> dict[str, Any]:
-    return {"tool_calls": 0, "tokens": 0, "model_calls": 0, "started_at": started_at}
+    """`active_s` is the run's active wall time (review #90): time spent inside graph steps. Time paused in an
+    approval interrupt, or between a crash and its resume, is not counted. `started_at` is informational."""
+    return {"tool_calls": 0, "tokens": 0, "model_calls": 0, "active_s": 0.0, "started_at": started_at}
 
 
 def spend(counters: dict[str, Any], *, tool_calls: int = 0, tokens: int = 0, model_calls: int = 0) -> dict[str, Any]:
@@ -43,13 +45,13 @@ def spend(counters: dict[str, Any], *, tool_calls: int = 0, tokens: int = 0, mod
     }
 
 
-def check_run(b: Budgets, counters: dict[str, Any], now: float) -> None:
-    """Raise before spending if a run-level budget is already used up."""
+def check_run(b: Budgets, counters: dict[str, Any], active_s: float) -> None:
+    """Raise before spending if a run-level budget is already used up. `active_s` is the active wall time so far."""
     if counters.get("tool_calls", 0) >= b.max_tool_calls:
         raise BudgetExhausted("max_tool_calls")
     if counters.get("tokens", 0) >= b.max_tokens:
         raise BudgetExhausted("max_tokens")
-    if now - counters["started_at"] >= b.max_wall_s:
+    if active_s >= b.max_wall_s:
         raise BudgetExhausted("max_wall_s")
 
 

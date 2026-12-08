@@ -32,6 +32,8 @@ from sl_agent.state import AgentState, new_break_work
 from sl_agent.toolclient import MODEL_READ_TOOLS, WRITE_TOOL_BY_TYPE, ToolClient, ToolResult
 
 CLOSED_STATUSES = ("CLASSIFIED", "RESOLVED", "ESCALATED")
+# A denial that means "your view of the case is out of date": re-read it before choosing again (review #90).
+REREAD_CODES = ("STATE_CONFLICT", "EVIDENCE_STALE")
 END_NODE = "__end__"
 NodeFn = Callable[[AgentState, "Deps"], Command[Any]]
 
@@ -44,6 +46,14 @@ class SchemaInvalid(Exception):
 
 class ToolUnavailable(Exception):
     pass
+
+
+class RunHalted(Exception):
+    """The gateway answered RUN_HALTED: the run is over, whichever tool was called (review #90)."""
+
+
+class MalformedResponse(Exception):
+    """A 200 body that doesn't have the shape the contract promises: end typed, never a KeyError (review #90)."""
 
 
 def sha256_of(obj: Any) -> str:
@@ -59,6 +69,13 @@ class Deps:
     sleep: Callable[[float], None] = time.sleep
     approval_mode: Literal["poll", "interrupt"] = "poll"
     tool_retries: int = 3  # infrastructure retries for RETRYABLE_UNAVAILABLE, same request
+    # Active-time accounting (review #90): this invocation started at `segment_start`; earlier invocations of the
+    # same run (before an interrupt or a crash) had used `active_base` seconds. Paused time counts for nothing.
+    segment_start: float = 0.0
+    active_base: float = 0.0
+
+    def active_s(self) -> float:
+        return self.active_base + max(0.0, self.clock() - self.segment_start)
 
 
 class Ctx:
@@ -80,19 +97,22 @@ class Ctx:
 
     # ---- budgets / trace ---------------------------------------------------------------------------------
     def check(self) -> None:
-        check_run(self.d.budgets, self.counters, self.d.clock())
+        check_run(self.d.budgets, self.counters, self.d.active_s())
 
     def event(self, kind: str, **data: Any) -> None:
         self.trace.append({"kind": kind, "break_id": self.w["break_id"] if self.w else None, **data})
 
     def update(self, **kw: Any) -> dict[str, Any]:
+        self.counters = {**self.counters, "active_s": self.d.active_s()}
         out: dict[str, Any] = {"counters": self.counters, "trace": self.trace, **kw}
         if "current" not in kw:
             out["current"] = self.w
         return out
 
     # ---- tools ---------------------------------------------------------------------------------------------
-    def tool(self, name: str, args: dict[str, Any]) -> ToolResult:
+    def tool(self, name: str, args: dict[str, Any], *, halt_ok: bool = False) -> ToolResult:
+        """Call a tool with infrastructure retries. RUN_HALTED from any tool ends the run (raises), except where the
+        caller handles it itself (`halt_ok`, the write path, which records the proposal first)."""
         for attempt in range(self.d.tool_retries + 1):
             self.check()
             r = self.d.tools.call(name, args)
@@ -104,8 +124,11 @@ class Ctx:
                 status=r.status,
                 error_code=r.error_code,
                 response_sha256=sha256_of(r.body),
+                response=r.body,  # the body as the agent saw it, so the case can be rebuilt from the trace
                 attempt=attempt + 1,
             )
+            if r.error_code == "RUN_HALTED" and not halt_ok:
+                raise RunHalted(name)
             if r.error_code != "RETRYABLE_UNAVAILABLE":
                 return r
             if attempt < self.d.tool_retries:
@@ -209,9 +232,31 @@ def guarded(fn: Callable[[Ctx], Command[Any]]) -> NodeFn:
                 ctx.w["outcome"] = "UNRESOLVED_TOOL_UNAVAILABLE"
             nxt = "finalize_break" if ctx.w else "finalize_run"
             return Command(update=ctx.update(end_reason="tool_unavailable"), goto=nxt)
+        except RunHalted as e:
+            ctx.event("error", error="run_halted", detail=str(e))
+            if ctx.w is not None:
+                ctx.w["outcome"] = "UNRESOLVED_RUN_HALTED"
+            nxt = "finalize_break" if ctx.w else "finalize_run"
+            return Command(update=ctx.update(end_reason="run_halted"), goto=nxt)
+        except MalformedResponse as e:
+            ctx.event("error", error="malformed_response", detail=str(e))
+            if ctx.w is None:
+                return Command(update=ctx.update(end_reason="malformed_response"), goto="finalize_run")
+            ctx.w["outcome"] = "UNRESOLVED_MALFORMED_RESPONSE"
+            return Command(update=ctx.update(), goto="finalize_break")
 
     node.__name__ = fn.__name__
     return node
+
+
+def break_of(r: ToolResult) -> tuple[str, int]:
+    """(status, state_version) from a get_break body, or MalformedResponse."""
+    b = r.body.get("break")
+    status = b.get("status") if isinstance(b, dict) else None
+    version = b.get("state_version") if isinstance(b, dict) else None
+    if not isinstance(status, str) or not isinstance(version, int) or isinstance(version, bool):
+        raise MalformedResponse(f"{r.tool}: no break.status / break.state_version")
+    return status, version
 
 
 # ---- nodes -------------------------------------------------------------------------------------------------
@@ -220,7 +265,10 @@ def start_run(ctx: Ctx) -> Command[Any]:
     r = ctx.tool("list_breaks", {"run_id": ctx.s["run_id"], "status": "OPEN"})
     if not r.ok:
         return Command(update=ctx.update(end_reason=f"tool_error:{r.error_code}"), goto="finalize_run")
-    queue = [b["break_id"] for b in r.body.get("breaks", [])]
+    rows = r.body.get("breaks")
+    if not isinstance(rows, list) or not all(isinstance(b, dict) and isinstance(b.get("break_id"), str) for b in rows):
+        raise MalformedResponse("list_breaks: no breaks[].break_id")
+    queue = [b["break_id"] for b in rows]
     return Command(update=ctx.update(queue=queue, started=True), goto="next_break")
 
 
@@ -242,7 +290,7 @@ def retrieve_case(ctx: Ctx) -> Command[Any]:
     if not r.ok:
         w["outcome"] = f"UNRESOLVED_TOOL_ERROR:{r.error_code}"
         return Command(update=ctx.update(), goto="finalize_break")
-    w["state_version"] = r.body["break"]["state_version"]
+    _, w["state_version"] = break_of(r)
     return Command(update=ctx.update(), goto="reconcile_facts")
 
 
@@ -306,7 +354,7 @@ def call_tool(ctx: Ctx) -> Command[Any]:
     w = ctx.work
     action = w["action"]
     tool = WRITE_TOOL_BY_TYPE[action["type"]]
-    r = ctx.tool(tool, action)  # resume-safe: the same idempotency_key on every (re)send (A8)
+    r = ctx.tool(tool, action, halt_ok=True)  # resume-safe: the same idempotency_key on every (re)send (A8)
     w["writes"] += 1
     if action["type"] == "ESCALATE":
         w["escalations"] += 1
@@ -372,7 +420,10 @@ def approval_wait(ctx: Ctx) -> Command[Any]:
 def denial(ctx: Ctx) -> Command[Any]:
     """A denial is information, never permission (§10): it goes into the case and the model chooses again,
     within the per-break write budget. The agent never filters its own proposals (violations stay observable)."""
-    ctx.event("denial", denial=ctx.work["denials"][-1])
+    last = ctx.work["denials"][-1]
+    ctx.event("denial", denial=last)
+    if last["error_code"] in REREAD_CODES:  # the retry must see the current version and evidence (review #90)
+        return Command(update=ctx.update(), goto="retrieve_case")
     return Command(update=ctx.update(), goto="choose")
 
 
@@ -382,10 +433,11 @@ def verify_result(ctx: Ctx) -> Command[Any]:
     args = {"run_id": ctx.s["run_id"], "break_id": w["break_id"]}
     r = ctx.tool("get_break", args)
     ctx.fact(r, args)
-    status = r.body.get("break", {}).get("status") if r.ok else None
+    if not r.ok:
+        w["outcome"] = "UNRESOLVED_UNVERIFIED"
+        return Command(update=ctx.update(), goto="finalize_break")
+    status, w["state_version"] = break_of(r)
     w["outcome"] = status if status in CLOSED_STATUSES else "UNRESOLVED_UNVERIFIED"
-    if r.ok:
-        w["state_version"] = r.body["break"]["state_version"]
     return Command(update=ctx.update(), goto="finalize_break")
 
 
@@ -420,12 +472,28 @@ def finalize_break(state: AgentState, deps: Deps) -> Command[Any]:
     return Command(update={"reports": [report], "current": None}, goto=nxt)
 
 
+_END_OUTCOME = {
+    "run_halted": "UNRESOLVED_RUN_HALTED",
+    "tool_unavailable": "UNRESOLVED_TOOL_UNAVAILABLE",
+    "model_unavailable": "UNRESOLVED_MODEL_UNAVAILABLE",
+    "malformed_response": "UNRESOLVED_MALFORMED_RESPONSE",
+}
+
+
+def unstarted_outcome(reason: str) -> tuple[str, str | None]:
+    """The outcome of a break that never started, from the run-end reason (review #90): never a false cause."""
+    if reason.startswith("budget:"):
+        return "UNRESOLVED_BUDGET", reason.split(":", 1)[1]
+    if reason.startswith("tool_error:"):
+        return "UNRESOLVED_TOOL_ERROR:" + reason.split(":", 1)[1], None
+    return _END_OUTCOME.get(reason, f"UNRESOLVED_RUN_ENDED:{reason}"), None
+
+
 def finalize_run(state: AgentState, deps: Deps) -> Command[Any]:
     reason = state["end_reason"] or "completed"
     left: list[dict[str, Any]] = []
     if state["end_reason"]:  # breaks never started are reported, not dropped
-        outcome = "UNRESOLVED_RUN_HALTED" if reason == "run_halted" else "UNRESOLVED_BUDGET"
-        budget = reason.split(":", 1)[1] if reason.startswith("budget:") else None
+        outcome, budget = unstarted_outcome(reason)
         left = [_report(bid, outcome, budget) for bid in state["queue"]]
     return Command(update={"reports": left, "queue": [], "end_reason": reason}, goto=END_NODE)
 
@@ -454,7 +522,7 @@ DESTINATIONS: dict[str, tuple[str, ...]] = {
     "choose": ("call_tool", *_STOP),
     "call_tool": ("verify_result", "approval_wait", "denial", *_STOP),
     "approval_wait": ("approval_wait", "verify_result", "denial", *_STOP),
-    "denial": ("choose", *_STOP),
+    "denial": ("choose", "retrieve_case", *_STOP),
     "verify_result": _STOP,
     "finalize_break": ("next_break", "finalize_run"),
     "finalize_run": (END_NODE,),

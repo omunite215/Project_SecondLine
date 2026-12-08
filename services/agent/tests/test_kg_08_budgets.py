@@ -21,7 +21,7 @@ def test_KG_08_budget_defaults_are_planned_and_bounded():
     [
         ("max_tool_calls", {"tool_calls": 3}, 0.0),
         ("max_tokens", {"tokens": 100}, 0.0),
-        ("max_wall_s", {}, 11.0),
+        ("max_wall_s", {}, 11.0),  # active seconds so far (review #90)
     ],
 )
 def test_KG_08_run_budgets_raise_with_their_name(field, counters, now):
@@ -52,7 +52,7 @@ def test_KG_08_break_budgets_raise_with_their_name(field, kind, work):
 def test_KG_08_spend_accumulates_and_state_is_plain_data():
     c = spend(new_counters(started_at=5.0), tool_calls=1, tokens=40)
     c = spend(c, tokens=2)
-    assert c == {"tool_calls": 1, "tokens": 42, "model_calls": 0, "started_at": 5.0}
+    assert c == {"tool_calls": 1, "tokens": 42, "model_calls": 0, "active_s": 0.0, "started_at": 5.0}
     s = new_state("3f2e1d0c-4b5a-4968-8776-655443322110", controls="off", started_at=5.0)
     import json
 

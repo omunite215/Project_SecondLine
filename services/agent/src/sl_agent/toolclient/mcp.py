@@ -21,7 +21,7 @@ from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult, TextContent
 
 from sl_agent.toolclient import ToolResult
-from sl_agent.toolclient.fake import ERROR_STATUS
+from sl_agent.toolclient.errors import ERROR_STATUS
 
 
 class _Session(Protocol):

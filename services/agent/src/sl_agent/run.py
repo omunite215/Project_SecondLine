@@ -85,6 +85,12 @@ def run_agent(
         inp = None  # continue from the last checkpoint of this run_id
     else:
         inp = new_state(run_id, controls=controls, started_at=clock())
+    # Active time only (review #90): a resumed invocation continues from the active time the last checkpoint
+    # recorded; the time the run spent paused (interrupt, crash, restart) is not charged to max_wall_s.
+    if inp is None or isinstance(inp, Command):
+        snap = graph.get_state(config)
+        deps.active_base = float((snap.values or {}).get("counters", {}).get("active_s", 0.0))
+    deps.segment_start = clock()
     # A8: with a checkpointer, persist each step before the next one starts, so a killed process resumes from
     # the step it was in (a resent write is deduped by its idempotency key).
     final = graph.invoke(inp, config, durability="sync" if checkpointer is not None else None)

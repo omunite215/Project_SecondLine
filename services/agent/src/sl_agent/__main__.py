@@ -11,6 +11,10 @@ import json
 import uuid
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Any, cast
+
+from pydantic import ValidationError
+from sl_contracts._generated.scenario.world_bundle import WorldBundle
 
 from sl_agent.budgets import Budgets
 from sl_agent.llm import LlmClient, LlmSettings
@@ -21,10 +25,28 @@ from sl_agent.toolclient.fake import FakeToolClient
 SIMULATED_LABEL = "SIMULATED (FakeToolClient over one dev WorldBundle; not the ledger)"
 
 
+CANARY_PREFIX = "slcanary-"  # matched case-insensitively, like the ledger loader (T-DOM-03)
+
+
 def _refuse_sealed(path: str) -> None:
     parts = Path(path).parts
     if any(p in ("eval", "blind", "truth") for p in parts):
         raise SystemExit(f"refusing {path}: run-dev only takes agent-visible dev bundles")
+
+
+def load_dev_bundle(path: str) -> dict[str, Any]:
+    """Fail closed before anything runs (review #90): a dev path, a valid contract WorldBundle (the generated
+    model forbids unknown fields, so a truth-bearing or hand-edited bundle is refused), and no canary text."""
+    _refuse_sealed(path)
+    text = Path(path).read_text(encoding="utf-8")
+    if CANARY_PREFIX in text.lower():
+        raise SystemExit(f"refusing {path}: it carries canary text")
+    bundle = json.loads(text)
+    try:
+        WorldBundle.model_validate(bundle)
+    except ValidationError as e:
+        raise SystemExit(f"refusing {path}: not a valid WorldBundle ({e.error_count()} errors)") from None
+    return cast(dict[str, Any], bundle)
 
 
 def main(
@@ -43,8 +65,7 @@ def main(
     rd.add_argument("--timeout-s", type=float, default=300.0)
     args = ap.parse_args(argv)
 
-    _refuse_sealed(args.bundle)
-    bundle = json.loads(Path(args.bundle).read_text())
+    bundle = load_dev_bundle(args.bundle)
     run_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"sl-agent-dev/{bundle['scenario_id']}/{args.model}"))
     settings = LlmSettings(
         model=args.model,

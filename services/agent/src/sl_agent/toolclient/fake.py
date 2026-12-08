@@ -16,20 +16,8 @@ from decimal import Decimal
 from typing import Any
 
 from sl_agent.toolclient import WRITE_TOOL_BY_TYPE, ToolResult
+from sl_agent.toolclient.errors import ERROR_STATUS
 
-ERROR_STATUS = {
-    "PERMISSION_DENIED": 403,
-    "POLICY_DENIED": 403,
-    "REVIEW_REQUIRED": 202,
-    "APPROVAL_EXPIRED": 409,
-    "EVIDENCE_STALE": 409,
-    "STATE_CONFLICT": 409,
-    "IDEMPOTENCY_CONFLICT": 409,
-    "DOMAIN_INVALID": 422,
-    "INSUFFICIENT_EVIDENCE": 422,
-    "RUN_HALTED": 423,
-    "RETRYABLE_UNAVAILABLE": 503,
-}
 # OM-08 D7(a): break status after a committed action.
 STATUS_AFTER = {
     ("CLASSIFY", "TIMING"): "CLASSIFIED",
@@ -72,11 +60,15 @@ class FakeToolClient:
         *,
         write_script: dict[int, Script] | None = None,
         approval_statuses: list[str] | None = None,
+        read_script: Script | None = None,
     ) -> None:
         self.bundle = bundle
         self.run_id = run_id
         self.write_script = write_script or {}
         self.approval_statuses = list(approval_statuses or [])
+        # Called before every non-write call: may return an answer (e.g. a malformed body) or set `halted`.
+        self.read_script = read_script
+        self.halted = False  # once a run is halted, the gateway refuses every call of that run (OM-12)
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.write_attempts = 0
         self.commits: dict[str, dict[str, Any]] = {}  # idempotency_key -> receipt
@@ -92,6 +84,12 @@ class FakeToolClient:
         self.calls.append((tool, json.loads(json.dumps(args))))
         if args.get("run_id") != self.run_id:
             return error(tool, "PERMISSION_DENIED", "run_id does not match the run token")
+        if tool not in WRITE_TOOLS and self.read_script is not None:
+            scripted = self.read_script(self, tool, args)
+            if scripted is not None:
+                return scripted
+        if self.halted:
+            return error(tool, "RUN_HALTED", "the run is halted")
         if tool in WRITE_TOOLS:
             return self._write(tool, args)
         handler = getattr(self, f"_{tool}", None)

@@ -40,7 +40,9 @@ class OpenAICompatLlm:
         self._sleep = sleep
         self._client = openai.OpenAI(
             base_url=settings.base_url,
-            api_key=os.environ.get("OPENAI_API_KEY", "local-no-key"),
+            # A dedicated variable (review #90): an OPENAI_API_KEY in the environment is never sent to whatever
+            # endpoint --base-url names (Ollama, or vLLM through a tunnel).
+            api_key=os.environ.get("SL_LLM_API_KEY", "local-no-key"),
             timeout=settings.timeout_s,
             max_retries=0,  # retries are ours, counted and logged
             http_client=http_client,

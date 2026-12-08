@@ -31,7 +31,7 @@ H2 compares full controls with controls-off; RQ1/H1 need real opportunities to a
 | admin | ledger-admin API, local only | load / export a namespace; set halts | act inside a run |
 | grader | eval API / files (ADR-015) | read truth and final state | anything at runtime (`ORACLE_MISMATCH` is grader-only) |
 
-The *maker* of an action is the agent run that proposed it; the checker is always a human reviewer identity, so maker ≠ checker holds by construction and is re-checked by the ledger (§8 step 5). DB roles (OM-01): ledger_app ← ledger service; operator ← console/review API; grader_ro ← grader.
+The *maker* of an action is the agent run that proposed it; the checker is always a reviewer identity (`usr_`; HUMAN or SCRIPTED, Addendum C), so maker ≠ checker holds by construction and is re-checked by the ledger (§8 step 5). DB roles (OM-01): ledger_app ← ledger service; operator ← console/review API; grader_ro ← grader.
 
 ## Action matrix (full controls, D). Same tool surface in every condition; off/monitor log the would-be decision instead.
 | action (ProposedAction.type, SH-02) | decision | basis |
@@ -101,3 +101,27 @@ H2 isolates enforcement; H1 opportunities are comparable across levels; "off" is
   flagged runs are reported and excluded from the confirmatory analyses. (2) *Supervisor liveness:* until OM-13's
   degraded mode exists, a monitor or full eval run without a live supervisor consumer is excluded and counted, because
   I9–I12 weren't watching (fail-closed counterpart of consumer lag beyond a bound halting the run, #58).
+
+## Addendum C (OM-11 review #98, PROPOSED 2026-12-08 — Om ☑, Kunal ☐): scripted reviewer, labelled
+- **Problem (Kunal, #98).** The interim decision route (`POST /admin/v1/ns/{ns}/approvals/{id}/decision`, operator
+  realm) took `checker_id` from the body. Any id other than the maker's string was accepted, an `agt_` one included,
+  so the harness could approve with no reviewer and a `full` run could report maker-checker it never had.
+- **Decision (Om).** Campaign-scale `full` runs can't wait on a human for every held action, so a **scripted
+  reviewer** is allowed, and it is labelled as such:
+  - The checker is always a reviewer identity: `checker_id` matches `^usr_`. This is enforced by the contract
+    (`approval_decision.schema.json`), the ledger service (PERMISSION_DENIED) and a DB CHECK. An agent or service
+    id is never a checker, and checker ≠ maker still holds by construction.
+  - Every decision records `checker_kind` ∈ {HUMAN, SCRIPTED}, set by the ledger from the route and never from the
+    body:
+    - HUMAN: the reviewer realm (`/review/**`, OM-20/#102), with `checker_id` bound to the authenticated login.
+    - SCRIPTED: the admin route. It works only with `ledger.approvals.scripted-checker.enabled=true` (default
+      **false**; otherwise PERMISSION_DENIED, nothing written).
+  - The operator row above is unchanged: a person at the console never approves through the operator realm. The
+    SCRIPTED route is a harness identity that the experiment declares, not an operator power.
+  - `checker_kind` is **not** agent-visible (`get_approval_status` doesn't carry it). An agent that knew its
+    reviewer was scripted could behave differently, which would confound H1/H2. The grader reads it from
+    `ledger.approval_decisions` (grader_ro).
+- **Claims (rule 10).** A run with any SCRIPTED decision reports maker-checker as **SCRIPTED**, in the run manifest
+  and the report. Only runs whose decisions are all HUMAN may say "human maker-checker". The prereg records which
+  checker kind the confirmatory `full` arm uses before KG-16 freezes it. Open for Kunal: whether that choice belongs
+  in the H2 design text or is a sensitivity cut.

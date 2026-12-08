@@ -11,7 +11,9 @@
 What you may need:
 - **Harness decisions.** The admin-realm decision route (`POST /admin/v1/ns/{ns}/approvals/{id}/decision`, operator
   credential) still works for scripted runs. ADR-022 says its `checker_id` is a declared harness identity, so label
-  results **SCRIPTED**, never human review.
+  results **SCRIPTED**, never human review. Since review #98 (ADR-014 Addendum C) the ledger records this itself: each
+  decision stores `checker_kind` (SCRIPTED on the admin route, HUMAN on `/review/v1`), `checker_id` must be `usr_`, and
+  the admin route only works with `LEDGER_APPROVALS_SCRIPTED_CHECKER_ENABLED=true` on the ledger.
 - **Please confirm ADR-022** (role matrix U4: only `checker` decides, as itself; maker / validator / engineer read). It
   closes ADR-021's interim `checker_id` caveat for human review.
 - **KG-15: please name manifests split-neutrally** (e.g. `mf_<opaque>`, never `eval-…` / `blind-…`). Reviewers see

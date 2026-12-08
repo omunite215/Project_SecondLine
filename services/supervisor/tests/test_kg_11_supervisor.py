@@ -327,7 +327,7 @@ def test_KG_11_halt_without_ns_fails_closed_and_is_redelivered() -> None:
 
 
 def test_KG_11_missing_ns_is_fine_when_no_halt_is_needed() -> None:
-    s, sink = sup()
+    s, _ = sup()
     assert s.process(ev("ledger.break_classified", 1, aggregate="brk_Y0000001", ns=None)) == []
     s_off, _ = sup(condition="off")
     ledger = FakeLedger()

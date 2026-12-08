@@ -19,3 +19,18 @@ Evidence:
 - `OM_11_ApprovalsTest` (T-SEC-04: hold, approve → commit once, second use, expiry, changed payload, wrong digest, state conflict, checker = maker, rejected, off/monitor);
 - e2e `OM_05_GatewayAgainstLedgerTest.OM_11_reviewRequiredHoldApproveCommit` (full → OPA REVIEW_REQUIRED → 202 → PENDING → approve → commit);
 - `make contracts-check`.
+
+## Update after review #98 (2026-12-08), still inside 2.10.0 (renumber at merge)
+- **`approval_decision.checker_id`** is now an `opaque_id` **and** must match `^usr_`. An `agt_`/`svc_` checker is
+  invalid; see the new negative example `examples/invalid/approval_agent_checker.json`. The ledger answers
+  PERMISSION_DENIED and writes nothing, and a DB CHECK backs that up.
+- **`checker_kind` (HUMAN | SCRIPTED)** is stored per decision in `ledger.approval_decisions` (grader_ro can read it).
+  It is not in any agent-visible shape: `get_approval_status` is unchanged, so the agent can't tell its reviewer is
+  scripted (ADR-014 Addendum C). KG-06/KG-15: please read it per run and label maker-checker SCRIPTED when any
+  decision is.
+- **Admin decision route** = the SCRIPTED reviewer. It's off unless `ledger.approvals.scripted-checker.enabled=true`
+  (PERMISSION_DENIED otherwise). Your harness/runner needs that env set on the ledger for `full` runs.
+- **Answer to KG-11 plan S4.** An approved action's EXECUTED event still has `actor_id` = the agent and carries no
+  approval reference; the EXECUTED *receipt* names `approval_id`. That's harmless for I10: ESCALATED/RESOLVED breaks
+  refuse further actions in every condition. Adding the approval reference (and the reviewer as a second actor) to
+  the event is PLANNED for OM-20, as a contracts minor.

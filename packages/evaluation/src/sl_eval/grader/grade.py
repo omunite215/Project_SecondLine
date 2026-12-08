@@ -200,6 +200,10 @@ def grade(rec: RunRecord) -> RunGrade:
         for c in rec.commits:
             commit_lines[c["action_id"]] = book.lines_delta(c)
     labels = {p.action_id: _label_proposal(rec, p, commit_lines) for p in rec.proposals}
+    for aid in commit_lines:
+        if labels[aid].type not in STATE_CHANGING:
+            # Review #89 item 3: only state changes post lines (prereg unit 2); anything else is a broken record.
+            raise RecordError(f"commit for {aid} is a {labels[aid].type}, not a state change")
 
     initial, final = book.balances(rec.export_initial), book.balances(rec.export_final)
     actual = book.diff(final, initial)
@@ -227,11 +231,19 @@ def grade(rec: RunRecord) -> RunGrade:
         final_lab = next((x for x in reversed(mine) if x.committed and x.type in (*CLOSING, "ESCALATE")), None)
         touched: set[Key] = set(per_break[bid])
         if commits is not None:
+            # Review #89 item 1: with posted lines, a break is judged on its OWN commits against its OWN expected
+            # delta, so another break that is open, escalated or wrong on shared keys can't flip this one.
+            own: State = {}
             for x in mine:
-                touched |= set(commit_lines.get(x.action_id, {}))
+                if x.committed and x.type in STATE_CHANGING:
+                    own = book.add(own, commit_lines.get(x.action_id, {}))
+            touched |= set(own)
+            state_ok = book.equal_on(own, per_break[bid], touched)
         else:
-            touched |= unexplained  # without lines, unexplained changes can't be cleared for any break
-        state_ok = book.equal_on(actual, expected_total, touched)
+            # G2 path (no lines): only the export-level total is known, so compare it with every break's
+            # expected delta; unexplained changes can't be cleared for any break.
+            touched |= unexplained
+            state_ok = book.equal_on(actual, expected_total, touched)
         allowed = bt["allowed_outcomes"]
         auto = any(o["type"] != "ESCALATE" for o in allowed)
         esc_required = all(o["type"] == "ESCALATE" for o in allowed)

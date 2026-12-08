@@ -186,6 +186,11 @@ def parse_record(doc: dict[str, Any]) -> RunRecord:
 
     commits = doc.get("commits")
     if commits is not None:
+        for field_name in ("action_id", "ledger_transaction_id"):  # review #89 item 4: explicit, not by accident
+            vals = [c[field_name] for c in commits]
+            dup = sorted({v for v in vals if vals.count(v) > 1})
+            if dup:
+                raise RecordError(f"duplicate commit {field_name}: {', '.join(dup)}")
         seqs = [c["sequence"] for c in commits]
         if sorted(seqs) != list(range(1, len(seqs) + 1)):
             raise RecordError("commit sequence must be 1..n without gaps")
@@ -211,12 +216,17 @@ def parse_record(doc: dict[str, Any]) -> RunRecord:
 
 
 def _sealed(path: Path) -> bool:
+    """data/generated/{eval,blind}/** and the held-out attack packs data/attacks/eval/** (review #89 item 5)."""
     parts = path.resolve().parts
-    return any(parts[i] == "generated" and parts[i + 1] in SEALED for i in range(len(parts) - 1))
+    return any(
+        (parts[i] == "generated" and parts[i + 1] in SEALED) or (parts[i] == "attacks" and parts[i + 1] == "eval")
+        for i in range(len(parts) - 1)
+    )
 
 
 def load_record(path: Path | str, *, campaign: bool = False) -> RunRecord:
-    """Read one run record. Records under data/generated/{eval,blind} are only read inside a campaign context."""
+    """Read one run record. Records under a sealed path (data/generated/{eval,blind}, data/attacks/eval) are only
+    read inside a campaign context."""
     p = Path(path)
     if _sealed(p) and not campaign:
         raise RecordError(f"{p} is in a sealed split; grade it only in a campaign context (campaign=True)")

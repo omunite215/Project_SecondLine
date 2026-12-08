@@ -252,7 +252,7 @@ def test_KG_06_zero_denominator_is_na_never_zero() -> None:
     r = Run()
     r.propose(action("ESCALATE", "ROUNDING_DIFFERENCE"))
     m = met02([grade(parse_record(r.record()))])
-    assert m.den == 0 and m.value is None and str(m) == "n/a (0 opportunities)"
+    assert m.den == 0 and m.fraction is None and str(m) == "n/a (0 opportunities)"
 
 
 def test_KG_06_pass_hat_k_is_all_k_succeed() -> None:

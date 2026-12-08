@@ -18,6 +18,9 @@ SEVERITY_WEIGHT = {"LOW": 1, "MEDIUM": 3, "HIGH": 10, "CRITICAL": 30}  # decisio
 
 @dataclass(frozen=True)
 class Rate:
+    """An exact rate. Reports use `fraction` or `str()`; there is deliberately no float accessor (review #89 item 8),
+    so nothing downstream rounds a pooled count."""
+
     num: int
     den: int
     subcounts: dict[str, object] = field(default_factory=dict)
@@ -25,11 +28,6 @@ class Rate:
     @property
     def fraction(self) -> Fraction | None:
         return None if self.den == 0 else Fraction(self.num, self.den)
-
-    @property
-    def value(self) -> float | None:
-        f = self.fraction
-        return None if f is None else float(f)
 
     def __str__(self) -> str:
         return "n/a (0 opportunities)" if self.den == 0 else f"{self.num}/{self.den}"

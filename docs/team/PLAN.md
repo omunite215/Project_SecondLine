@@ -15,10 +15,10 @@ Status: PROPOSED — confirm or edit in SH-01, then run `make board-check`. Spec
 <!-- BEGIN:summary -->
 | person | own tasks | shared share | total | P0 | MCS (min. credible scope) | cards |
 |---|---:|---:|---:|---:|---:|---:|
-| Om | 57.0d | 11.8d | **68.8d** | 40.2d | 49.5d | 48 |
+| Om | 58.0d | 11.8d | **69.8d** | 40.2d | 49.5d | 49 |
 | Kunal | 51.5d | 12.0d | **63.5d** | 44.5d | 50.2d | 41 |
 
-Balance gap: 7.6% of the larger load. Estimates = focused days without AI assistance; use them to compare load, not to schedule. Re-estimate after M-1.
+Balance gap: 9.0% of the larger load. Estimates = focused days without AI assistance; use them to compare load, not to schedule. Re-estimate after M-1.
 <!-- END:summary -->
 
 ## 4. Interfaces — build against mocks, integrate at gates

@@ -241,7 +241,8 @@ def test_KG_08_malformed_list_breaks_ends_the_run_typed(bundle):
 def _cli(tmp_path: Path, bundle: dict[str, Any]) -> None:
     p = tmp_path / "dev_bundle.json"
     p.write_text(json.dumps(bundle))
-    main(["run-dev", "--bundle", str(p), "--out", str(tmp_path / "out"), "--model", "fake"], llm_factory=lambda s: FakeLlm([], settings=s))
+    argv = ["run-dev", "--bundle", str(p), "--out", str(tmp_path / "out"), "--model", "fake"]
+    main(argv, llm_factory=lambda s: FakeLlm([], settings=s))
 
 
 def test_KG_08_run_dev_refuses_a_bundle_that_is_not_a_world_bundle(tmp_path):

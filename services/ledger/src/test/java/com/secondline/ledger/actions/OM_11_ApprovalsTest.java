@@ -185,7 +185,10 @@ class OM_11_ApprovalsTest {
         UUID ns = nr[0];
         ObjectNode a = correction(nr[1]);
         String id = held(send(ns, a));
-        assertThat(code(decide(ns, id, ActionDigest.of(a), "agt_00000001", "APPROVE"))).isEqualTo("PERMISSION_DENIED"); // the maker
+        // The maker (the run's agt_ id) is refused by the reviewer-id rule first (ADR-014 Addendum C): makers are agt_ and
+        // checkers usr_, so checker ≠ maker holds by construction. JdbcApprovals' equality check and the DB trigger stay
+        // as defence in depth; the trigger is exercised directly in OM_11_approvalRowsAreImmutable.
+        assertThat(code(decide(ns, id, ActionDigest.of(a), "agt_00000001", "APPROVE"))).isEqualTo("PERMISSION_DENIED");
         assertThat(status(ns, id, nr[1])).isEqualTo("PENDING");
     }
 

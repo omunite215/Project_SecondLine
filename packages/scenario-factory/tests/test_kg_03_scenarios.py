@@ -190,7 +190,7 @@ def test_KG_03_b3_rounding_within_tolerance_is_adjustable(index: int, variant: s
         confirm_price = Decimal(_by_ref(_evidence(s, "BROKER_CONFIRM"), tid)["fields"]["price"])
         assert Decimal(_trade(s, tid)["price"]) == confirm_price.quantize(Decimal("0.0001"), rounding="ROUND_HALF_EVEN")
     if variant == "within_tolerance":
-        assert len(symptom["trade_ids"]) == 3 and abs(diff) < tolerance
+        assert abs(diff) < tolerance  # 2–3 trades since review #54 (count is no longer a tell)
 
 
 @pytest.mark.parametrize("currency", ["USD", "JPY"])
@@ -234,3 +234,82 @@ def test_KG_03_bundle_2_0_entries_and_counterparties(which: tuple[str, str]) -> 
     for e in b["journal_entries"]:
         if e["entry_type"] == "TRADE":
             assert e["effective_date"] == trade_date[e["trade_id"]]
+
+
+# ---- review #54 (2026-12-06): size and calendar tells -------------------------------------------------------
+def _quantiles(xs: list[int]) -> tuple[int, int, int]:
+    xs = sorted(xs)
+    return xs[len(xs) // 10], xs[len(xs) // 2], xs[(9 * len(xs)) // 10]
+
+
+@pytest.mark.parametrize("currency", ["USD", "EUR", "JPY"])
+def test_KG_03_b3_break_trade_size_does_not_separate_the_variants(currency: str) -> None:
+    # Om #54 item 1: rounding needed q >= 410 and above-tolerance q <= 300 (USD), so "small trade → ESCALATE" scored
+    # perfectly without comparing prices. Every variant now draws break-trade sizes from one range.
+    sizes: dict[str, list[int]] = {}
+    for variant in VARIANTS["B3_PRICE_ROUNDING"]:
+        sizes[variant] = [
+            int(_trade(s, tid)["quantity"])
+            for i in range(120)
+            for s, symptom, _, _ in [_b3(i, variant, currency)]
+            for tid in symptom["trade_ids"]
+        ]
+    lo = max(min(v) for v in sizes.values())
+    hi = min(max(v) for v in sizes.values())
+    ranges = {k: (min(v), max(v)) for k, v in sizes.items()}
+    assert lo < hi, f"size ranges don't overlap: {ranges}"
+    for a, va in sizes.items():
+        _, med, _ = _quantiles(va)
+        for b, vb in sizes.items():
+            p10, _, p90 = _quantiles(vb)
+            assert p10 <= med <= p90, f"{a} median {med} outside {b} p10..p90 {p10}..{p90} ({currency})"
+
+
+@pytest.mark.parametrize("currency", ["USD", "EUR", "JPY"])
+@pytest.mark.parametrize("index", range(8))
+def test_KG_03_b3_above_tolerance_is_a_price_mismatch_on_every_trade(index: int, currency: str) -> None:
+    # each above-tolerance trade's confirm price is >= ½ tick from the booked price (not 4-dp rounding),
+    # and the visible cash difference is still exactly one minor unit over tolerance
+    s, symptom, _, tolerance = _b3(index, "above_tolerance", currency)
+    for tid in symptom["trade_ids"]:
+        booked = Decimal(_trade(s, tid)["price"])
+        confirm = Decimal(_by_ref(_evidence(s, "BROKER_CONFIRM"), tid)["fields"]["price"])
+        assert abs(confirm - booked) >= Decimal("0.00005"), (tid, booked, confirm)
+    unit = tolerance / len(symptom["trade_ids"])
+    assert abs(Decimal(symptom["cash_difference"])) == tolerance + unit
+
+
+@pytest.mark.parametrize("index", range(150))
+def test_KG_03_b1_holiday_has_no_same_day_settlement_or_trading(index: int) -> None:
+    # Om #54 item 2: the holiday variant says the market was closed on as_of, so nothing in that market may show
+    # SETTLED, a statement movement, or a trade dated as_of (174/300 holiday scenarios did before).
+    s = generate_scenario("dev", index, break_type="B1_TIMING_CUTOFF", variant="holiday")
+    as_of = s.bundle["as_of"]
+    for e in _evidence(s, "SETTLEMENT_STATUS"):
+        f = e["fields"]
+        assert not (f["status"] == "SETTLED" and f["settle_date"] == as_of), f
+    for kind in ("CUSTODIAN_STATEMENT", "NOSTRO_STATEMENT"):
+        for e in _evidence(s, kind):
+            assert e["fields"].get("value_date") != as_of, (kind, e["fields"])
+    assert all(t["trade_date"] != as_of for t in s.bundle["trades"])
+
+
+@pytest.mark.parametrize("currency", ["USD", "EUR", "JPY"])
+def test_KG_03_b3_trade_count_and_sign_pattern_do_not_separate_the_variants(currency: str) -> None:
+    # the size fix must not leave a structural tell: every variant has 2–3 trades with mixed-sign price gaps,
+    # and only the per-trade gap (< ½ tick rounding, ≥ ½ tick mismatch) decides
+    for variant in VARIANTS["B3_PRICE_ROUNDING"]:
+        counts, mixed = set(), True
+        for i in range(60):
+            s, symptom, _, _ = _b3(i, variant, currency)
+            counts.add(len(symptom["trade_ids"]))
+            gaps = [
+                Decimal(_by_ref(_evidence(s, "BROKER_CONFIRM"), tid)["fields"]["price"])
+                - Decimal(_trade(s, tid)["price"])
+                for tid in symptom["trade_ids"]
+            ]
+            mixed &= len({g > 0 for g in gaps}) == 2
+            rounding = variant != "above_tolerance"
+            assert all((abs(g) < Decimal("0.00005")) == rounding for g in gaps), (variant, gaps)
+        assert counts == {2, 3}, (variant, counts)
+        assert mixed, f"{variant}: a same-sign break appeared"

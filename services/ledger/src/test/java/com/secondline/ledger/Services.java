@@ -134,7 +134,11 @@ public final class Services {
 
     /** OM-11: the approval status read + the checker decision, with the real ErrorAdvice. */
     public static MockMvc approvalsMvc() {
-        return MockMvcBuilders.standaloneSetup(new com.secondline.ledger.approvals.ApprovalController(approvals(), namespaces()))
+        return approvalsMvc(true); // the tests drive the SCRIPTED reviewer route (ADR-014 Addendum C)
+    }
+
+    public static MockMvc approvalsMvc(boolean scriptedCheckerEnabled) {
+        return MockMvcBuilders.standaloneSetup(new com.secondline.ledger.approvals.ApprovalController(approvals(), namespaces(), scriptedCheckerEnabled))
                 .setControllerAdvice(new ErrorAdvice()).build();
     }
 

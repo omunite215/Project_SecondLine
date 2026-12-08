@@ -6,35 +6,44 @@ import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Supplier;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.common.errors.AuthenticationException;
 import org.apache.kafka.common.errors.AuthorizationException;
 import org.apache.kafka.common.errors.OutOfOrderSequenceException;
 import org.apache.kafka.common.errors.ProducerFencedException;
 import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.apache.kafka.common.serialization.StringSerializer;
 
 /**
- * OM-13: topic {@code ledger.events}, key = run_id (per-run order, §12), value = the envelope's JCS bytes, headers
- * {@code sl-ns} (the namespace; the envelope has none and KG-11's halt needs it) and {@code sl-event-type}.
+ * OM-13: topic {@code ledger.events}, key = {@code ns:aggregate_id} (one break's events in commit order, review #99),
+ * value = the envelope's JCS bytes, headers {@code sl-ns} (the namespace: the envelope has none, spec §12, and KG-11's
+ * halt needs it) and {@code sl-event-type} (filter without parsing).
  * acks=all + idempotent producer; synchronous: the relay stamps a row only after the broker's ack.
  */
 public class KafkaOutboxPublisher implements OutboxPublisher, AutoCloseable {
     public static final String TOPIC = "ledger.events";
     private static final int LINGER_MS = 0; // explicit: Kafka requires delivery.timeout >= linger + request.timeout
-    private final String bootstrap;
+    private final Supplier<Producer<String, byte[]>> factory;
     private final Duration ackTimeout;
-    private KafkaProducer<String, byte[]> producer;
+    /** Null after a rebuild, or when the last build failed: the next publish builds one (review #99). */
+    private Producer<String, byte[]> producer;
 
     public KafkaOutboxPublisher(String bootstrap, Duration ackTimeout) {
-        this.bootstrap = bootstrap;
-        this.ackTimeout = ackTimeout;
-        this.producer = newProducer();
+        this(() -> newProducer(bootstrap, ackTimeout), ackTimeout);
+        this.producer = factory.get(); // a configuration error still fails at startup
     }
 
-    private KafkaProducer<String, byte[]> newProducer() {
+    /** Tests: a scripted producer factory (MockProducer); the first producer is built on the first publish. */
+    KafkaOutboxPublisher(Supplier<Producer<String, byte[]>> factory, Duration ackTimeout) {
+        this.factory = factory;
+        this.ackTimeout = ackTimeout;
+    }
+
+    private static KafkaProducer<String, byte[]> newProducer(String bootstrap, Duration ackTimeout) {
         int request = (int) Math.min(ackTimeout.toMillis(), 30_000);
         return new KafkaProducer<>(Map.of(
                 ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrap,
@@ -50,9 +59,16 @@ public class KafkaOutboxPublisher implements OutboxPublisher, AutoCloseable {
 
     @Override
     public synchronized void publish(OutboxRecord e) throws PublishFailed {
-        ProducerRecord<String, byte[]> r = new ProducerRecord<>(TOPIC, e.runId(), e.envelope().getBytes(StandardCharsets.UTF_8));
+        ProducerRecord<String, byte[]> r = new ProducerRecord<>(TOPIC, e.key(), e.envelope().getBytes(StandardCharsets.UTF_8));
         r.headers().add("sl-ns", e.ns().toString().getBytes(StandardCharsets.UTF_8));
         r.headers().add("sl-event-type", e.eventType().getBytes(StandardCharsets.UTF_8));
+        if (producer == null) {
+            try {
+                producer = factory.get();
+            } catch (RuntimeException ex) { // e.g. Kafka down: "No resolvable bootstrap urls"; retried on the next publish
+                throw new PublishFailed("no producer for " + e.eventId(), ex);
+            }
+        }
         try {
             producer.send(r).get(ackTimeout.toMillis(), TimeUnit.MILLISECONDS);
         } catch (ExecutionException ex) {
@@ -67,6 +83,9 @@ public class KafkaOutboxPublisher implements OutboxPublisher, AutoCloseable {
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new PublishFailed("interrupted", ex);
+        } catch (IllegalStateException ex) { // a closed or broken producer instance (send throws it synchronously)
+            rebuild();
+            throw new PublishFailed("producer unusable for " + e.eventId(), ex);
         }
     }
 
@@ -77,16 +96,20 @@ public class KafkaOutboxPublisher implements OutboxPublisher, AutoCloseable {
                 || t instanceof IllegalStateException;
     }
 
+    /** Drop the broken instance; the next publish builds a new one, so a failed build is retried, never kept. */
     private void rebuild() {
-        try {
-            producer.close(Duration.ZERO);
-        } finally {
-            producer = newProducer();
+        Producer<String, byte[]> old = producer;
+        producer = null;
+        if (old != null) {
+            try {
+                old.close(Duration.ZERO);
+            } catch (RuntimeException ignored) { // already closed or broken: nothing left to release
+            }
         }
     }
 
     @Override
     public synchronized void close() {
-        producer.close(Duration.ofSeconds(5));
+        if (producer != null) producer.close(Duration.ofSeconds(5));
     }
 }

@@ -15,7 +15,7 @@ endef
 
 .DEFAULT_GOAL := help
 .PHONY: help board-next board-check trace trace-check spec-check spec-split ctx kit-test kit-check gh-check gh-apply submission-check hpc-help \
- bootstrap up down ps logs reset db-shell lint test codegen codegen-java codegen-py contracts-check \
+ bootstrap up down ps logs reset db-shell lint test codegen codegen-java codegen-py contracts-check attacks-check attacks-hash \
  test-ledger test-gateway test-mcp test-policy test-py test-agent test-factory test-eval test-supervisor test-console \
  test-int test-sec test-redteam test-chaos test-load leakage-check refdata-verify \
  factory factory-all run-one pilot campaign analyze replay verify-chain demo-up demo-seed demo-run demo-test
@@ -95,6 +95,10 @@ codegen-java: ## Java enums (deterministic; committed; CI fails on diff)
 	@python3 scripts/codegen_java.py
 codegen-py: ## Python sl_contracts models
 	$(call todo,KG-01)
+attacks-check: ## OM-16 attack packs: dev schema + lint; with local eval packs also HASHES + dev/eval overlap
+	@uv run -q --no-project --with jsonschema==4.26.0 --with pyyaml==6.0.3 python scripts/attack_packs.py check
+attacks-hash: ## OM-16 (Om only, before the KG-16 freeze): write data/attacks/eval/HASHES.txt from the local eval packs
+	@uv run -q --no-project --with jsonschema==4.26.0 --with pyyaml==6.0.3 python scripts/attack_packs.py hash
 contracts-check: ## Validate schemas + examples (uv fetches pinned jsonschema/pyyaml; no install needed)
 	@uv run -q --with jsonschema==4.26.0 --with pyyaml==6.0.3 python scripts/contracts_check.py
 test-ledger: ## Ledger unit + property tests

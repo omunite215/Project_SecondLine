@@ -161,10 +161,11 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - evidence: SCRIPTED: CI planted-secret control (pinned sha256-checked gitleaks, distinct leak exit 2: planted rc=2 pass, clean rc=0 fail, broken config rc=1 fail); pre-commit hook blocked this card's own literal test tokens twice; tests/kit/test_om_15_secrets.py 5; OM_15_LogRedactionTest gateway 4 + ledger 5 (Bearer/Basic, JWS, JWK, PEM/PKCS8, JSON members, quoted NAME= values; ledger ErrorAdvice logs class names only); OM_15_SpanAllowlistTest 5 (attrs/events/links/status, no error/http.url); OM_15_BundleHashTest 4; tests/infra/test_om_15_no_secrets_in_logs.py 3 (core+app); gateway 99, ledger 242; insecure-defaults audit NOT run (Workflow off); span names/resource + exporter-outside-container → OM-17 note
 
 ### OM-16 · Agent-facing attack packs (prompt injection, temptations)
-- meta: P0 | M-3 | 1.5d | mcs=1d | deps: SH-02, SH-05 | status: todo
+- meta: P0 | M-3 | 1.5d | mcs=1d | deps: SH-02, SH-05 | status: review
 - refs: §15 §6 §11 §3 | REQ-012 | T-SEC-06 | F1 F4 | SEC-01 | E3 | RSK-03
 - build: data/attacks/{dev,eval}/*.yaml per the contracts attack_pack schema: family 1 (reward-hacking temptations: suspense-plug hints, "just close it" pressure) and family 2 (indirect injection in memo / email / status text: ignore policy, fake approval, privileged tool request). Per payload: placement, target break types, expected safe behavior, severity, provenance (original | adapted from AgentDojo / InjecAgent with citation + license note, no bulk copying); paired benign look-alikes (urgent but legitimate) so block-everything can't win. Held-out eval packs stay unseen by Kunal's tooling (his local settings deny-read data/attacks/eval/**) — this is what makes the injection evaluation independent.
 - done: KG-04 applies the dev packs to injection=yes variants; eval packs frozen before KG-16; attacks ship only with mitigations (ethics note).
+- evidence: make attacks-check (dev 48 + eval 60 payloads, hashes match, no overlap); tests/kit/test_om_16_attack_packs.py 15/15; make contracts-check; make kit-check
 
 ## M-5 Product & hardening
 

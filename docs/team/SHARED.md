@@ -98,10 +98,11 @@ The driver owns the outcome and schedules the session; the other person contribu
 ## M-5 Delivery
 
 ### SH-12 · Risk-control matrix & governance crosswalk
-- meta: P1 | M-5 | om=0.5d kg=0.5d | driver: om | deps: OM-10, KG-14 | status: todo
+- meta: P1 | M-5 | om=0.5d kg=0.5d | driver: om | deps: OM-10, KG-14 | status: review
 - refs: §3 §11 §21 | F1..F10 | SEC-01..14 | REQ-015 | NFR-05
 - build: docs/risk-control-matrix.md: F1–F10 and SEC-01–14 → preventive / detective control → test ID → evidence → result; crosswalk to NIST AI RMF (Govern / Map / Measure / Manage), NIST GenAI profile, FINOS AIGF agentic risks, OWASP LLM06 and BCBS 239, stating "mapping ≠ compliance".
 - done: every row links a test or states the gap; the claims rule passes.
+- evidence: docs/risk-control-matrix.md: F1-F10 + SEC-01-14 -> preventive/detective control -> T- id -> evidence -> result (main / PR / GAP); crosswalk NIST AI RMF, AI 600-1, FINOS AIGF, OWASP LLM06, BCBS 239 (mapping != compliance); tests/kit/test_sh_12_risk_control_matrix.py 4 OK (mutation-checked). Gaps: KG-05/06/11/12/13/14 rows
 
 ### SH-13 · Source reconciliation & citation verification
 - meta: P1 | M-5 | om=0.25d kg=0.5d | driver: kg | deps: SH-01 | status: todo

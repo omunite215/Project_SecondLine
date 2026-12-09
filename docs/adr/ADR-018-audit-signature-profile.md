@@ -58,13 +58,28 @@ These are Claude's defaults where this ADR and the OM-14 card left room; Om and 
 - **Key format = Ed25519 JWK** (`KeyGen`, the project's key tooling), not PEM. The kid follows `sl-receipt-<env>-v<N>`.
   `make bootstrap` writes `secrets/receipt-signing.jwk` (`sl-receipt-local-v1`) and its `.pub.jwk`. The env var is
   `SL_RECEIPT_SIGNING_JWK_PATH` (compose's `*_JWK_PATH` convention; ADR-018's `SL_RECEIPT_SIGNING_KEY` is still read as a fallback). Unset or unusable means the ledger doesn't start (as OM-07).
-- **Public keys.** For a local run, verifiers pin `secrets/receipt-signing.pub.jwk`. A shared, committed
-  `infra/keys/receipt-public-keys.json` comes with the first campaign key (KG-15/KG-16), because keys made per laptop
-  must not be committed as if shared.
-- **Denials.** Ledger refusals and gateway denials of schema-valid actions are DENY receipts:
-  - a ledger refusal is written in its own transaction after the rollback;
-  - a gateway denial is issued with the decision-log row, via `decision_log_entry.action_digest`.
-  A call that has no digest (schema-invalid or unauthenticated) has only its decision-log entry.
+- **Public keys** (review #100). The list format is contracted: `receipts/public_keys.schema.json`, i.e.
+  `{key_list_version, keys: [{key_id, public_key (Ed25519 public JWK, no private member can validate), not_before,
+  not_after|null}]}`. `make bootstrap` writes `secrets/receipt-public-keys.json` in that format from the generated
+  `.pub.jwk` (`scripts/receipt_keys.py`; never rewritten, and a different key is refused rather than swapped). The
+  SH-08 test key ships as `examples/receipts/public_keys.json` and `test-vectors/receipts/public_keys.json`. A shared,
+  committed `infra/keys/receipt-public-keys.json` comes with the first campaign key (KG-15/KG-16), because keys made
+  per laptop must not be committed as if shared.
+- **Export** (review #100). `GET /admin/v1/ns/{ns}/runs/{run_id}/receipts?after_seq=&limit=` (operator realm, keyset on
+  seq, limit 1..500, default 200; the first page starts at GENESIS; `next_after_seq` null = end as of that read) and
+  `GET …/checkpoints` (count order). `make export-receipts NS= RUN= OUT=` writes the chain as JSONL plus
+  `<OUT>.checkpoints.json`, the input KG-12 reads.
+- **Denials: the one rule** (review #100, the executor and the decision log share `ReceiptWriter.NO_RECEIPT`). A DENY
+  receipt is written iff (1) the call carried a schema-valid action, so its digest is known; (2) the run is registered
+  in the namespace; (3) there is a policy decision id; (4) the code is not in NO_RECEIPT = {PERMISSION_DENIED,
+  RETRYABLE_UNAVAILABLE} (an unauthenticated or unregistered caller, an infrastructure failure: not a decision).
+  - A ledger refusal is written by the executor in its own transaction after the rollback, best effort: a lost write
+    is an AUDIT log line.
+  - A gateway denial (`stage` ≠ `ledger`) is written with its decision-log row, in that transaction, when the entry
+    carries `action_digest`. A `stage=ledger` log row adds nothing: the executor already wrote it, or the code is in
+    NO_RECEIPT.
+  - KG-12 cross-check: a decision-log DENY with `action_digest` and `error_code` ∉ NO_RECEIPT has a DENY receipt for
+    its `action_id`, except a ledger refusal whose best-effort write was lost (AUDIT line).
 - **Checkpoint vectors and verdicts** (SH-08 part 2, `signatures.json`): `ok`, `MALFORMED`, `UNKNOWN_KEY`,
   `BAD_SIGNATURE`, `HASH_MISMATCH`, `LINK_BROKEN`, `CHECKPOINT_MISMATCH`, `TRUNCATED`. Receipts after the last
   checkpoint are `ok` with the limitation "not anchored", never "verified".
@@ -82,7 +97,8 @@ These are Claude's defaults where this ADR and the OM-14 card left room; Om and 
     serialization failures) and gateway `stage=ledger` denials (ledger unreachable, outcome unknown) have only their
     decision-log row. A ledger refusal's receipt is best effort, in its own transaction: losing one is an AUDIT log line,
     not yet a durable per-run flag. KG-12's decision-log cross-check is the backstop.
-  - *Key windows are PLANNED.* There is no `not_before`/`not_after`, no `EXPIRED` verdict and no expired vector yet.
+  - *Key windows are contracted, not enforced.* The list carries `not_before`/`not_after` (review #100), but there is no
+    `EXPIRED` verdict and no expired vector yet (KG-12).
     The reference verifier doesn't compare `chain_scope` with the run it is given; anchors are found by path.
   - *Keys.* A published test key is refused by its public key, not only by a `-test-` kid. A JWK whose `x` doesn't match
     its `d` is refused. `ledger.receipts.allow-test-key` can still be bound from the environment: compose never sets it,

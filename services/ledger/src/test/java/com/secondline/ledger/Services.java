@@ -143,6 +143,12 @@ public final class Services {
                 .setControllerAdvice(new ErrorAdvice()).build();
     }
 
+    /** OM-14 review #100: the receipt-chain and checkpoint export routes, with the real ErrorAdvice. */
+    public static MockMvc receiptsMvc() {
+        return MockMvcBuilders.standaloneSetup(new com.secondline.ledger.receipts.ReceiptExportController(namespaces(), JdbcClient.create(DS)))
+                .setControllerAdvice(new ErrorAdvice()).build();
+    }
+
     /** A clock tests can move; starts at the system time. */
     public static final class MutableClock extends java.time.Clock {
         private volatile java.time.Duration offset = java.time.Duration.ZERO;

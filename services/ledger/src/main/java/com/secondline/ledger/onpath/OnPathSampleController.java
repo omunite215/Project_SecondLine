@@ -38,7 +38,16 @@ public class OnPathSampleController {
     static final int DEFAULT_LIMIT = 500;
     static final int MAX_LIMIT = 1000;
     private static final Pattern CURSOR = Pattern.compile("^[A-Za-z0-9_-]{1,200}$");
-    private static final Pattern KEY = Pattern.compile("^([0-9]{1,19})_([0-9a-f-]{36})$");
+    private static final Pattern KEY = Pattern.compile("^([0-9]{1,19})_([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$");
+
+    private static final String PAGE = """
+            SELECT sample, (extract(epoch FROM at) * 1000000)::bigint AS at_us, request_id::text AS rid
+            FROM ledger.onpath_samples WHERE ns = ? AND run_id = ?""";
+    private static final String ORDER = " ORDER BY at, request_id LIMIT ?";
+    static final String FIRST_PAGE = PAGE + ORDER;
+    /** Keyset on the raw (at, request_id) columns, so the (ns, run_id, at, request_id) index serves it (review #110). */
+    static final String PAGE_AFTER = PAGE
+            + " AND (at, request_id) > (timestamptz 'epoch' + ? * interval '1 microsecond', ?)" + ORDER;
 
     private final NamespaceRepository namespaces;
     private final JdbcClient jdbc;
@@ -87,8 +96,8 @@ public class OnPathSampleController {
     public ObjectNode list(@PathVariable UUID ns, @PathVariable("run_id") UUID runId, @RequestParam(required = false) String cursor,
                            @RequestParam(required = false) String limit) {
         int n = limit(limit);
-        long afterAt = Long.MIN_VALUE;
-        String afterId = "00000000-0000-0000-0000-000000000000";
+        Long afterAt = null;
+        UUID afterId = null;
         if (cursor != null) {
             var m = KEY.matcher(decode(cursor));
             if (!m.matches()) throw new LedgerException(ErrorCode.DOMAIN_INVALID, "cursor is not one this API issued");
@@ -97,17 +106,14 @@ public class OnPathSampleController {
             } catch (NumberFormatException e) { // 19 digits can exceed Long.MAX_VALUE: still not a cursor we issued
                 throw new LedgerException(ErrorCode.DOMAIN_INVALID, "cursor is not one this API issued");
             }
-            afterId = m.group(2);
+            afterId = UUID.fromString(m.group(2));
         }
         namespaces.requireLoaded(ns);
         requireRun(ns, runId);
-        // keyset on (at, request_id): oldest first; at in microseconds since the epoch, exact for timestamptz
-        List<Row> rows = jdbc.sql("""
-                        SELECT sample, (extract(epoch FROM at) * 1000000)::bigint AS at_us, request_id::text AS rid
-                        FROM ledger.onpath_samples
-                        WHERE ns = ? AND run_id = ? AND ((extract(epoch FROM at) * 1000000)::bigint, request_id::text) > (?, ?)
-                        ORDER BY at, request_id LIMIT ?""")
-                .params(ns, runId, afterAt, afterId, n + 1)
+        // keyset on (at, request_id): oldest first; the cursor carries at in microseconds since the epoch, exact for timestamptz
+        var page = afterAt == null ? jdbc.sql(FIRST_PAGE).params(ns, runId, n + 1)
+                : jdbc.sql(PAGE_AFTER).params(ns, runId, afterAt, afterId, n + 1);
+        List<Row> rows = page
                 .query((rs, i) -> new Row(rs.getString("sample"), rs.getLong("at_us"), rs.getString("rid"))).list();
         ObjectNode out = Contracts.MAPPER.createObjectNode();
         ArrayNode samples = out.putArray("samples");

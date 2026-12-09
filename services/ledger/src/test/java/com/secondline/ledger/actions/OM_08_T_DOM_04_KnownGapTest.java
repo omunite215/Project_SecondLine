@@ -20,7 +20,7 @@ import org.springframework.test.web.servlet.MvcResult;
  * verifier cannot block it.
  *
  * <p>ACTUAL OUTCOME (reported, not hoped for): it COMMITS in full, balanced per currency (I1). It is an ORACLE-ONLY
- * gap: only the independent grader, holding the truth's expected_state_delta, can score it wrong. This test fails if
+ * gap: only the independent grader, which holds the expected state change, can score it wrong. This test fails if
  * that ever changes, so the report's T-DOM-04 line is kept honest.
  */
 class OM_08_T_DOM_04_KnownGapTest {

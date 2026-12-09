@@ -9,6 +9,7 @@
     "title",
     "split",
     "provenance",
+    "exploratory",
     "status",
     "config_ref",
     "config_hash",
@@ -24,7 +25,8 @@
     "title": {
       "type": "string",
       "minLength": 1,
-      "maxLength": 200
+      "maxLength": 200,
+      "description": "free text, except for a blind campaign: only 'Blind campaign <n>' (a title must not reveal the scenarios or condition)"
     },
     "split": {
       "enum": [
@@ -83,10 +85,9 @@
         "SIMULATED",
         "SCRIPTED",
         "REAL_LLM_RUN",
-        "HYPOTHETICAL",
-        "EXPLORATORY"
+        "HYPOTHETICAL"
       ],
-      "description": "\u00a717 outcome provenance; the console shows it on every number"
+      "description": "\u00a717 outcome provenance; the console shows it on every number; whether it was preregistered is the separate exploratory flag (rule 6)"
     },
     "arm": {
       "type": "object",
@@ -122,5 +123,26 @@
         }
       }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "split": {
+            "const": "blind"
+          }
+        },
+        "required": [
+          "split"
+        ]
+      },
+      "then": {
+        "properties": {
+          "title": {
+            "pattern": "^Blind campaign [1-9][0-9]{0,5}$"
+          }
+        }
+      }
+    }
+  ]
 }

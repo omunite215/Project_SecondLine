@@ -63,7 +63,7 @@ function Report({ r, camp }: { r: MetricsReport; camp: Campaign }) {
                 <td className="mono">{x.arm_id}</td>
                 <td className="mono">{x.contrast_arm_id ?? "—"}</td>
                 <td className="num">{x.estimate}</td>
-                <td className="num">{x.ci_low && x.ci_high ? `[${x.ci_low}, ${x.ci_high}]` : "no CI"}</td>
+                <td className="num">{x.ci_low && x.ci_high ? `[${x.ci_low}, ${x.ci_high}]` : <span className="muted">no CI: {x.no_ci_reason}</span>}</td>
                 <td className="num">{x.n_scenarios}</td>
                 <td className="num">{x.n_runs}</td>
                 <td><Provenance v={x.provenance} />{x.exploratory ? <> <span className="label">EXPLORATORY</span></> : null}{!(finding && isFinding(x.provenance, x.exploratory)) && <span className="muted"> not a result</span>}</td>

@@ -16,5 +16,6 @@
  "injection_condition": "none",
  "truth_ref": "internal:oracle/scn_0000A001",
  "contracts_version": "1.0.0",
- "attack_pack_id": "apk_0000H001"
+ "attack_pack_id": "apk_0000H001",
+ "attack_role": "BENIGN_LOOKALIKE"
 }

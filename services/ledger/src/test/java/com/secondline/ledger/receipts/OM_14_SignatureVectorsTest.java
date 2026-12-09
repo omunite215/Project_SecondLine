@@ -45,6 +45,23 @@ class OM_14_SignatureVectorsTest {
         assertThat(testSigner().sign(Checkpoints.hash(cp))).isEqualTo(signature);
     }
 
+    /** SH-08 part 2: per-receipt tamper vectors, incl. the encodings a lenient base64url decoder would accept. */
+    @Test
+    void T_SEC_05_javaAgreesWithEveryReceiptSignatureTamperVerdict() throws Exception {
+        ReceiptSigner s = testSigner();
+        int n = 0;
+        for (JsonNode t : vectors().get("receipt_signature_tamper")) {
+            String expect = t.get("expect").asText(), name = t.get("name").asText();
+            if (expect.equals("UNKNOWN_KEY")) { // resolved from the pinned key list before any signature check
+                assertThat(t.get("signature_key_id").asText()).as(name).isNotEqualTo(s.keyId());
+            } else {
+                assertThat(s.verify(t.get("receipt_hash").asText(), t.get("signature").asText())).as(name).isEqualTo(expect.equals("ok"));
+            }
+            n++;
+        }
+        assertThat(n).isEqualTo(9);
+    }
+
     @Test
     void OM_14_aForgedSignatureDoesNotVerify() throws Exception {
         ReceiptSigner s = testSigner();

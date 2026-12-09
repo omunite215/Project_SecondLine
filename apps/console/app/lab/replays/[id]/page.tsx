@@ -43,6 +43,8 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
           <p className="notice" role="status">Replay {j.status.toLowerCase()}. No diff until the replay completes{j.status === "FAILED" ? "; a failed replay has none" : "; reload to check"}{j.error_code ? ` (${j.error_code})` : ""}.</p>
         ) : !j.snapshot_verified ? (
           <p className="refusal" role="alert">The initial snapshot did not re-hash to its recorded value, so this replay did not start from the source run&apos;s state. Its diff is not shown (T-EVAL-03).</p>
+        ) : !j.diff ? (
+          <p className="refusal" role="alert">The completed replay carries no diff, which its contract requires. Nothing is shown rather than an empty diff.</p>
         ) : j.diff.length === 0 ? <p className="muted">No differences.</p> : (
           <table className="gb" aria-label="State diff">
             <thead><tr><th>Kind</th><th>Key</th><th>Target</th><th className="num">Source run</th><th className="num">Replay</th></tr></thead>

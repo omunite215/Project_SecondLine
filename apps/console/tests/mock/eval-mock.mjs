@@ -69,7 +69,7 @@ function reset() {
     [IDS.heldOut]: check("eval/export_status.schema.json", { campaign_id: IDS.heldOut, status: "NOT_READY", chain_verification: { status: "NOT_RUN" } }),
   };
   const queued = check("eval/replay_job.schema.json", { replay_id: IDS.queuedReplay, source_run_id: IDS.graded, mode: "ACTION_REPLAY",
-    status: "QUEUED", provenance: "SIMULATED", initial_snapshot_hash: sha("initial"), snapshot_verified: false, legs: [], diff: [] });
+    status: "QUEUED", provenance: "SIMULATED", initial_snapshot_hash: sha("initial"), legs: [] }); // no result fields before COMPLETED (review #108)
   state = { campaigns, runs, metrics, exports, zip, replays: new Map([[queued.replay_id, queued]]), keys: new Map(), lastReplayRequest: null };
 }
 reset();

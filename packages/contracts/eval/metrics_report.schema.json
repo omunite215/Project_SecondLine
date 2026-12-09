@@ -77,6 +77,12 @@
             "$ref": "../common.schema.json#/$defs/decimal",
             "description": "a rate in [0,1] or a difference, decimal string (never a JSON number)"
           },
+          "no_ci_reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "why this metric has no CI (e.g. a zero denominator); set exactly when ci_low/ci_high are absent"
+          },
           "n_scenarios": {
             "type": "integer",
             "minimum": 0
@@ -96,7 +102,27 @@
             "maxLength": 300,
             "description": "e.g. MET-11 is a synthetic exposure proxy, not realized savings"
           }
-        }
+        },
+        "dependentRequired": {
+          "ci_low": [
+            "ci_high"
+          ],
+          "ci_high": [
+            "ci_low"
+          ]
+        },
+        "oneOf": [
+          {
+            "required": [
+              "ci_low"
+            ]
+          },
+          {
+            "required": [
+              "no_ci_reason"
+            ]
+          }
+        ]
       }
     },
     "hypotheses": {

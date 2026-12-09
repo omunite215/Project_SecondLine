@@ -205,10 +205,10 @@ export interface components {
             receipt_id?: components["schemas"]["uuid"];
         };
         /**
-         * @description §17 outcome provenance; the console shows it on every number
+         * @description §17 outcome provenance; the console shows it on every number; whether it was preregistered is the separate exploratory flag (rule 6)
          * @enum {unknown}
          */
-        provenance: "SIMULATED" | "SCRIPTED" | "REAL_LLM_RUN" | "HYPOTHETICAL" | "EXPLORATORY";
+        provenance: "SIMULATED" | "SCRIPTED" | "REAL_LLM_RUN" | "HYPOTHETICAL";
         /** @description Reference to a run manifest (path or id), stored opaquely and never dereferenced by a runtime service; it can't point into generated data or truth. */
         manifest_ref: string;
         arm: {
@@ -226,12 +226,13 @@ export interface components {
         /** EvalCampaign (OM-22 draft for KG-21): a frozen set of runs over one split, from one config */
         "campaign.schema": {
             campaign_id: components["schemas"]["uuid"];
+            /** @description free text, except for a blind campaign: only 'Blind campaign <n>' (a title must not reveal the scenarios or condition) */
             title: string;
             /** @enum {unknown} */
             split: "dev" | "eval" | "blind";
             provenance: components["schemas"]["provenance"];
             /** @description true = not a preregistered H1-H3 campaign (rule 6) */
-            exploratory?: boolean;
+            exploratory: boolean;
             /** @enum {unknown} */
             status: "PLANNED" | "RUNNING" | "COMPLETE" | "ANALYZED" | "FAILED";
             config_ref: components["schemas"]["manifest_ref"];
@@ -243,10 +244,10 @@ export interface components {
             created_at: components["schemas"]["utc_timestamp"];
             $defs: {
                 /**
-                 * @description §17 outcome provenance; the console shows it on every number
+                 * @description §17 outcome provenance; the console shows it on every number; whether it was preregistered is the separate exploratory flag (rule 6)
                  * @enum {unknown}
                  */
-                provenance: "SIMULATED" | "SCRIPTED" | "REAL_LLM_RUN" | "HYPOTHETICAL" | "EXPLORATORY";
+                provenance: "SIMULATED" | "SCRIPTED" | "REAL_LLM_RUN" | "HYPOTHETICAL";
                 arm: {
                     arm_id: string;
                     /** @enum {unknown} */
@@ -260,7 +261,7 @@ export interface components {
                     model_id?: string;
                 };
             };
-        };
+        } & unknown;
         /** @description Opaque; must not reveal split or break type (ADR-015). The runner maps it to the manifest privately. */
         scenario_ref: string;
         /** EvalCampaignRun (OM-22 draft): one run of a campaign and its grade once GRADED */
@@ -294,7 +295,7 @@ export interface components {
             bootstrap_resamples?: number;
             analysis_code_hash?: components["schemas"]["sha256_ref"];
             provenance: components["schemas"]["provenance"];
-            metrics: {
+            metrics: ({
                 metric_id: string;
                 arm_id: string;
                 /** @description set when estimate is arm minus contrast arm */
@@ -305,13 +306,15 @@ export interface components {
                 ci_low?: components["schemas"]["decimal"];
                 /** @description a rate in [0,1] or a difference, decimal string (never a JSON number) */
                 ci_high?: components["schemas"]["decimal"];
+                /** @description why this metric has no CI (e.g. a zero denominator); set exactly when ci_low/ci_high are absent */
+                no_ci_reason?: string;
                 n_scenarios: number;
                 n_runs: number;
                 provenance: components["schemas"]["provenance"];
                 exploratory?: boolean;
                 /** @description e.g. MET-11 is a synthetic exposure proxy, not realized savings */
                 note?: string;
-            }[];
+            } & (unknown | unknown))[];
             hypotheses: {
                 /** @enum {unknown} */
                 hypothesis: "H1" | "H2" | "H3";
@@ -378,7 +381,7 @@ export interface components {
             provenance: components["schemas"]["provenance"];
             initial_snapshot_hash: components["schemas"]["sha256_ref"];
             /** @description T-EVAL-03: the initial state re-hashed to initial_snapshot_hash */
-            snapshot_verified: boolean;
+            snapshot_verified?: boolean;
             legs: {
                 label: string;
                 /** @enum {unknown} */
@@ -392,7 +395,8 @@ export interface components {
                 denied: number;
                 committed: number;
             }[];
-            diff: {
+            /** @description present once COMPLETED (absent while QUEUED/RUNNING; FAILED may carry what was computed) */
+            diff?: {
                 /** @enum {unknown} */
                 kind: "CASH" | "POSITION" | "BREAK_STATUS";
                 /** @description account (+ ISIN) or break id */
@@ -403,7 +407,7 @@ export interface components {
                 replay: string;
             }[];
             error_code?: string;
-        };
+        } & (unknown & unknown);
         /** EvalExportStatus (OM-22 draft): the validation package and its chain verification */
         "export_status.schema": {
             campaign_id: components["schemas"]["uuid"];

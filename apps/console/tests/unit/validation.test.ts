@@ -13,7 +13,8 @@ describe("OM_22 findings vs illustrations", () => {
   it("OM_22_only_a_preregistered_real_llm_run_is_a_finding", () => {
     expect(isFinding("REAL_LLM_RUN")).toBe(true);
     expect(isFinding("REAL_LLM_RUN", true)).toBe(false);
-    for (const p of ["SIMULATED", "SCRIPTED", "HYPOTHETICAL", "EXPLORATORY"] as const) expect(isFinding(p)).toBe(false);
+    for (const p of ["SIMULATED", "SCRIPTED", "HYPOTHETICAL"] as const) expect(isFinding(p)).toBe(false);
+    expect(isFinding("REAL_LLM_RUN", true)).toBe(false); // exploratory is a flag, not a provenance
   });
   it("OM_22_h_status_from_a_simulated_report_or_an_unevaluable_criterion_is_not_a_finding", () => {
     const reg = { exploratory: false, prereg_ref: "experiments/prereg/frozen/h.md" };

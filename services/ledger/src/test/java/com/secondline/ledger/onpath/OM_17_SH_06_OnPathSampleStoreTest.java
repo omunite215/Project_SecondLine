@@ -127,4 +127,35 @@ class OM_17_SH_06_OnPathSampleStoreTest {
                 "9999999999999999999_00000000-0000-0000-0000-000000000000".getBytes(java.nio.charset.StandardCharsets.UTF_8));
         error(list(nr[0], nr[1], "?cursor=" + c), 422, "DOMAIN_INVALID");
     }
+
+    // review #110: the keyset compared extract(epoch FROM at) expressions, so (ns, run_id, at, request_id) couldn't serve it
+    @Test
+    void OM_17_SH_06_the_next_page_is_an_index_range_on_the_raw_columns() throws Exception {
+        UUID[] nr = loadedRun();
+        try (var c = app().getConnection(); var st = c.createStatement()) {
+            st.execute("SET enable_seqscan = off");
+            try (var ps = c.prepareStatement("EXPLAIN " + OnPathSampleController.PAGE_AFTER)) {
+                ps.setObject(1, nr[0]);
+                ps.setObject(2, nr[1]);
+                ps.setLong(3, 1_765_188_000_123_000L);
+                ps.setObject(4, UUID.randomUUID());
+                ps.setInt(5, 11);
+                StringBuilder plan = new StringBuilder();
+                try (var rs = ps.executeQuery()) {
+                    while (rs.next()) plan.append(rs.getString(1)).append('\n');
+                }
+                assertThat(plan.toString()).contains("onpath_samples_run").contains("Index Cond").doesNotContain("extract");
+                assertThat(plan.toString()).containsPattern("Index Cond: .*\\(ROW\\(at, request_id\\) >");
+            }
+        }
+    }
+
+    @Test
+    void OM_17_SH_06_a_cursor_whose_id_is_not_a_uuid_is_DOMAIN_INVALID() throws Exception {
+        UUID[] nr = loadedRun();
+        String bad = java.util.Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(("1765188000123000_" + "-".repeat(36)).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        MvcResult r = list(nr[0], nr[1], "?cursor=" + bad);
+        assertThat(r.getResponse().getStatus()).isEqualTo(422);
+    }
 }

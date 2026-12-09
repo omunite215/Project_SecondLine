@@ -11,7 +11,8 @@
    "arm_id": "llm_full",
    "estimate": "-0.12",
    "n_scenarios": 40,
-   "n_runs": 80
+   "n_runs": 80,
+   "provenance": "SIMULATED"
   }
  ],
  "hypotheses": []

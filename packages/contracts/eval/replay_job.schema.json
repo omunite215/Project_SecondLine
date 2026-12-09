@@ -11,9 +11,7 @@
     "status",
     "provenance",
     "initial_snapshot_hash",
-    "snapshot_verified",
-    "legs",
-    "diff"
+    "legs"
   ],
   "properties": {
     "replay_id": {
@@ -142,11 +140,63 @@
             "maxLength": 100
           }
         }
-      }
+      },
+      "description": "present once COMPLETED (absent while QUEUED/RUNNING; FAILED may carry what was computed)"
     },
     "error_code": {
       "type": "string",
       "maxLength": 64
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "COMPLETED"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "snapshot_verified",
+          "diff"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "QUEUED",
+              "RUNNING"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "snapshot_verified"
+              ]
+            },
+            {
+              "required": [
+                "diff"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
 }

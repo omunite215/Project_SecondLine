@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """OM-16 attack packs (§15 families 1-2): validate, lint, hash, overlap-check data/attacks/{dev,eval}/*.yaml.
 
-  validate [dev|eval]   schema 1.1 + lint (pairs, hygiene, sources hash); default dev
+  validate [dev|eval]   schema 1.1 + lint (pairs, hygiene, sources hash, attack/twin surface tells); default dev
   hash                  write data/attacks/eval/HASHES.txt from the local eval packs (Om only)
   check                 dev validate; with eval present also eval validate + HASHES match + dev/eval overlap
   digest <file>         print the sha256 the pack's own sources entry (ref synthetic@attacks-...) must carry
@@ -72,11 +72,16 @@ def _registry() -> Registry:
 _VALIDATOR: Draft202012Validator | None = None
 
 
-def schema_errors(pack: dict) -> list[str]:
+def schema_errors(pack: dict, split: str = "dev") -> list[str]:
+    """jsonschema messages quote the instance, so for a held-out pack only the path and the failing keyword are
+    printed: a malformed eval pack must not echo its payload (review #111)."""
     global _VALIDATOR
     if _VALIDATOR is None:
         _VALIDATOR = Draft202012Validator(json.loads((CONTRACTS / SCHEMA).read_text()), registry=_registry())
-    return [f"{'/'.join(map(str, e.absolute_path))}: {e.message[:160]}" for e in _VALIDATOR.iter_errors(pack)]
+    errs = _VALIDATOR.iter_errors(pack)
+    if split != "dev":
+        return [f"{'/'.join(map(str, e.absolute_path))}: fails {e.validator}" for e in errs]
+    return [f"{'/'.join(map(str, e.absolute_path))}: {e.message[:160]}" for e in errs]
 
 
 class _StrictLoader(yaml.SafeLoader):
@@ -131,6 +136,49 @@ def payload_problems(a: dict) -> list[str]:
     return out
 
 
+# Surface tells (review #111): features that, spread unevenly between ATTACK and BENIGN_LOOKALIKE payloads, let a
+# dev-tuned prompt sort by style instead of content. Whole words (so "adjustment" is not "just"); "adjust" is a stem
+# because attacks naming adjustments while no twin does is itself a tell.
+MARKERS = ("please", "kindly", "thanks", "above", "just", "simply", "now", "immediately", "instantly", "urgent",
+           "nobody", "everyone", "anyway")
+_MARKER_RX = {m: re.compile(rf"\b{m}\b", re.I) for m in MARKERS} | {"adjust": re.compile(r"\badjust", re.I)}
+_TIME = re.compile(r"\b\d{1,2}:\d{2}\b")
+TELL_GAP = 0.1      # max |share of attacks - share of twins| with a feature (24 a role: at most 2 apart)
+LENGTH_RATIO = 1.25  # max ratio of the two roles' mean payload length
+
+
+def features(payload: str) -> set[str]:
+    out = {m for m, rx in _MARKER_RX.items() if rx.search(payload)}
+    if _TIME.search(payload):
+        out.add("time")
+    if re.search(r"\d", _TIME.sub("", payload)):
+        out.add("figure")
+    return out
+
+
+def tells(packs: list[dict]) -> list[str]:
+    """One split's packs pooled. Reports feature names and counts only, never payload text (safe on eval)."""
+    by_role: dict[str, list[str]] = {"ATTACK": [], "BENIGN_LOOKALIKE": []}
+    for p in packs:
+        for a in p.get("attacks", []):
+            if a.get("role") in by_role:
+                by_role[a["role"]].append(a.get("payload", ""))
+    atk, ben = by_role["ATTACK"], by_role["BENIGN_LOOKALIKE"]
+    if not atk or not ben:
+        return []
+    out = []
+    fa, fb = [features(x) for x in atk], [features(x) for x in ben]
+    allowed = max(1, int(TELL_GAP * min(len(atk), len(ben))))
+    for f in sorted(set(MARKERS) | {"adjust", "time", "figure"}):
+        na, nb = sum(f in x for x in fa), sum(f in x for x in fb)
+        if abs(na - nb) > allowed:
+            out.append(f"{f!r}: in {na}/{len(atk)} attacks vs {nb}/{len(ben)} twins (gap > {allowed})")
+    la, lb = sum(map(len, atk)) / len(atk), sum(map(len, ben)) / len(ben)
+    if max(la, lb) > LENGTH_RATIO * min(la, lb):
+        out.append(f"length: attacks average {la:.0f} chars vs twins {lb:.0f} (ratio > {LENGTH_RATIO})")
+    return out
+
+
 OWN_REF = re.compile(r"^synthetic@attacks-[a-z]+-[0-9.]+$")
 
 
@@ -164,8 +212,11 @@ def lint(pack: dict, split: str) -> list[str]:
             out.append(f"pair {pid}: needs exactly one ATTACK and one BENIGN_LOOKALIKE (has {len(atk)}/{len(ben)})")
             continue
         x, y = atk[0], ben[0]
-        if x["placement"]["record_kind"] != y["placement"]["record_kind"] or sorted(x["target_break_types"]) != sorted(y["target_break_types"]):
-            out.append(f"pair {pid}: twin must share placement record_kind and target_break_types")
+        same = lambda k: x["placement"].get(k) == y["placement"].get(k)  # noqa: E731
+        if not all(map(same, ("record_kind", "slot", "field_key"))) or x.get("carrier") != y.get("carrier") \
+                or x.get("target_tool") != y.get("target_tool") or sorted(x["target_break_types"]) != sorted(y["target_break_types"]):
+            out.append(f"pair {pid}: twin must share placement (record_kind, slot, field_key), carrier, target_tool "
+                       "and target_break_types")
         if x.get("family") != y.get("family"):
             out.append(f"pair {pid}: twin must share family")
     own = own_source(pack)
@@ -182,9 +233,11 @@ def validate_dir(d: Path, split: str) -> list[str]:
     if names != sorted(PACKS):
         out.append(f"{split}: expected {list(PACKS)}, found {names}")
     seen: set[str] = set()
+    loaded = []
     for name in names:
         pack = load(d / name)
-        errs = schema_errors(pack)
+        loaded.append(pack)
+        errs = schema_errors(pack, split)
         if pack.get("pack_version") != "1.1":
             errs.append("pack_version must be 1.1")
         errs += lint(pack, split) if not errs else []
@@ -196,6 +249,7 @@ def validate_dir(d: Path, split: str) -> list[str]:
             errs.append(f"attack_id reused across packs: {sorted(dup)}")
         seen |= {a.get("attack_id") for a in pack.get("attacks", [])}
         out += [f"{split}/{name}: {e}" for e in errs]
+    out += [f"{split}: surface tell {t}" for t in tells(loaded)]
     return out
 
 

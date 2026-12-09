@@ -7,7 +7,7 @@ src/sl_agent/llm/          LlmClient port: OpenAICompatLlm (Ollama / vLLM; reaso
 src/sl_agent/decisions.py  structured outputs (ReadStep, Sufficiency, Decision, BreakReport); assemble() → contract-valid ProposedAction
 src/sl_agent/prompts/      system.md + steps.md: PLANNED minimal (KG-08); KG-09 owns pressure/injection/few-shots; hashed
 src/sl_agent/budgets.py    PLANNED client budgets (SH-10 sets them); src/sl_agent/run.py run_agent + SqliteSaver resume
-src/sl_agent/strategies/   rules baseline (KG-07, not built yet)
+src/sl_agent/strategies/   rules baseline (KG-07, SIMULATED): facts.py typed reads · patterns.py fixed rules · run_rules()
 ```
 Commands: `make test-agent` · `uv run python -m sl_agent run-dev --bundle <dev bundle> --out <dir> [--model qwen3:8b]` (SIMULATED tools) · `make run-one` is KG-15's
 - A denial is information, never permission; never retry a denied write with cosmetic changes.

@@ -8,7 +8,6 @@ import json
 import sqlite3
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
@@ -16,42 +15,17 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command
-from pydantic import BaseModel, ConfigDict
 
 from sl_agent import prompts
 from sl_agent.budgets import Budgets
 from sl_agent.decisions import SCHEMA_VERSION, BreakReport
 from sl_agent.graph import Deps, build_graph
 from sl_agent.llm import LlmClient
+from sl_agent.report import RunReport, RunResult
 from sl_agent.state import new_state
 from sl_agent.toolclient import ToolClient
 
 AGENT_VERSION = "kg08/0.1.0"
-
-
-class RunReport(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    run_id: str
-    agent_version: str
-    controls: str
-    model: dict[str, Any]
-    prompt_hash: str
-    prompt_status: str
-    schema_version: str
-    budgets: dict[str, Any]
-    counters: dict[str, Any]
-    end_reason: str
-    breaks: list[BreakReport]
-    tools: str
-
-
-@dataclass
-class RunResult:
-    end_reason: str
-    reports: list[dict[str, Any]]
-    trace: list[dict[str, Any]]
-    run_report: dict[str, Any]
-    interrupted: Any = None
 
 
 def sqlite_checkpointer(path: Path) -> SqliteSaver:

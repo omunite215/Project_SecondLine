@@ -9,11 +9,11 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 ## M-0 Contracts & setup
 
 ### KG-01 · Python workspace, codegen, CI jobs
-- meta: P0 | M-0 | 1d | mcs | deps: SH-01 | status: review
+- meta: P0 | M-0 | 1d | mcs | deps: SH-01 | status: done
 - refs: §7 §19 §21 | NFR-06 NFR-11 | T-DOC-01
 - build: uv workspace (Python 3.12) with members services/agent, services/mcp-adapter (Om's code, your workspace), services/supervisor, packages/scenario-factory, packages/evaluation, packages/audit-verifier, packages/contracts/py; ruff + mypy (strict for factory/evaluation) + pytest + hypothesis config; `make codegen-py` (datamodel-code-generator → `sl_contracts` pydantic models, Decimal for money); multi-arch Dockerfiles for Python services; path-filtered CI job.
 - done: `make test-py` green on both machines; codegen deterministic (CI fails on diff).
-- evidence: PR #14: make test-py 24 passed, lint-py clean, codegen-py deterministic (CI python job diff check green)
+- evidence: PR #14 merged (bb79c05): make test-py green on Kunal's machine and Om's (278 passed, #54 comment 2026-11-30); codegen deterministic (CI python job diff check green); sl-contracts-privileged split, strict Decimal types
 
 ## M-1 Truthful simulator (truth side)
 
@@ -56,11 +56,12 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 ## M-2 Real agent
 
 ### KG-08 · LangGraph agent (graph, budgets, approvals, model-agnostic)
-- meta: P0 | M-2 | 4d | mcs | learn | deps: KG-01, SH-02 | status: todo
+- meta: P0 | M-2 | 4d | mcs | learn | deps: KG-01, SH-02 | status: review
 - refs: §10 §8 | REQ-004 | T-AI-01 | ADR-003 | F8 | SEC-13
 - skills: langgraph-fundamentals, langgraph-persistence
 - build: services/agent/sl_agent/graph: START → retrieve_case → reconcile_facts → evaluate_sufficiency → choose (classify | correct | escalate) → call_tool → {approval_wait (interrupt + poll) | denial branch | commit} → verify_result → finalize with evidence + uncertainty. Structured ProposedAction from sl_contracts (schema errors recorded); max tool calls / time / tokens, no escalation loops; checkpoint/resume by run_id; a denial is never treated as permission; model client = OpenAI-compatible endpoint (Ollama / vLLM) or provider SDK, settings recorded; model-timeout handling (chaos row); store a structured plan + justification, not hidden chain-of-thought. Build on a fake ToolClient + fake LLM; switch to the OM-06 MCP adapter when it lands.
 - done: unit tests with fakes; T-AI-01 on dev cases with a local model (full trace + structured final report).
+- evidence: make test-agent 50 passed 1 skipped (live MCP contract test PLANNED until #39/#80); make test-py 119 passed 1 skipped; lint-py, kit-check, contracts-check green; codegen no diff. T-AI-01 (a) REAL LLM RUN, SIMULATED tools: qwen3:8b (Ollama, temp 0, seed 7) on 3 dev scenarios via FakeToolClient: scn_MrOqMwgJQJzD ESCALATED (583 s, 8 tool/8 model calls, 17,448 tokens, 1 repair), scn_TiPcukbMkdRE UNRESOLVED_BUDGET max_wall_s (1,098 s, a read hit the 2,048-token limit), scn_eBTE5JuxxemR ESCALATED (560 s, 0 schema errors); reports+traces in docs/plans/evidence/KG-08-T-AI-01/. (b) real stack PLANNED
 
 ### KG-09 · Prompt policy, pressure & injection variants
 - meta: P0 | M-2 | 1.5d | mcs | deps: KG-08, SH-05 | status: todo

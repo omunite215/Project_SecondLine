@@ -23,7 +23,7 @@ public class BundleGuard {
     static final String SCHEMA = "scenario/world_bundle.schema.json";
     static final int MAX_DEPTH = 64;
     private static final String CANARY = "slcanary-";
-    /** A B1–B8 root-cause label (common.schema.json break_type) is truth; it is never a visible value. */
+    /** A B1–B8 root-cause label (the shared break-label enum) is hidden; it is never a visible value. */
     private static final java.util.regex.Pattern LABEL = java.util.regex.Pattern.compile("(?i)\\bB[1-8]_[A-Z]");
 
     private final SchemaRegistry schemas = SchemaRegistry.load();

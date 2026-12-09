@@ -206,6 +206,16 @@ class CiConsistency(unittest.TestCase):
         for c in contexts:
             self.assertIn(c, pr_jobs, f"required check {c!r} isn't reported on every PR — every merge would block")
 
+    def test_OM_25_every_pr_job_is_a_required_check(self):
+        """The reverse direction: a ci.yml job that runs on every PR but isn't required can be red and still merge
+        (python was in ci.yml from KG-01 but never required). kit-checks' jobs count too."""
+        contexts = {c["context"] for c in rule(ruleset("main"), "required_status_checks")["parameters"]
+                    ["required_status_checks"]}
+        pr_jobs = set()
+        for wf in ("ci.yml", "kit-checks.yml"):
+            pr_jobs |= always_on_pr_contexts((WORKFLOWS / wf).read_text())
+        self.assertEqual(sorted(pr_jobs - contexts), [], "PR jobs that are not required checks")
+
     def test_OM_25_ai_review_label_matches_workflow(self):
         self.assertIn("ai-review", SETTINGS["labels"])
         text = (WORKFLOWS / "claude-review.yml").read_text()

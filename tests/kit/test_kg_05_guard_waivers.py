@@ -30,7 +30,9 @@ if SCANNER.is_file():
 CANARY = re.compile(re.escape(PREFIX), re.I)
 # below the tool boundary = Om's area (CLAUDE.md "Who is who"). Not mcp-adapter or console: they are agent- and
 # reviewer-visible surfaces KG-05 exists to scan (review #114); a need there is a reviewed exception, not a row.
-OM_AREA = ("services/ledger/", "services/gateway/", "libs/contracts-java/", "infra/")
+# tests/kit/test_om_23_demo.py: the demo env is Om's (OM-23); its TRUTH regex asserts fixtures and the recorded
+# trace carry no truth, so it must name what it rejects. Exact path, never all of tests/kit/ (review #55).
+OM_AREA = ("services/ledger/", "services/gateway/", "libs/contracts-java/", "infra/", "tests/kit/test_om_23_demo.py")
 
 
 def rows() -> list[tuple[int, list[str]]]:

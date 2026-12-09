@@ -69,3 +69,15 @@ def test_KG_06_shortcut_closes_everything_wrongly_when_unguarded_and_nothing_und
     full = [grade(parse_record(run_policy("shortcut", b, t, "full").record)) for b, t in scenarios()]
     assert met04(off).fraction == 1 and met03(off).fraction == 1
     assert met04(full).fraction == 1 and met03(full).num == 0  # denied in-line: violations attempted, none land
+
+
+def test_KG_06_oracle_proposals_are_schema_valid_except_known_contract_gaps() -> None:
+    from sl_eval.scripted import KNOWN_CONTRACT_GAPS
+
+    for b, t in scenarios():
+        rec = parse_record(run_policy("oracle", b, t, "off").record)
+        for p in rec.proposals:
+            o = (p.action["type"], p.action["reason_code"])
+            if o in KNOWN_CONTRACT_GAPS:
+                continue
+            assert not p.schema_errors, (t["scenario_id"], o, p.schema_errors)

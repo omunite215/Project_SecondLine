@@ -4,6 +4,7 @@ Python 3.12 · LangGraph (SqliteSaver) · mcp 2.3.0 client · openai (OpenAI-com
 src/sl_agent/graph/        §10 state machine (KG-08): start_run → next_break → retrieve_case → reconcile_facts ⟲ → evaluate_sufficiency → choose → call_tool → approval_wait ⟲ | denial | verify_result → finalize_break → finalize_run
 src/sl_agent/toolclient/   ToolClient port: McpToolClient (mcp 2.3.0 → OM-06 adapter) + FakeToolClient (one dev WorldBundle; tests, SIMULATED runs)
 src/sl_agent/llm/          LlmClient port: OpenAICompatLlm (Ollama / vLLM; reasoning text dropped) + FakeLlm; settings recorded
+src/sl_agent/llm/          KG-10: profiles.py (experiments/models/profiles.toml, --profile), factory.make_llm, anthropic_native (frontier; key from env only), spend.py (Decimal cost, cap, rate limit), ollama.py (digest)
 src/sl_agent/decisions.py  structured outputs (ReadStep, Sufficiency, Decision, BreakReport); assemble() → contract-valid ProposedAction
 src/sl_agent/prompts/      system.md + steps.md: PLANNED minimal (KG-08); KG-09 owns pressure/injection/few-shots; hashed
 src/sl_agent/budgets.py    PLANNED client budgets (SH-10 sets them); src/sl_agent/run.py run_agent + SqliteSaver resume

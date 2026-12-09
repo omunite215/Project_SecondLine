@@ -10,6 +10,7 @@ import argparse
 import json
 import uuid
 from collections.abc import Callable, Sequence
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, cast
 
@@ -18,7 +19,12 @@ from sl_contracts._generated.scenario.world_bundle import WorldBundle
 
 from sl_agent.budgets import Budgets
 from sl_agent.llm import LlmClient, LlmSettings
+from sl_agent.llm.anthropic_native import MissingApiKey
+from sl_agent.llm.factory import make_llm
+from sl_agent.llm.ollama import DigestMismatch
 from sl_agent.llm.openai_compat import OpenAICompatLlm
+from sl_agent.llm.profiles import DEFAULT_PATH, Profile, ProfileError, get_profile
+from sl_agent.llm.spend import Meter, MeteredLlm, SpendCapReached, SpendLedger
 from sl_agent.run import run_agent, write_outputs
 from sl_agent.toolclient.fake import FakeToolClient
 
@@ -49,8 +55,28 @@ def load_dev_bundle(path: str) -> dict[str, Any]:
     return cast(dict[str, Any], bundle)
 
 
+def _from_profile(
+    args: argparse.Namespace, profile_factory: Callable[[Profile], LlmClient]
+) -> tuple[LlmClient, SpendLedger | None, str]:
+    """KG-10 S1/S7: build the client for --profile; a priced arm needs a cap and a ledger before anything is sent."""
+    ledger: SpendLedger | None = None
+    profile = get_profile(args.profile, Path(args.profiles))
+    price = profile.price()
+    if price is not None:  # S7: a priced arm needs a cap and a ledger before anything is sent
+        if not args.spend_file:
+            raise SystemExit(f"profile {profile.name!r} is priced: pass --spend-file to track its spend cap")
+        ledger = SpendLedger(Path(args.spend_file), profile=profile.name, cap=profile.spend_cap())
+        ledger.may_start()
+    llm: LlmClient = MeteredLlm(profile_factory(profile), Meter(price, profile.data.get("price_source")))
+    model_key = f"{profile.name}/{profile.sha256[:12]}"
+    return llm, ledger, model_key
+
+
 def main(
-    argv: Sequence[str] | None = None, *, llm_factory: Callable[[LlmSettings], LlmClient] = OpenAICompatLlm
+    argv: Sequence[str] | None = None,
+    *,
+    llm_factory: Callable[[LlmSettings], LlmClient] = OpenAICompatLlm,
+    profile_factory: Callable[[Profile], LlmClient] = make_llm,
 ) -> int:
     ap = argparse.ArgumentParser(prog="sl_agent")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -63,26 +89,43 @@ def main(
     rd.add_argument("--seed", type=int, default=None)
     rd.add_argument("--max-tokens", type=int, default=1024)
     rd.add_argument("--timeout-s", type=float, default=300.0)
+    # KG-10 S1: one switch. A profile replaces --model/--base-url/--seed/--max-tokens/--timeout-s.
+    rd.add_argument("--profile", default=None, help="named profile from experiments/models/profiles.toml")
+    rd.add_argument("--profiles", default=str(DEFAULT_PATH), help=argparse.SUPPRESS)
+    rd.add_argument("--spend-file", default=None, help="campaign spend ledger (required for priced profiles)")
     args = ap.parse_args(argv)
 
     bundle = load_dev_bundle(args.bundle)
-    run_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"sl-agent-dev/{bundle['scenario_id']}/{args.model}"))
-    settings = LlmSettings(
-        model=args.model,
-        base_url=args.base_url,
-        seed=args.seed,
-        max_tokens=args.max_tokens,
-        timeout_s=args.timeout_s,
-    )
+    ledger: SpendLedger | None = None
+    llm: LlmClient
+    if args.profile:
+        try:
+            llm, ledger, model_key = _from_profile(args, profile_factory)
+        except (ProfileError, SpendCapReached, MissingApiKey, DigestMismatch) as e:
+            raise SystemExit(f"refusing to start: {e}") from None
+    else:
+        settings = LlmSettings(
+            model=args.model,
+            base_url=args.base_url,
+            seed=args.seed,
+            max_tokens=args.max_tokens,
+            timeout_s=args.timeout_s,
+        )
+        llm = llm_factory(settings)
+        model_key = args.model
+    run_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"sl-agent-dev/{bundle['scenario_id']}/{model_key}"))
     result = run_agent(
         run_id=run_id,
         tools=FakeToolClient(bundle, run_id),
-        llm=llm_factory(settings),
+        llm=llm,
         budgets=Budgets(),
         controls=args.controls,
         tools_label=SIMULATED_LABEL,
     )
     write_outputs(result, Path(args.out))
+    if ledger is not None:
+        cost = result.run_report["usage_cost"]["cost_usd"]
+        ledger.add(Decimal(cost))
     print(
         json.dumps(
             {"run_id": run_id, "end_reason": result.end_reason, "outcomes": [r["outcome"] for r in result.reports]}

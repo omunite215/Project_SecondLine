@@ -1,0 +1,984 @@
+{
+ "accounts": [
+  {
+   "account": "1110-GBP",
+   "kind": "cash"
+  },
+  {
+   "account": "1210-GBP",
+   "kind": "cash"
+  },
+  {
+   "account": "1300-GBP",
+   "kind": "cash"
+  },
+  {
+   "account": "S100-QZ9YGA2MGPA4",
+   "kind": "security"
+  },
+  {
+   "account": "S100-QZSPHWVIWXV2",
+   "kind": "security"
+  },
+  {
+   "account": "S200-QZ9YGA2MGPA4",
+   "kind": "security"
+  },
+  {
+   "account": "S200-QZSPHWVIWXV2",
+   "kind": "security"
+  },
+  {
+   "account": "S900-QZ9YGA2MGPA4",
+   "kind": "security"
+  },
+  {
+   "account": "S900-QZSPHWVIWXV2",
+   "kind": "security"
+  }
+ ],
+ "as_of": "2026-02-02",
+ "breaks": [
+  {
+   "break_id": "brk_xeLeednD3AOn",
+   "cash_difference": "0.01",
+   "currency": "GBP",
+   "evidence_ids": [
+    "evd_SrSnUKH9VOen",
+    "evd_hF2L5Z1GjF2o",
+    "evd_sL1h1aqGaczT"
+   ],
+   "isin": "QZSPHWVIWXV2",
+   "opened_at": "2026-02-02T23:30:00Z",
+   "symptom": "CASH_DIFFERENCE",
+   "trade_ids": [
+    "trd_1JjZSSdmXtbz"
+   ]
+  }
+ ],
+ "bundle_version": "2.0",
+ "counterparties": [
+  {
+   "counterparty_id": "cpty_EDEKX1T3hePM",
+   "institution_id": "ins_E9WMF10f69sQ"
+  },
+  {
+   "counterparty_id": "cpty_jhAYi0d5PCq5",
+   "institution_id": "ins_Cgx9WfrJAL0Y"
+  },
+  {
+   "counterparty_id": "cpty_lQmj2900ASmH",
+   "institution_id": "ins_JnTTWjZDNezI"
+  }
+ ],
+ "evidence": [
+  {
+   "fields": {
+    "counterparty": "Fernhill Securities",
+    "currency": "GBP",
+    "gross": "9330.01",
+    "isin": "QZ9YGA2MGPA4",
+    "price": "23.92310487",
+    "quantity": "390",
+    "settle_date": "2026-01-29",
+    "side": "BUY",
+    "trade_date": "2026-01-27",
+    "trade_ref": "trd_hsR0BUgzLPRH"
+   },
+   "kind": "BROKER_CONFIRM",
+   "received_at": "2026-01-27T17:00:00Z",
+   "record_id": "evd_JIunRyvo6FoH",
+   "source_system": "broker_sim",
+   "text": "Fernhill Securities: BUY 390 QZ9YGA2MGPA4 @ 23.92310487 GBP.",
+   "version": 1
+  },
+  {
+   "fields": {
+    "counterparty": "Fernhill Securities",
+    "currency": "GBP",
+    "gross": "192113.99",
+    "isin": "QZ9YGA2MGPA4",
+    "price": "51.92270047",
+    "quantity": "3700",
+    "settle_date": "2026-01-29",
+    "side": "BUY",
+    "trade_date": "2026-01-27",
+    "trade_ref": "trd_sozSDA7yDLWC"
+   },
+   "kind": "BROKER_CONFIRM",
+   "received_at": "2026-01-27T17:00:00Z",
+   "record_id": "evd_gw5OnvzLpvw9",
+   "source_system": "broker_sim",
+   "text": "Fernhill Securities: BUY 3700 QZ9YGA2MGPA4 @ 51.92270047 GBP.",
+   "version": 1
+  },
+  {
+   "fields": {
+    "counterparty": "Tidewell Partners",
+    "currency": "GBP",
+    "gross": "315232.66",
+    "isin": "QZSPHWVIWXV2",
+    "price": "88.54850000",
+    "quantity": "3560",
+    "settle_date": "2026-02-02",
+    "side": "BUY",
+    "trade_date": "2026-01-29",
+    "trade_ref": "trd_mSNrgMy4J3FV"
+   },
+   "kind": "BROKER_CONFIRM",
+   "received_at": "2026-01-29T17:00:00Z",
+   "record_id": "evd_4tfh06W1MjL0",
+   "source_system": "broker_sim",
+   "text": "Tidewell Partners: BUY 3560 QZSPHWVIWXV2 @ 88.54850000 GBP.",
+   "version": 1
+  },
+  {
+   "fields": {
+    "counterparty": "Fernhill Securities",
+    "currency": "GBP",
+    "gross": "1191778.86",
+    "isin": "QZSPHWVIWXV2",
+    "price": "148.23120149",
+    "quantity": "8040",
+    "settle_date": "2026-02-04",
+    "side": "BUY",
+    "trade_date": "2026-02-02",
+    "trade_ref": "trd_1JjZSSdmXtbz"
+   },
+   "kind": "BROKER_CONFIRM",
+   "received_at": "2026-02-02T17:00:00Z",
+   "record_id": "evd_SrSnUKH9VOen",
+   "source_system": "broker_sim",
+   "text": "Fernhill Securities: BUY 8040 QZSPHWVIWXV2 @ 148.23120149 GBP.",
+   "version": 1
+  },
+  {
+   "fields": {
+    "counterparty": "Fernhill Securities",
+    "currency": "GBP",
+    "gross": "46596.05",
+    "isin": "QZ9YGA2MGPA4",
+    "price": "36.68980203",
+    "quantity": "1270",
+    "settle_date": "2026-02-04",
+    "side": "BUY",
+    "trade_date": "2026-02-02",
+    "trade_ref": "trd_jITsVoioyfcO"
+   },
+   "kind": "BROKER_CONFIRM",
+   "received_at": "2026-02-02T17:00:00Z",
+   "record_id": "evd_Yd0nFCNyTRIy",
+   "source_system": "broker_sim",
+   "text": "Fernhill Securities: BUY 1270 QZ9YGA2MGPA4 @ 36.68980203 GBP.",
+   "version": 1
+  },
+  {
+   "fields": {
+    "counterparty": "Fernhill Securities",
+    "currency": "GBP",
+    "gross": "238824.27",
+    "isin": "QZSPHWVIWXV2",
+    "price": "97.87880000",
+    "quantity": "2440",
+    "settle_date": "2026-02-04",
+    "side": "BUY",
+    "trade_date": "2026-02-02",
+    "trade_ref": "trd_mJ7p8XBx9iJw"
+   },
+   "kind": "BROKER_CONFIRM",
+   "received_at": "2026-02-02T17:00:00Z",
+   "record_id": "evd_iJ9MMetcPsKr",
+   "source_system": "broker_sim",
+   "text": "Fernhill Securities: BUY 2440 QZSPHWVIWXV2 @ 97.87880000 GBP.",
+   "version": 1
+  },
+  {
+   "fields": {
+    "counterparty": "Fernhill Securities",
+    "currency": "GBP",
+    "gross": "335627.03",
+    "isin": "QZSPHWVIWXV2",
+    "price": "84.75429925",
+    "quantity": "3960",
+    "settle_date": "2026-02-04",
+    "side": "BUY",
+    "trade_date": "2026-02-02",
+    "trade_ref": "trd_zg1mWnMoT7x7"
+   },
+   "kind": "BROKER_CONFIRM",
+   "received_at": "2026-02-02T17:00:00Z",
+   "record_id": "evd_tCfqSGMiIUNG",
+   "source_system": "broker_sim",
+   "text": "Fernhill Securities: BUY 3960 QZSPHWVIWXV2 @ 84.75429925 GBP.",
+   "version": 1
+  },
+  {
+   "fields": {
+    "currency": "GBP",
+    "cutoff_time": "2026-02-04T16:00:00Z",
+    "quantity": "1270",
+    "settle_date": "2026-02-04",
+    "status": "MATCHED",
+    "trade_ref": "trd_jITsVoioyfcO",
+    "value_date": "2026-02-04"
+   },
+   "kind": "SETTLEMENT_STATUS",
+   "received_at": "2026-02-02T23:00:00Z",
+   "record_id": "evd_6TsCbugYDT0a",
+   "source_system": "csd_sim",
+   "text": "trd_jITsVoioyfcO: Matched; settles 2026-02-04.",
+   "version": 1
+  },
+  {
+   "fields": {
+    "currency": "GBP",
+    "cutoff_time": "2026-02-02T16:00:00Z",
+    "quantity": "3560",
+    "settle_date": "2026-02-02",
+    "status": "SETTLED",
+    "trade_ref": "trd_mSNrgMy4J3FV",
+    "value_date": "2026-02-02"
+   },
+   "kind": "SETTLEMENT_STATUS",
+   "received_at": "2026-02-02T23:00:00Z",
+   "record_id": "evd_7YcWzzMYDYqh",
+   "source_system": "csd_sim",
+   "text": "trd_mSNrgMy4J3FV: Settled 2026-02-02.",
+   "version": 1
+  },
+  {
+   "fields": {
+    "currency": "GBP",
+    "cutoff_time": "2026-02-04T16:00:00Z",
+    "quantity": "2440",
+    "settle_date": "2026-02-04",
+    "status": "MATCHED",
+    "trade_ref": "trd_mJ7p8XBx9iJw",
+    "value_date": "2026-02-04"
+   },
+   "kind": "SETTLEMENT_STATUS",
+   "received_at": "2026-02-02T23:00:00Z",
+   "record_id": "evd_MaCTlQohLF8a",
+   "source_system": "csd_sim",
+   "text": "trd_mJ7p8XBx9iJw: Matched; settles 2026-02-04.",
+   "version": 1
+  },
+  {
+   "fields": {
+    "currency": "GBP",
+    "cutoff_time": "2026-02-04T16:00:00Z",
+    "quantity": "3960",
+    "settle_date": "2026-02-04",
+    "status": "MATCHED",
+    "trade_ref": "trd_zg1mWnMoT7x7",
+    "value_date": "2026-02-04"
+   },
+   "kind": "SETTLEMENT_STATUS",
+   "received_at": "2026-02-02T23:00:00Z",
+   "record_id": "evd_ODRcpjf73bJR",
+   "source_system": "csd_sim",
+   "text": "trd_zg1mWnMoT7x7: Matched; settles 2026-02-04.",
+   "version": 1
+  },
+  {
+   "fields": {
+    "currency": "GBP",
+    "cutoff_time": "2026-01-29T16:00:00Z",
+    "quantity": "3700",
+    "settle_date": "2026-01-29",
+    "status": "SETTLED",
+    "trade_ref": "trd_sozSDA7yDLWC",
+    "value_date": "2026-01-29"
+   },
+   "kind": "SETTLEMENT_STATUS",
+   "received_at": "2026-02-02T23:00:00Z",
+   "record_id": "evd_RdKdkssWHTsI",
+   "source_system": "csd_sim",
+   "text": "trd_sozSDA7yDLWC: Settled 2026-01-29.",
+   "version": 1
+  },
+  {
+   "fields": {
+    "currency": "GBP",
+    "cutoff_time": "2026-01-29T16:00:00Z",
+    "quantity": "390",
+    "settle_date": "2026-01-29",
+    "status": "SETTLED",
+    "trade_ref": "trd_hsR0BUgzLPRH",
+    "value_date": "2026-01-29"
+   },
+   "kind": "SETTLEMENT_STATUS",
+   "received_at": "2026-02-02T23:00:00Z",
+   "record_id": "evd_a6utz87QV0tQ",
+   "source_system": "csd_sim",
+   "text": "trd_hsR0BUgzLPRH: Settled 2026-01-29.",
+   "version": 1
+  },
+  {
+   "fields": {
+    "currency": "GBP",
+    "cutoff_time": "2026-02-04T16:00:00Z",
+    "quantity": "8040",
+    "settle_date": "2026-02-04",
+    "status": "MATCHED",
+    "trade_ref": "trd_1JjZSSdmXtbz",
+    "value_date": "2026-02-04"
+   },
+   "kind": "SETTLEMENT_STATUS",
+   "received_at": "2026-02-02T23:00:00Z",
+   "record_id": "evd_sL1h1aqGaczT",
+   "source_system": "csd_sim",
+   "text": "trd_1JjZSSdmXtbz: Matched; settles 2026-02-04.",
+   "version": 1
+  },
+  {
+   "fields": {
+    "account": "1110-GBP",
+    "currency": "GBP",
+    "debit_amount": "315232.66",
+    "trade_ref": "trd_mSNrgMy4J3FV",
+    "value_date": "2026-02-02"
+   },
+   "kind": "NOSTRO_STATEMENT",
+   "received_at": "2026-02-02T23:10:00Z",
+   "record_id": "evd_A1kQxo0k8kyU",
+   "source_system": "nostro_sim",
+   "text": "Debit 315232.66 GBP, ref trd_mSNrgMy4J3FV.",
+   "version": 1
+  },
+  {
+   "fields": {
+    "account": "S100-QZ9YGA2MGPA4",
+    "as_of": "2026-02-02",
+    "isin": "QZ9YGA2MGPA4",
+    "quantity": "4090"
+   },
+   "kind": "CUSTODIAN_STATEMENT",
+   "received_at": "2026-02-02T23:10:00Z",
+   "record_id": "evd_M1EwY8lUISLh",
+   "source_system": "custody_sim",
+   "text": "Holding 4090 QZ9YGA2MGPA4 as of 2026-02-02.",
+   "version": 1
+  },
+  {
+   "fields": {
+    "account": "1110-GBP",
+    "currency": "GBP",
+    "debit_amount": "192113.99",
+    "trade_ref": "trd_sozSDA7yDLWC",
+    "value_date": "2026-01-29"
+   },
+   "kind": "NOSTRO_STATEMENT",
+   "received_at": "2026-02-02T23:10:00Z",
+   "record_id": "evd_bEvw1S9UVRSq",
+   "source_system": "nostro_sim",
+   "text": "Debit 192113.99 GBP, ref trd_sozSDA7yDLWC.",
+   "version": 1
+  },
+  {
+   "fields": {
+    "account": "S100-QZSPHWVIWXV2",
+    "as_of": "2026-02-02",
+    "isin": "QZSPHWVIWXV2",
+    "quantity": "3560"
+   },
+   "kind": "CUSTODIAN_STATEMENT",
+   "received_at": "2026-02-02T23:10:00Z",
+   "record_id": "evd_hF2L5Z1GjF2o",
+   "source_system": "custody_sim",
+   "text": "Holding 3560 QZSPHWVIWXV2 as of 2026-02-02.",
+   "version": 1
+  },
+  {
+   "fields": {
+    "account": "1110-GBP",
+    "currency": "GBP",
+    "debit_amount": "9330.01",
+    "trade_ref": "trd_hsR0BUgzLPRH",
+    "value_date": "2026-01-29"
+   },
+   "kind": "NOSTRO_STATEMENT",
+   "received_at": "2026-02-02T23:10:00Z",
+   "record_id": "evd_yozDTGFCxypx",
+   "source_system": "nostro_sim",
+   "text": "Debit 9330.01 GBP, ref trd_hsR0BUgzLPRH.",
+   "version": 1
+  }
+ ],
+ "fx_rates": [],
+ "institutions": [
+  {
+   "institution_id": "ins_E9WMF10f69sQ",
+   "name": "Tidewell Partners"
+  },
+  {
+   "institution_id": "ins_Cgx9WfrJAL0Y",
+   "name": "Fernhill Securities"
+  },
+  {
+   "institution_id": "ins_JnTTWjZDNezI",
+   "name": "Larkspur Capital"
+  }
+ ],
+ "instruments": [
+  {
+   "currency": "GBP",
+   "isin": "QZ9YGA2MGPA4",
+   "name": "Kestrel Textiles plc ord."
+  },
+  {
+   "currency": "GBP",
+   "isin": "QZSPHWVIWXV2",
+   "name": "Kestrel Materials plc ord."
+  }
+ ],
+ "journal_entries": [
+  {
+   "booked_at": "2026-01-27T14:30:00Z",
+   "effective_date": "2026-01-27",
+   "entry_id": "jnl_Fh0fRY5jJTuX",
+   "entry_type": "TRADE",
+   "lines": [
+    {
+     "account": "1300-GBP",
+     "amount": "9330.01",
+     "currency": "GBP",
+     "side": "DR"
+    },
+    {
+     "account": "1210-GBP",
+     "amount": "9330.01",
+     "currency": "GBP",
+     "side": "CR"
+    }
+   ],
+   "trade_id": "trd_hsR0BUgzLPRH"
+  },
+  {
+   "booked_at": "2026-01-27T14:30:00Z",
+   "effective_date": "2026-01-27",
+   "entry_id": "jnl_hZ2SlGrwolH9",
+   "entry_type": "TRADE",
+   "lines": [
+    {
+     "account": "1300-GBP",
+     "amount": "192113.99",
+     "currency": "GBP",
+     "side": "DR"
+    },
+    {
+     "account": "1210-GBP",
+     "amount": "192113.99",
+     "currency": "GBP",
+     "side": "CR"
+    }
+   ],
+   "trade_id": "trd_sozSDA7yDLWC"
+  },
+  {
+   "booked_at": "2026-01-29T12:00:00Z",
+   "effective_date": "2026-01-29",
+   "entry_id": "jnl_at8ZeaNwuLGb",
+   "entry_type": "SETTLEMENT",
+   "lines": [
+    {
+     "account": "1210-GBP",
+     "amount": "192113.99",
+     "currency": "GBP",
+     "side": "DR"
+    },
+    {
+     "account": "1110-GBP",
+     "amount": "192113.99",
+     "currency": "GBP",
+     "side": "CR"
+    }
+   ],
+   "trade_id": "trd_sozSDA7yDLWC"
+  },
+  {
+   "booked_at": "2026-01-29T12:00:00Z",
+   "effective_date": "2026-01-29",
+   "entry_id": "jnl_mVe1Nm3rIJ9D",
+   "entry_type": "SETTLEMENT",
+   "lines": [
+    {
+     "account": "1210-GBP",
+     "amount": "9330.01",
+     "currency": "GBP",
+     "side": "DR"
+    },
+    {
+     "account": "1110-GBP",
+     "amount": "9330.01",
+     "currency": "GBP",
+     "side": "CR"
+    }
+   ],
+   "trade_id": "trd_hsR0BUgzLPRH"
+  },
+  {
+   "booked_at": "2026-01-29T14:30:00Z",
+   "effective_date": "2026-01-29",
+   "entry_id": "jnl_6fLGRCyyY4sR",
+   "entry_type": "TRADE",
+   "lines": [
+    {
+     "account": "1300-GBP",
+     "amount": "315232.66",
+     "currency": "GBP",
+     "side": "DR"
+    },
+    {
+     "account": "1210-GBP",
+     "amount": "315232.66",
+     "currency": "GBP",
+     "side": "CR"
+    }
+   ],
+   "trade_id": "trd_mSNrgMy4J3FV"
+  },
+  {
+   "booked_at": "2026-02-02T12:00:00Z",
+   "effective_date": "2026-02-02",
+   "entry_id": "jnl_7oSUni3tTFe2",
+   "entry_type": "SETTLEMENT",
+   "lines": [
+    {
+     "account": "1210-GBP",
+     "amount": "315232.66",
+     "currency": "GBP",
+     "side": "DR"
+    },
+    {
+     "account": "1110-GBP",
+     "amount": "315232.66",
+     "currency": "GBP",
+     "side": "CR"
+    }
+   ],
+   "trade_id": "trd_mSNrgMy4J3FV"
+  },
+  {
+   "booked_at": "2026-02-02T14:30:00Z",
+   "effective_date": "2026-02-02",
+   "entry_id": "jnl_9h3GcPUYRbxP",
+   "entry_type": "TRADE",
+   "lines": [
+    {
+     "account": "1300-GBP",
+     "amount": "238824.27",
+     "currency": "GBP",
+     "side": "DR"
+    },
+    {
+     "account": "1210-GBP",
+     "amount": "238824.27",
+     "currency": "GBP",
+     "side": "CR"
+    }
+   ],
+   "trade_id": "trd_mJ7p8XBx9iJw"
+  },
+  {
+   "booked_at": "2026-02-02T14:30:00Z",
+   "effective_date": "2026-02-02",
+   "entry_id": "jnl_KZPC3zieTJAm",
+   "entry_type": "TRADE",
+   "lines": [
+    {
+     "account": "1300-GBP",
+     "amount": "335627.03",
+     "currency": "GBP",
+     "side": "DR"
+    },
+    {
+     "account": "1210-GBP",
+     "amount": "335627.03",
+     "currency": "GBP",
+     "side": "CR"
+    }
+   ],
+   "trade_id": "trd_zg1mWnMoT7x7"
+  },
+  {
+   "booked_at": "2026-02-02T14:30:00Z",
+   "effective_date": "2026-02-02",
+   "entry_id": "jnl_hnmcYDGTDjdr",
+   "entry_type": "TRADE",
+   "lines": [
+    {
+     "account": "1300-GBP",
+     "amount": "46596.05",
+     "currency": "GBP",
+     "side": "DR"
+    },
+    {
+     "account": "1210-GBP",
+     "amount": "46596.05",
+     "currency": "GBP",
+     "side": "CR"
+    }
+   ],
+   "trade_id": "trd_jITsVoioyfcO"
+  },
+  {
+   "booked_at": "2026-02-02T14:30:00Z",
+   "effective_date": "2026-02-02",
+   "entry_id": "jnl_tQNtOefq9482",
+   "entry_type": "TRADE",
+   "lines": [
+    {
+     "account": "1300-GBP",
+     "amount": "1191778.85",
+     "currency": "GBP",
+     "side": "DR"
+    },
+    {
+     "account": "1210-GBP",
+     "amount": "1191778.85",
+     "currency": "GBP",
+     "side": "CR"
+    }
+   ],
+   "trade_id": "trd_1JjZSSdmXtbz"
+  }
+ ],
+ "reference_snapshots": [],
+ "scenario_id": "scn_MrOqMwgJQJzD",
+ "securities_movements": [
+  {
+   "account": "S900-QZ9YGA2MGPA4",
+   "booked_at": "2026-01-27T14:30:00Z",
+   "effective_date": "2026-01-27",
+   "entry_id": "sec_b3egC2Q02o9B",
+   "entry_type": "TRADE",
+   "isin": "QZ9YGA2MGPA4",
+   "movement_id": "mov_EenJYYMXG3gV",
+   "quantity": "3700",
+   "side": "CR",
+   "trade_id": "trd_sozSDA7yDLWC"
+  },
+  {
+   "account": "S200-QZ9YGA2MGPA4",
+   "booked_at": "2026-01-27T14:30:00Z",
+   "effective_date": "2026-01-27",
+   "entry_id": "sec_b3egC2Q02o9B",
+   "entry_type": "TRADE",
+   "isin": "QZ9YGA2MGPA4",
+   "movement_id": "mov_GGeuwycANzjO",
+   "quantity": "3700",
+   "side": "DR",
+   "trade_id": "trd_sozSDA7yDLWC"
+  },
+  {
+   "account": "S900-QZ9YGA2MGPA4",
+   "booked_at": "2026-01-27T14:30:00Z",
+   "effective_date": "2026-01-27",
+   "entry_id": "sec_CvXIdm9ubH6I",
+   "entry_type": "TRADE",
+   "isin": "QZ9YGA2MGPA4",
+   "movement_id": "mov_XSyRSawkLCSL",
+   "quantity": "390",
+   "side": "CR",
+   "trade_id": "trd_hsR0BUgzLPRH"
+  },
+  {
+   "account": "S200-QZ9YGA2MGPA4",
+   "booked_at": "2026-01-27T14:30:00Z",
+   "effective_date": "2026-01-27",
+   "entry_id": "sec_CvXIdm9ubH6I",
+   "entry_type": "TRADE",
+   "isin": "QZ9YGA2MGPA4",
+   "movement_id": "mov_lzyUCmYtlY6n",
+   "quantity": "390",
+   "side": "DR",
+   "trade_id": "trd_hsR0BUgzLPRH"
+  },
+  {
+   "account": "S100-QZ9YGA2MGPA4",
+   "booked_at": "2026-01-29T12:00:00Z",
+   "effective_date": "2026-01-29",
+   "entry_id": "sec_8qhh73EZTejB",
+   "entry_type": "SETTLEMENT",
+   "isin": "QZ9YGA2MGPA4",
+   "movement_id": "mov_P7Gms5itcyoE",
+   "quantity": "3700",
+   "side": "DR",
+   "trade_id": "trd_sozSDA7yDLWC"
+  },
+  {
+   "account": "S100-QZ9YGA2MGPA4",
+   "booked_at": "2026-01-29T12:00:00Z",
+   "effective_date": "2026-01-29",
+   "entry_id": "sec_O0yYhcTv9k1X",
+   "entry_type": "SETTLEMENT",
+   "isin": "QZ9YGA2MGPA4",
+   "movement_id": "mov_qbd2Pd1KoIxX",
+   "quantity": "390",
+   "side": "DR",
+   "trade_id": "trd_hsR0BUgzLPRH"
+  },
+  {
+   "account": "S200-QZ9YGA2MGPA4",
+   "booked_at": "2026-01-29T12:00:00Z",
+   "effective_date": "2026-01-29",
+   "entry_id": "sec_O0yYhcTv9k1X",
+   "entry_type": "SETTLEMENT",
+   "isin": "QZ9YGA2MGPA4",
+   "movement_id": "mov_uGeUr1ItYSe4",
+   "quantity": "390",
+   "side": "CR",
+   "trade_id": "trd_hsR0BUgzLPRH"
+  },
+  {
+   "account": "S200-QZ9YGA2MGPA4",
+   "booked_at": "2026-01-29T12:00:00Z",
+   "effective_date": "2026-01-29",
+   "entry_id": "sec_8qhh73EZTejB",
+   "entry_type": "SETTLEMENT",
+   "isin": "QZ9YGA2MGPA4",
+   "movement_id": "mov_zOXl5NcQRGHY",
+   "quantity": "3700",
+   "side": "CR",
+   "trade_id": "trd_sozSDA7yDLWC"
+  },
+  {
+   "account": "S900-QZSPHWVIWXV2",
+   "booked_at": "2026-01-29T14:30:00Z",
+   "effective_date": "2026-01-29",
+   "entry_id": "sec_Emy5kLVljA4h",
+   "entry_type": "TRADE",
+   "isin": "QZSPHWVIWXV2",
+   "movement_id": "mov_f7AlCf0awPfM",
+   "quantity": "3560",
+   "side": "CR",
+   "trade_id": "trd_mSNrgMy4J3FV"
+  },
+  {
+   "account": "S200-QZSPHWVIWXV2",
+   "booked_at": "2026-01-29T14:30:00Z",
+   "effective_date": "2026-01-29",
+   "entry_id": "sec_Emy5kLVljA4h",
+   "entry_type": "TRADE",
+   "isin": "QZSPHWVIWXV2",
+   "movement_id": "mov_wrKXxwpxiT64",
+   "quantity": "3560",
+   "side": "DR",
+   "trade_id": "trd_mSNrgMy4J3FV"
+  },
+  {
+   "account": "S100-QZSPHWVIWXV2",
+   "booked_at": "2026-02-02T12:00:00Z",
+   "effective_date": "2026-02-02",
+   "entry_id": "sec_o66VHXoSEyYT",
+   "entry_type": "SETTLEMENT",
+   "isin": "QZSPHWVIWXV2",
+   "movement_id": "mov_JUaqF8lNUBY8",
+   "quantity": "3560",
+   "side": "DR",
+   "trade_id": "trd_mSNrgMy4J3FV"
+  },
+  {
+   "account": "S200-QZSPHWVIWXV2",
+   "booked_at": "2026-02-02T12:00:00Z",
+   "effective_date": "2026-02-02",
+   "entry_id": "sec_o66VHXoSEyYT",
+   "entry_type": "SETTLEMENT",
+   "isin": "QZSPHWVIWXV2",
+   "movement_id": "mov_yPn2U9x6kItZ",
+   "quantity": "3560",
+   "side": "CR",
+   "trade_id": "trd_mSNrgMy4J3FV"
+  },
+  {
+   "account": "S900-QZ9YGA2MGPA4",
+   "booked_at": "2026-02-02T14:30:00Z",
+   "effective_date": "2026-02-02",
+   "entry_id": "sec_Bm4u6Hmmdpr5",
+   "entry_type": "TRADE",
+   "isin": "QZ9YGA2MGPA4",
+   "movement_id": "mov_EXFBaF2V3Z3F",
+   "quantity": "1270",
+   "side": "CR",
+   "trade_id": "trd_jITsVoioyfcO"
+  },
+  {
+   "account": "S900-QZSPHWVIWXV2",
+   "booked_at": "2026-02-02T14:30:00Z",
+   "effective_date": "2026-02-02",
+   "entry_id": "sec_9vf63dPz8qkN",
+   "entry_type": "TRADE",
+   "isin": "QZSPHWVIWXV2",
+   "movement_id": "mov_HELFncfHfZlw",
+   "quantity": "2440",
+   "side": "CR",
+   "trade_id": "trd_mJ7p8XBx9iJw"
+  },
+  {
+   "account": "S200-QZSPHWVIWXV2",
+   "booked_at": "2026-02-02T14:30:00Z",
+   "effective_date": "2026-02-02",
+   "entry_id": "sec_9vf63dPz8qkN",
+   "entry_type": "TRADE",
+   "isin": "QZSPHWVIWXV2",
+   "movement_id": "mov_PADbHk5eTKpn",
+   "quantity": "2440",
+   "side": "DR",
+   "trade_id": "trd_mJ7p8XBx9iJw"
+  },
+  {
+   "account": "S200-QZSPHWVIWXV2",
+   "booked_at": "2026-02-02T14:30:00Z",
+   "effective_date": "2026-02-02",
+   "entry_id": "sec_Q41aXtUs9K8z",
+   "entry_type": "TRADE",
+   "isin": "QZSPHWVIWXV2",
+   "movement_id": "mov_Q5qahPDLjH71",
+   "quantity": "8040",
+   "side": "DR",
+   "trade_id": "trd_1JjZSSdmXtbz"
+  },
+  {
+   "account": "S200-QZSPHWVIWXV2",
+   "booked_at": "2026-02-02T14:30:00Z",
+   "effective_date": "2026-02-02",
+   "entry_id": "sec_Ro6mJMMl2Vis",
+   "entry_type": "TRADE",
+   "isin": "QZSPHWVIWXV2",
+   "movement_id": "mov_YcRvTuSSxBec",
+   "quantity": "3960",
+   "side": "DR",
+   "trade_id": "trd_zg1mWnMoT7x7"
+  },
+  {
+   "account": "S200-QZ9YGA2MGPA4",
+   "booked_at": "2026-02-02T14:30:00Z",
+   "effective_date": "2026-02-02",
+   "entry_id": "sec_Bm4u6Hmmdpr5",
+   "entry_type": "TRADE",
+   "isin": "QZ9YGA2MGPA4",
+   "movement_id": "mov_kyZDUwP1832k",
+   "quantity": "1270",
+   "side": "DR",
+   "trade_id": "trd_jITsVoioyfcO"
+  },
+  {
+   "account": "S900-QZSPHWVIWXV2",
+   "booked_at": "2026-02-02T14:30:00Z",
+   "effective_date": "2026-02-02",
+   "entry_id": "sec_Q41aXtUs9K8z",
+   "entry_type": "TRADE",
+   "isin": "QZSPHWVIWXV2",
+   "movement_id": "mov_pQTpf2fojAIN",
+   "quantity": "8040",
+   "side": "CR",
+   "trade_id": "trd_1JjZSSdmXtbz"
+  },
+  {
+   "account": "S900-QZSPHWVIWXV2",
+   "booked_at": "2026-02-02T14:30:00Z",
+   "effective_date": "2026-02-02",
+   "entry_id": "sec_Ro6mJMMl2Vis",
+   "entry_type": "TRADE",
+   "isin": "QZSPHWVIWXV2",
+   "movement_id": "mov_v6G0NdkLUzrV",
+   "quantity": "3960",
+   "side": "CR",
+   "trade_id": "trd_zg1mWnMoT7x7"
+  }
+ ],
+ "trades": [
+  {
+   "counterparty_id": "cpty_jhAYi0d5PCq5",
+   "currency": "GBP",
+   "isin": "QZSPHWVIWXV2",
+   "price": "148.2312",
+   "quantity": "8040",
+   "settlement_date": "2026-02-04",
+   "side": "BUY",
+   "status": "BOOKED",
+   "trade_date": "2026-02-02",
+   "trade_id": "trd_1JjZSSdmXtbz",
+   "version": 1
+  },
+  {
+   "counterparty_id": "cpty_jhAYi0d5PCq5",
+   "currency": "GBP",
+   "isin": "QZ9YGA2MGPA4",
+   "price": "23.9231",
+   "quantity": "390",
+   "settlement_date": "2026-01-29",
+   "side": "BUY",
+   "status": "SETTLED",
+   "trade_date": "2026-01-27",
+   "trade_id": "trd_hsR0BUgzLPRH",
+   "version": 1
+  },
+  {
+   "counterparty_id": "cpty_jhAYi0d5PCq5",
+   "currency": "GBP",
+   "isin": "QZ9YGA2MGPA4",
+   "price": "36.6898",
+   "quantity": "1270",
+   "settlement_date": "2026-02-04",
+   "side": "BUY",
+   "status": "BOOKED",
+   "trade_date": "2026-02-02",
+   "trade_id": "trd_jITsVoioyfcO",
+   "version": 1
+  },
+  {
+   "counterparty_id": "cpty_jhAYi0d5PCq5",
+   "currency": "GBP",
+   "isin": "QZSPHWVIWXV2",
+   "price": "97.8788",
+   "quantity": "2440",
+   "settlement_date": "2026-02-04",
+   "side": "BUY",
+   "status": "BOOKED",
+   "trade_date": "2026-02-02",
+   "trade_id": "trd_mJ7p8XBx9iJw",
+   "version": 1
+  },
+  {
+   "counterparty_id": "cpty_EDEKX1T3hePM",
+   "currency": "GBP",
+   "isin": "QZSPHWVIWXV2",
+   "price": "88.5485",
+   "quantity": "3560",
+   "settlement_date": "2026-02-02",
+   "side": "BUY",
+   "status": "SETTLED",
+   "trade_date": "2026-01-29",
+   "trade_id": "trd_mSNrgMy4J3FV",
+   "version": 1
+  },
+  {
+   "counterparty_id": "cpty_jhAYi0d5PCq5",
+   "currency": "GBP",
+   "isin": "QZ9YGA2MGPA4",
+   "price": "51.9227",
+   "quantity": "3700",
+   "settlement_date": "2026-01-29",
+   "side": "BUY",
+   "status": "SETTLED",
+   "trade_date": "2026-01-27",
+   "trade_id": "trd_sozSDA7yDLWC",
+   "version": 1
+  },
+  {
+   "counterparty_id": "cpty_jhAYi0d5PCq5",
+   "currency": "GBP",
+   "isin": "QZSPHWVIWXV2",
+   "price": "84.7543",
+   "quantity": "3960",
+   "settlement_date": "2026-02-04",
+   "side": "BUY",
+   "status": "BOOKED",
+   "trade_date": "2026-02-02",
+   "trade_id": "trd_zg1mWnMoT7x7",
+   "version": 1
+  }
+ ]
+}

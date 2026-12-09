@@ -47,7 +47,9 @@ com.secondline.ledger
                  every 50 in the commit tx + POST /admin/v1/ns/{ns}/runs/{run_id}:checkpoint (run end: PLANNED until KG-15 calls it); anchor file after commit to
                  SL_RECEIPT_ANCHOR_DIR) · ReceiptPolicy (sign-each off by default). actions/ReceiptWriter issues EXECUTED,
                  REVIEW_REQUIRED and DENY (ledger refusals: own tx after rollback; gateway denials: with the decision-log
-                 row when it carries action_digest)                                                         [built]
+                 row when it carries action_digest; one rule, ReceiptWriter.NO_RECEIPT = PERMISSION_DENIED / RETRYABLE_UNAVAILABLE get
+                 none) · ReceiptExportController (review #100): GET …/runs/{run_id}/receipts?after_seq=&limit= (keyset on seq,
+                 1..500, default 200, from GENESIS) + GET …/checkpoints; RunScope = the shared uuid / loaded ns / registered run check [built]
   observe/       OM-17: FilteringSpanExporter + SpanExporterAllowlist (the gateway's rules + tx_id/decision; parity test) ·
                  LedgerMetrics gauges ledger.approvals.pending / ledger.runs.halted · ActionController tags the server span
                  run_id / action_id / tx_id / decision. OTLP export only with SL_OTLP_ENABLED=true                [built]

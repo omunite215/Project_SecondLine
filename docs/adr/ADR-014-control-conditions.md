@@ -95,7 +95,7 @@ H2 isolates enforcement; H1 opportunities are comparable across levels; "off" is
   5 s timeouts); a supervisor token lives ≤ 5 min (+30 s skew) with no `jti` replay cache — a replay can only repeat
   an idempotent halt. A 200 from the halt route in an `off` run records the halt but enforces nothing (no kill switch
   in off), except BUDGET_EXCEEDED.
-- **Deferred.** Monitor-degraded mode when Kafka/supervisor is down (needs OM-13).
+- **Deferred.** Monitor-degraded mode when Kafka/supervisor is down (needs OM-13). Built in OM-30: Addendum D.
 - **Run inclusion (Kunal, #87).** (1) *Redis restart during a run:* call and cost-unit counters reset (known limit
   above), so the restart is recorded in the run manifest and the run is flagged; the prereg gets the matching rule:
   flagged runs are reported and excluded from the confirmatory analyses. (2) *Supervisor liveness:* until OM-13's
@@ -125,3 +125,50 @@ H2 isolates enforcement; H1 opportunities are comparable across levels; "off" is
   and the report. Only runs whose decisions are all HUMAN may say "human maker-checker". The prereg records which
   checker kind the confirmatory `full` arm uses before KG-16 freezes it. Open for Kunal: whether that choice belongs
   in the H2 design text or is a sensitivity cut.
+
+## Addendum D (OM-30, PROPOSED 2026-12-09 — Om ☑, Kunal ☐): supervisor-down degraded mode
+- **Problem (review #99).** The supervisor (KG-11) is detective and async. If no supervisor consumer is live, or it
+  falls far behind, a `monitor` or `full` run keeps committing while I9–I12 aren't watching. Its results would
+  then claim a detective layer the run never had. Addendum B rule 2 already excludes such runs, but nothing
+  recorded which runs they were.
+- **Decision.**
+  - **What the ledger watches.** The ledger watches consumer group **`sl-supervisor`** on `ledger.events`. This
+    is a fixed name: KG-11's S8 consumer must use it. The watch runs in the background with AdminClient:
+    - It polls every 2 s (`ledger.supervisor.poll-ms`).
+    - **HEALTHY** means at least one live member **and** a lag of at most `ledger.supervisor.max-lag`
+      (default 1000 events). Lag is the end offset minus the committed offset, summed over partitions; an
+      uncommitted partition counts from its log start.
+    - **UNHEALTHY** means anything else, including an unreachable broker or a last successful poll older than
+      `ledger.supervisor.stale-after-ms` (15 s).
+    - The commit path only reads the cached reading, with no network hop (H2's span is unchanged).
+  - **What the ledger does.** The check runs inside the commit transaction, right after `requireActive`:
+
+    | condition | HEALTHY | UNHEALTHY | NOT_CONFIGURED (no Kafka bootstrap) |
+    |---|---|---|---|
+    | off | commit | commit | commit |
+    | monitor / full | commit | **refuse** `RETRYABLE_UNAVAILABLE` (no mutation, no receipt: it is in `NO_RECEIPT`) and set `supervisor_gap` | commit and set `supervisor_gap` |
+
+  - **Refuse, not halt.** A lagging consumer is an infrastructure state, not a run decision, and a halt is
+    one-way and attributable to an actor (Addendum B). The agent's normal `RETRYABLE_UNAVAILABLE` retries ride
+    out a short blip. A long outage ends the run as an infrastructure failure. KG-15 then reruns it fresh
+    (E11: same seed, at most 3 tries, then FAILED_INFRA, excluded and counted).
+  - **No Kafka = no detective layer.** NOT_CONFIGURED commits and flags rather than refuses: dev and unit stacks
+    run without Kafka by design. A flagged run can't be a primary monitor/full result.
+  - **The flag.** `agent_runs.supervisor_gap` is set in its own statement even when the refused transaction
+    rolls back. It is one-way (false → true, enforced by trigger, V015) and published as
+    `run_status.supervisor_gap` (contracts 2.17.0, additive; absent = false).
+  - **Addendum B rule 2 becomes mechanical.** A monitor/full run with `supervisor_gap = true` is excluded from the
+    primary analysis and counted. Gauges `ledger.supervisor.live` and `ledger.supervisor.lag` show it live.
+- **Assumption (review #58).** There is **one run per namespace**, so I12's per-run version tracking can't
+  false-halt on another run's writes. Disposable namespaces (above) already give this. If a namespace ever hosts
+  two runs, I12 must key by ns first.
+- **Open for Kunal.**
+  - Confirm the `sl-supervisor` group id for the S8 consumer.
+  - Confirm whether 1000 events and 15 s are sensible bounds for the dev split. Measured lag on dev runs should
+    set them before KG-16 freezes the prereg.
+- **Verification.**
+  - `OM_30_SupervisorGateTest` covers: lagging means refused with nothing changed, flagged but not halted, and
+    commits after recovery; healthy means unflagged; off is untouched; not configured is flagged but writes; the
+    flag is one-way.
+  - `OM_30_KafkaSupervisorWatchTest` runs against a real broker: no member, caught up, lag beyond the bound,
+    broker unreachable, and a stale reading.

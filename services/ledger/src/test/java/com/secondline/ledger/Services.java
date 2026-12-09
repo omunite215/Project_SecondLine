@@ -120,7 +120,14 @@ public final class Services {
         return new com.secondline.ledger.actions.CorporateActionValidator(JdbcClient.create(DS));
     }
 
+    /** Pre-OM-30 tests: a watched supervisor (HEALTHY), so their runs keep supervisor_gap = false. */
     public static com.secondline.ledger.actions.ActionExecutor executor(com.secondline.ledger.actions.OutboxWriter outbox) {
+        return executor(outbox, com.secondline.ledger.supervisor.SupervisorHealth.Reading::healthy);
+    }
+
+    /** OM-30: the executor with a given supervisor-health reading. */
+    public static com.secondline.ledger.actions.ActionExecutor executor(com.secondline.ledger.actions.OutboxWriter outbox,
+                                                                        com.secondline.ledger.supervisor.SupervisorHealth health) {
         JdbcClient jdbc = JdbcClient.create(DS);
         return new com.secondline.ledger.actions.ActionExecutor(jdbc, TX, namespaces(), runState(), breaks(), evidenceValidator(),
                 classifyValidator(), adjustmentValidator(), correctionValidator(), caValidator(),
@@ -128,7 +135,7 @@ public final class Services {
                 new com.secondline.ledger.actions.ReceiptWriter(jdbc), outbox,
                 new com.secondline.ledger.actions.AdjustmentHandler(cash(), namespaces()),
                 new com.secondline.ledger.actions.BookingCorrectionHandler(jdbc, cash(), securities(), reversals()),
-                new com.secondline.ledger.actions.CorporateActionHandler(jdbc, securities(), reversals(), namespaces()));
+                new com.secondline.ledger.actions.CorporateActionHandler(jdbc, securities(), reversals(), namespaces()), health);
     }
 
     /** OM-11: the approvals clock tests move forward to expire approvals (shared; reset by tests that move it). */
@@ -191,6 +198,13 @@ public final class Services {
     /** OM-08: the same route with a given outbox writer (a failing one proves the rollback). */
     public static MockMvc actionsMvc(com.secondline.ledger.actions.OutboxWriter outbox) {
         return MockMvcBuilders.standaloneSetup(new com.secondline.ledger.actions.ActionController(executor(outbox)))
+                .setControllerAdvice(new ErrorAdvice()).build();
+    }
+
+    /** OM-30: the actions route with the real outbox and a given supervisor-health reading. */
+    public static MockMvc actionsMvc(com.secondline.ledger.supervisor.SupervisorHealth health) {
+        com.secondline.ledger.actions.OutboxWriter outbox = new com.secondline.ledger.actions.JdbcOutboxWriter(JdbcClient.create(DS));
+        return MockMvcBuilders.standaloneSetup(new com.secondline.ledger.actions.ActionController(executor(outbox, health)))
                 .setControllerAdvice(new ErrorAdvice()).build();
     }
 }

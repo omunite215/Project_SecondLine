@@ -34,6 +34,10 @@
     "history_incomplete": {
       "type": "boolean",
       "description": "A decision-log write was lost; policy context fails closed (OM-10). Monotonic false → true."
+    },
+    "supervisor_gap": {
+      "type": "boolean",
+      "description": "OM-30 (ADR-014 Addendum D): a monitor/full commit happened, or was refused, while the supervisor was not known to be watching (consumer group sl-supervisor lagging, absent, or no Kafka). Not a halt; Addendum B rule 2 excludes such runs from the primary analysis. Monotonic false → true. Absent = false (contracts < 2.17)."
     }
   },
   "if": {

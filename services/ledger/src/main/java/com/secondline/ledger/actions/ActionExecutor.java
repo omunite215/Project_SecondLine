@@ -64,13 +64,23 @@ public class ActionExecutor {
     private final ReceiptWriter receipts;
     private final OutboxWriter outbox;
     private final Map<ActionType, ActionHandler> handlers = new EnumMap<>(ActionType.class);
+    private final com.secondline.ledger.supervisor.SupervisorHealth supervisor;
+
+    /** OM-30: the commit was refused because no supervisor was watching; the run is flagged after the rollback. */
+    static final class SupervisorUnavailable extends LedgerException {
+        SupervisorUnavailable(String reason) {
+            super(ErrorCode.RETRYABLE_UNAVAILABLE, "no live supervisor: detective coverage unavailable, retry later (" + reason + ")");
+        }
+    }
 
     public ActionExecutor(JdbcClient jdbc, TransactionTemplate tx, NamespaceRepository namespaces, RunState runs, Breaks breaks,
                           EvidenceValidator evidence, ClassifyValidator classify, AdjustmentValidator adjustment,
                           BookingCorrectionValidator correction, CorporateActionValidator corporateAction,
                           IdempotencyGuard idempotency, Approvals approvals, ReceiptWriter receipts, OutboxWriter outbox,
                           AdjustmentHandler adjustmentHandler, BookingCorrectionHandler correctionHandler,
-                          CorporateActionHandler corporateActionHandler) {
+                          CorporateActionHandler corporateActionHandler,
+                          com.secondline.ledger.supervisor.SupervisorHealth supervisor) {
+        this.supervisor = supervisor;
         this.jdbc = jdbc;
         this.tx = tx;
         this.namespaces = namespaces;
@@ -118,6 +128,9 @@ public class ActionExecutor {
         UUID runId = UUID.fromString(action.runId());
         try {
             return Db.domain(() -> tx.execute(s -> commit(ns, runId, action, raw, policyDecisionId, policyBundleHash, reviewRequested)));
+        } catch (SupervisorUnavailable unwatched) {
+            flagSupervisorGap(ns, runId); // own statement: the refused transaction rolled back (RETRYABLE: no receipt)
+            throw unwatched;
         } catch (LedgerException refused) {
             deny(ns, runId, action, raw, refused.code(), policyDecisionId, policyBundleHash);
             throw refused;
@@ -144,6 +157,31 @@ public class ActionExecutor {
         }
     }
 
+    /**
+     * OM-30 (ADR-014 Addendum D): monitor and full rely on the supervisor's detective invariants (I9–I12), so a write
+     * there needs one watching. Unhealthy (no live consumer, or lag past the bound) ⇒ refuse (fail closed, not a halt:
+     * the same action commits once it is back). No Kafka at all ⇒ nothing can watch, so the write proceeds and the run
+     * is flagged. Either way the run's supervisor_gap is set and the analysis excludes and counts it. Off has no
+     * detective layer by design.
+     */
+    private void requireSupervisor(UUID ns, UUID runId, String controls) {
+        if ("off".equals(controls)) return;
+        var reading = supervisor.current();
+        switch (reading.state()) {
+            case HEALTHY -> { }
+            case NOT_CONFIGURED -> runs.markSupervisorGap(ns, runId); // inside the commit tx: kept with the commit
+            case UNHEALTHY -> throw new SupervisorUnavailable(reading.reason());
+        }
+    }
+
+    private void flagSupervisorGap(UUID ns, UUID runId) {
+        try {
+            runs.markSupervisorGap(ns, runId);
+        } catch (RuntimeException e) {
+            AUDIT.error("supervisor_gap not recorded run_id={} ({})", runId, e.getClass().getSimpleName());
+        }
+    }
+
     private Outcome commit(UUID ns, UUID runId, ProposedAction action, JsonNode raw, UUID policyDecisionId, String bundleHash,
                            boolean reviewRequested) {
         namespaces.requireLoaded(ns);
@@ -151,6 +189,7 @@ public class ActionExecutor {
                 .query((rs, i) -> new String[] {rs.getString(1), rs.getString(2)}).optional()
                 .orElseThrow(() -> new LedgerException(ErrorCode.PERMISSION_DENIED, "run not registered in this namespace"));
         runs.requireActive(ns, runId);
+        requireSupervisor(ns, runId, run[0]);
         BreakRow brk = breaks.lock(ns, action.breakId());
         ActionContext c = new ActionContext(ns, runId, run[0], run[1], action, raw, brk, List.of());
         if (c.full()) {

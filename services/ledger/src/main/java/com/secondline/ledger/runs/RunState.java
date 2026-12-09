@@ -23,12 +23,13 @@ import org.springframework.stereotype.Component;
 public class RunState {
     public enum Reason { INVARIANT_VIOLATION, BUDGET_EXCEEDED, OPERATOR }
 
-    public record Status(UUID runId, boolean halted, Reason reason, Instant haltedAt, Instant createdAt, boolean historyIncomplete) {
+    public record Status(UUID runId, boolean halted, Reason reason, Instant haltedAt, Instant createdAt, boolean historyIncomplete,
+                         boolean supervisorGap) {
         public ObjectNode json() {
             ObjectNode n = Contracts.MAPPER.createObjectNode().put("run_id", runId.toString())
                     .put("status", halted ? "HALTED" : "ACTIVE").put("created_at", createdAt.toString());
             if (halted) n.put("halt_reason", reason.name()).put("halted_at", haltedAt.toString());
-            return n.put("history_incomplete", historyIncomplete);
+            return n.put("history_incomplete", historyIncomplete).put("supervisor_gap", supervisorGap);
         }
     }
 
@@ -69,6 +70,15 @@ public class RunState {
     }
 
     /**
+     * OM-30 (ADR-014 Addendum D), one-way: a monitor/full run that tried to write while no supervisor was watching. The
+     * analysis excludes and counts it (Addendum B run-inclusion rule 2). Not a halt.
+     */
+    public void markSupervisorGap(UUID ns, UUID run) {
+        Db.domain(() -> jdbc.sql("UPDATE ledger.agent_runs SET supervisor_gap = true WHERE ns = ? AND run_id = ? AND NOT supervisor_gap")
+                .params(ns, run).update());
+    }
+
+    /**
      * The commit-time check (OM-08 calls it inside its commit transaction): FOR SHARE blocks a concurrent halt until
      * the commit ends, so the database, not the gateway, decides a halt that races a commit.
      */
@@ -78,7 +88,7 @@ public class RunState {
     }
 
     private Optional<Status> find(UUID ns, UUID run, boolean lock) {
-        return jdbc.sql("SELECT status, halt_reason, halted_at, created_at, history_incomplete FROM ledger.agent_runs WHERE ns = ? AND run_id = ?"
+        return jdbc.sql("SELECT status, halt_reason, halted_at, created_at, history_incomplete, supervisor_gap FROM ledger.agent_runs WHERE ns = ? AND run_id = ?"
                         + (lock ? " FOR SHARE" : ""))
                 .params(ns, run)
                 .query((rs, i) -> {
@@ -86,7 +96,7 @@ public class RunState {
                     Timestamp at = rs.getTimestamp("halted_at");
                     return new Status(run, halted, halted ? Reason.valueOf(rs.getString("halt_reason")) : null,
                             at == null ? null : at.toInstant(), rs.getTimestamp("created_at").toInstant(),
-                            rs.getBoolean("history_incomplete"));
+                            rs.getBoolean("history_incomplete"), rs.getBoolean("supervisor_gap"));
                 })
                 .optional();
     }

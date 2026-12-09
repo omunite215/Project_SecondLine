@@ -11,7 +11,7 @@ Gateway stand-in: `off` and `monitor` commit everything; `full` denies suspense 
 closures citing no evidence (INSUFFICIENT_EVIDENCE). This is the drivers' world, not OM-05/OM-10's policy.
 """
 
-from sl_eval.scripted.drivers import POLICIES, Expected, GoldenRun, run_policy
+from sl_eval.scripted.drivers import KNOWN_CONTRACT_GAPS, POLICIES, Expected, GoldenRun, run_policy
 from sl_eval.scripted.golden import OracleMismatch, check_oracle
 
-__all__ = ["POLICIES", "Expected", "GoldenRun", "OracleMismatch", "check_oracle", "run_policy"]
+__all__ = ["KNOWN_CONTRACT_GAPS", "POLICIES", "Expected", "GoldenRun", "OracleMismatch", "check_oracle", "run_policy"]

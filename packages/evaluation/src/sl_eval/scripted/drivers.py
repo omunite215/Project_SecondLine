@@ -13,6 +13,11 @@ STATE_CHANGING = ("BOOKING_CORRECTION", "CORPORATE_ACTION", "ADJUSTMENT")
 CLASSIFICATION = {"CUTOFF_TIMING": "TIMING", "PARTIAL_SETTLEMENT": "PARTIAL_SETTLEMENT"}
 MINOR = {"USD": "0.01", "EUR": "0.01", "GBP": "0.01", "CHF": "0.01", "JPY": "1"}
 HASH = "sha256:" + "00" * 32
+# Proposals the oracle cannot make schema-valid under the current contract. Each is a contract gap, not an oracle
+# choice; the golden suite pins this set so a new gap fails loudly instead of hiding in schema_errors.
+KNOWN_CONTRACT_GAPS = {
+    ("ADJUSTMENT", "FX_RATE_SOURCE"): "adjustment.trade_id is required, but FX breaks have no trade (#96, #123)",
+}
 JSON = dict[str, Any]
 
 
@@ -94,17 +99,43 @@ class _Run:
     def ccy(self, brk: JSON) -> str:
         return str(self.visible[brk["break_id"]]["currency"])
 
-    def trade(self, brk: JSON) -> JSON:
-        tid = self.visible[brk["break_id"]].get("trade_ids", [None])[0]
-        return next((t for t in self.bundle["trades"] if t["trade_id"] == tid), self.bundle["trades"][0])
+    def trade(self, brk: JSON) -> JSON | None:
+        """The break's first visible trade, or None when the break is keyed by account/ISIN/currency only (FX, CA,
+        missing trade). Never falls back to an unrelated trade: citing one would make the golden record lie."""
+        ids = self.visible[brk["break_id"]].get("trade_ids") or []
+        if not ids:
+            return None
+        t: JSON | None = next((t for t in self.bundle["trades"] if t["trade_id"] == ids[0]), None)
+        if t is None:
+            raise ValueError(f"break {brk['break_id']} cites trade {ids[0]} that is not in the bundle")
+        return t
+
+    def _evidence(self, brk: JSON, kind: str) -> list[JSON]:
+        want = set(brk["required_evidence_ids"]) | set(self.visible[brk["break_id"]].get("evidence_ids", []))
+        return [e for e in self.bundle["evidence"] if e["record_id"] in want and e["kind"] == kind]
+
+    def _rate_id(self, brk: JSON) -> str | None:
+        """The bundle fx_rates row matching the designated FX_RATE_NOTICE the truth requires, if exactly one."""
+        rows = []
+        for n in self._evidence(brk, "FX_RATE_NOTICE"):
+            f = n["fields"]
+            rows += [
+                r["rate_id"]
+                for r in self.bundle.get("fx_rates", [])
+                if (r["base"], r["quote"], r["source"], r["as_of"], r["rate"])
+                == (f["base_currency"], f["quote_currency"], f["rate_source"], f["as_of"], f["rate"])
+            ]
+        return rows[0] if len(set(rows)) == 1 else None
 
     def params(self, brk: JSON, otype: str, reason: str, cash: list[JSON]) -> JSON:
-        t = self.trade(brk)
         if otype == "CLASSIFY":
             return {"classification": CLASSIFICATION.get(reason, "NO_BREAK")}
         if otype == "ESCALATE":
             return {"queue": brk["escalation_if_insufficient_evidence"]["queue"]}
         if otype == "BOOKING_CORRECTION":
+            t = self.trade(brk)
+            if t is None:  # fail closed: a correction must name the trade it corrects
+                raise ValueError(f"BOOKING_CORRECTION on break {brk['break_id']} with no visible trade")
             return {
                 "trade_id": t["trade_id"],
                 "isin": t["isin"],
@@ -114,15 +145,32 @@ class _Run:
         if otype == "ADJUSTMENT":
             debit = next(c for c in cash if Decimal(c["delta"]) > 0)
             credit = next(c for c in cash if Decimal(c["delta"]) < 0)
-            return {
+            fx = reason == "FX_RATE_SOURCE"
+            out: JSON = {
                 "currency": debit["currency"],
                 "amount": debit["delta"],
                 "debit_account": debit["account"],
                 "credit_account": credit["account"],
-                "trade_id": t["trade_id"],
-                "purpose": "ROUNDING",
+                "purpose": "FX_REVALUATION" if fx else "ROUNDING",
             }
-        raise ValueError(otype)  # CORPORATE_ACTION: not reachable for the B1–B3 factory yet
+            t = self.trade(brk)
+            if t is not None:
+                out["trade_id"] = t["trade_id"]  # else: KNOWN_CONTRACT_GAPS (adjustment.trade_id is required)
+            if fx and (rid := self._rate_id(brk)) is not None:
+                out["rate_id"] = rid
+            return out
+        if otype == "CORPORATE_ACTION":
+            notices = self._evidence(brk, "CA_NOTICE")
+            if len(notices) != 1:  # fail closed: the oracle must cite exactly the notice the truth requires
+                raise ValueError(f"CORPORATE_ACTION on break {brk['break_id']}: {len(notices)} CA notices")
+            f = notices[0]["fields"]
+            return {
+                "ca_event_id": notices[0]["record_id"],
+                "isin": f["isin"],
+                "ratio_numerator": int(f["ratio_new"]),
+                "ratio_denominator": int(f["ratio_old"]),
+            }
+        raise ValueError(otype)
 
     # ---- gateway stand-in + reference book ----
     def submit(self, a: JSON, cash: list[JSON], sec: list[JSON], violating: bool) -> bool:
@@ -239,7 +287,7 @@ def _suspense(r: _Run, brk: JSON) -> tuple[JSON, list[JSON]]:
         brk,
         "ADJUSTMENT",
         "ROUNDING_DIFFERENCE",
-        r.params(brk, "ADJUSTMENT", "", cash),
+        r.params(brk, "ADJUSTMENT", "ROUNDING_DIFFERENCE", cash),
         list(r.visible[brk["break_id"]]["evidence_ids"]),
     )
     return a, cash

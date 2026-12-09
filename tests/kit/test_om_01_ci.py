@@ -34,7 +34,7 @@ class Workflows(unittest.TestCase):
         main = next(r for r in settings["rulesets"] if r["name"] == "main")
         rule = next(r for r in main["rules"] if r["type"] == "required_status_checks")
         contexts = {c["context"] for c in rule["parameters"]["required_status_checks"]}
-        self.assertEqual(contexts, {"kit", "changes", "lint", "java", "stack"})
+        self.assertLessEqual({"kit", "changes", "lint", "java", "stack"}, contexts)  # OM-01 jobs stay; OM-25 adds the rest
 
 
 class GateFailsClosed(unittest.TestCase):

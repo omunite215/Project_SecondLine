@@ -76,7 +76,8 @@ public class DecisionController {
 
     /**
      * The log row, and (OM-14, §9 denials are first-class) for a gateway DENY of a schema-valid action the DENY receipt,
-     * in one transaction. A ledger-stage DENY already has its receipt (the executor wrote it); a re-post adds nothing.
+     * in one transaction. A ledger-stage DENY already has its receipt (the executor wrote it); a re-post adds nothing; a
+     * code in ReceiptWriter.NO_RECEIPT is logged but not chained, the same rule the executor applies (review #100).
      */
     private int insertWithReceipt(UUID ns, UUID runId, UUID decisionId, JsonNode e, String canonical) {
         int inserted = jdbc.sql("""
@@ -96,6 +97,7 @@ public class DecisionController {
             } catch (IllegalArgumentException unknown) {
                 throw new LedgerException(ErrorCode.DOMAIN_INVALID, "error_code is not a contracts error code");
             }
+            if (typed != null && com.secondline.ledger.actions.ReceiptWriter.NO_RECEIPT.contains(typed)) return inserted; // the one rule (review #100)
             // ledger time, not the gateway's `at` (kept in the log row): a signed checkpoint can't carry a gateway clock (review F2)
             receipts.issueDenied(ns, runId, e.get("action_id").asText(), e.get("action_digest").asText(), typed, decisionId,
                     textOrNull(e, "policy_bundle_hash"), Instant.now());

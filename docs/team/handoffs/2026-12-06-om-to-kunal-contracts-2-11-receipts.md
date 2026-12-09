@@ -42,3 +42,19 @@ Evidence:
 - review #100: `OM_14_ReceiptExportTest` (pages = stored chain from GENESIS, bounds, 403/422, checkpoints), `OM_14_GatewayDenyReceiptsTest.OM_14_gatewayDenyWithANoReceiptCodeIsLoggedButNotChained`, `OM_14_ReceiptConcurrencyTest` (6 commits + 6 gateway DENYs on one run → seq 1..12, one valid chain; fails without the per-run lock), `tests/kit/test_om_14_receipt_scripts.py`; the reference verifier test now runs in CI (java job builds `.venv`) and fails, not skips, when `CI` is set and the venv is missing;
 - `tests/kit/test_sh_08_signature_vectors.py`;
 - `make contracts-check`.
+
+## SH-08 part 2 completion (2026-12-09): per-receipt signature tamper vectors
+`signatures.json` gains `receipt_signature_tamper`. Each of its 9 cases is `{name, signature_key_id, receipt_hash,
+signature, expect}` and uses the existing closed verdict set, so no new verdicts:
+- `good` → ok;
+- `forged_signature`, `signature_of_another_receipt`, `hash_edited_after_signing` and `truncated_signature` →
+  BAD_SIGNATURE;
+- `unknown_key_id` → UNKNOWN_KEY;
+- `padded_signature`, `non_alphabet_char` and `non_canonical_trailing_bits` → BAD_SIGNATURE.
+
+**Please check this one in KG-12.** Python's `urlsafe_b64decode` (re-padded) accepts all three of those last spellings
+as the good signature. A verifier must decode strictly and re-encode to compare; `scripts/signature_vectors.py`
+`unb64u` is the reference. Java `ReceiptSigner.verify` now does the same.
+
+The expired-key / key-window vector is still yours to decide: Addendum A says windows are contracted, not enforced,
+and there is no verdict for them yet.

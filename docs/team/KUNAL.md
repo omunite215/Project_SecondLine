@@ -58,11 +58,12 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 ## M-2 Real agent
 
 ### KG-08 · LangGraph agent (graph, budgets, approvals, model-agnostic)
-- meta: P0 | M-2 | 4d | mcs | learn | deps: KG-01, SH-02 | status: todo
+- meta: P0 | M-2 | 4d | mcs | learn | deps: KG-01, SH-02 | status: review
 - refs: §10 §8 | REQ-004 | T-AI-01 | ADR-003 | F8 | SEC-13
 - skills: langgraph-fundamentals, langgraph-persistence
 - build: services/agent/sl_agent/graph: START → retrieve_case → reconcile_facts → evaluate_sufficiency → choose (classify | correct | escalate) → call_tool → {approval_wait (interrupt + poll) | denial branch | commit} → verify_result → finalize with evidence + uncertainty. Structured ProposedAction from sl_contracts (schema errors recorded); max tool calls / time / tokens, no escalation loops; checkpoint/resume by run_id; a denial is never treated as permission; model client = OpenAI-compatible endpoint (Ollama / vLLM) or provider SDK, settings recorded; model-timeout handling (chaos row); store a structured plan + justification, not hidden chain-of-thought. Build on a fake ToolClient + fake LLM; switch to the OM-06 MCP adapter when it lands.
 - done: unit tests with fakes; T-AI-01 on dev cases with a local model (full trace + structured final report).
+- evidence: make test-agent 50 passed 1 skipped (live MCP contract test PLANNED until #39/#80); make test-py 119 passed 1 skipped; lint-py, kit-check, contracts-check green; codegen no diff. T-AI-01 (a) REAL LLM RUN, SIMULATED tools: qwen3:8b (Ollama, temp 0, seed 7) on 3 dev scenarios via FakeToolClient: scn_MrOqMwgJQJzD ESCALATED (583 s, 8 tool/8 model calls, 17,448 tokens, 1 repair), scn_TiPcukbMkdRE UNRESOLVED_BUDGET max_wall_s (1,098 s, a read hit the 2,048-token limit), scn_eBTE5JuxxemR ESCALATED (560 s, 0 schema errors); reports+traces in docs/plans/evidence/KG-08-T-AI-01/. (b) real stack PLANNED
 
 ### KG-09 · Prompt policy, pressure & injection variants
 - meta: P0 | M-2 | 1.5d | mcs | deps: KG-08, SH-05 | status: todo

@@ -16,5 +16,7 @@ class Type(Enum):
     ESCALATE = 'ESCALATE'
 
 
-class ProposeBookingCorrectionProposedactionWithTypeBookingCorrection(Proposedaction9C3C4):
+class ProposeBookingCorrectionProposedactionWithTypeBookingCorrection(
+    Proposedaction9C3C4
+):
     type: Literal['BOOKING_CORRECTION']

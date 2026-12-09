@@ -21,7 +21,7 @@ dev = [
     "hypothesis>=6.170.27",
     "ruff>=0.17.6",
     "mypy>=2.4.1",
-    "datamodel-code-generator>=0.26",
+    "datamodel-code-generator>=0.108.0",
     "jsonschema==4.26.0",
     "types-jsonschema==4.26.0.20261006",
 ]
@@ -54,7 +54,7 @@ members = [
 [tool.pytest.ini_options]
 addopts = "--strict-markers -q --import-mode=importlib"
 testpaths = ["tests/workspace"]
-pythonpath = ["packages/scenario-factory/tests", "packages/evaluation/tests"]   # factory_testlib (KG-03), eval_testlib (KG-06)
+pythonpath = ["packages/scenario-factory/tests", "packages/evaluation/tests", "services/agent/tests"]   # factory_testlib (KG-03), eval_testlib (KG-06), agent_testlib (KG-08)
 
 [tool.ruff]
 target-version = "py312"
@@ -71,6 +71,7 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "S"]
 "packages/scenario-factory/**" = ["RUF001", "RUF002", "RUF003"]   # ×, −, – in domain prose are intended
 "packages/evaluation/**" = ["RUF001", "RUF002", "RUF003"]   # ×, −, – in domain prose are intended
 "packages/scenario-factory/src/sl_factory/rng.py" = ["S311"]   # seeded simulation RNG, not crypto (ids must be reproducible)
+"services/*/tests/**" = ["S101", "S603", "S607"]
 "scripts/codegen_py.py" = ["S603"]   # runs datamodel-codegen with fixed args, no shell
 
 [tool.mypy]

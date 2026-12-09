@@ -61,6 +61,25 @@ class OM_14_GatewayDenyReceiptsTest {
         assertThat(receipts(nr[1])).isEqualTo("0");
     }
 
+    /**
+     * Review #100 nit 1: ONE denial-receipt rule on both sides. A gateway DENY whose code is in NO_RECEIPT (an
+     * unauthenticated caller, an infrastructure failure: not a decision) is logged but chains no receipt, exactly as the
+     * executor does, so a KG-12 cross-check "DENY with digest and code ∉ NO_RECEIPT ⇒ a receipt" reports no false gaps.
+     */
+    @Test
+    void OM_14_gatewayDenyWithANoReceiptCodeIsLoggedButNotChained() throws Exception {
+        UUID[] nr = OM_05_DecisionLogTest.loadedRun();
+        for (String code : java.util.List.of("RETRYABLE_UNAVAILABLE", "PERMISSION_DENIED")) {
+            var r = OM_05_DecisionLogTest.send(nr[0], actionDeny(nr[1]).put("error_code", code));
+            assertThat(r.getResponse().getStatus()).as(code + ": " + r.getResponse().getContentAsString()).isEqualTo(201);
+        }
+        assertThat(query(app(), "SELECT count(*)::text FROM ledger.policy_decisions WHERE run_id = ?", nr[1])).isEqualTo("2");
+        assertThat(receipts(nr[1])).isEqualTo("0");
+        assertThat(com.secondline.ledger.actions.ReceiptWriter.NO_RECEIPT)
+                .containsExactlyInAnyOrder(com.secondline.contracts.generated.ErrorCode.PERMISSION_DENIED,
+                        com.secondline.contracts.generated.ErrorCode.RETRYABLE_UNAVAILABLE);
+    }
+
     /** Review F2: the receipt's issued_at is the ledger's clock, not the gateway's `at` (which stays in the log row). */
     @Test
     void OM_14_receiptTimeIsLedgerTimeNotGatewayTime() throws Exception {

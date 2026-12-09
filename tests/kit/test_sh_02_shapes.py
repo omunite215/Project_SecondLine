@@ -40,7 +40,8 @@ class Shapes(unittest.TestCase):
                      "classify_with_adjustment_parameters", "adjustment_negative_amount",
                      "adjustment_account_currency_mismatch", "booking_correction_negative_price",
                      "booking_correction_negative_quantity", "envelope_split_in_scenario_id",
-                     "approval_agent_checker"):  # OM-11 review #98: the checker is a usr_ identity (ADR-014 Addendum C)
+                     "approval_agent_checker",
+                     "public_keys_with_private_member", "public_keys_bad_key_id"):  # OM-11 review #98 (checker is usr_, ADR-014 Addendum C); OM-14 review #100 (public-key list)
             self.assertTrue((C / f"examples/invalid/{name}.json").exists(), name)
 
     def test_SH_02_same_account_both_sides_is_a_validator_rule(self):

@@ -1,11 +1,8 @@
 package com.secondline.ledger.receipts;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.secondline.contracts.generated.ErrorCode;
-import com.secondline.ledger.LedgerException;
 import com.secondline.ledger.ns.NamespaceRepository;
 import java.time.Instant;
-import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -31,18 +28,7 @@ public class CheckpointController {
 
     @PostMapping("/admin/v1/ns/{ns}/runs/{run_id}:checkpoint")
     public ObjectNode checkpoint(@PathVariable("ns") String ns, @PathVariable("run_id") String runId) {
-        UUID n;
-        UUID r;
-        try {
-            n = UUID.fromString(ns);
-            r = UUID.fromString(runId);
-        } catch (IllegalArgumentException e) {
-            throw new LedgerException(ErrorCode.DOMAIN_INVALID, "ns and run_id must be uuids");
-        }
-        namespaces.requireLoaded(n);
-        boolean registered = jdbc.sql("SELECT EXISTS (SELECT 1 FROM ledger.agent_runs WHERE ns = ? AND run_id = ?)").params(n, r)
-                .query(Boolean.class).single();
-        if (!registered) throw new LedgerException(ErrorCode.PERMISSION_DENIED, "run not registered in this namespace");
-        return com.secondline.ledger.journal.Db.domain(() -> tx.execute(s -> checkpoints.ofHead(n, r, Instant.now())));
+        RunScope.Scope s0 = RunScope.require(namespaces, jdbc, ns, runId);
+        return com.secondline.ledger.journal.Db.domain(() -> tx.execute(s -> checkpoints.ofHead(s0.ns(), s0.run(), Instant.now())));
     }
 }

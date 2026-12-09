@@ -41,6 +41,15 @@ class OM_14_ReferenceVerifierTest {
         python = Files.isExecutable(venv) ? venv : null;
     }
 
+    /** Skips locally without the repo .venv; in CI (CI set) a missing venv fails, so the cross-check can't silently vanish (review #100). */
+    static void requirePython() {
+        String ci = System.getenv("CI");
+        if (python == null && ci != null && !ci.isBlank()) {
+            throw new AssertionError("CI: the reference verifier needs .venv/bin/python with cryptography (see the java job in ci.yml)");
+        }
+        assumeTrue(python != null, "needs the repo .venv (make bootstrap)");
+    }
+
     static String verdict(Path dir, ArrayNode chain, JsonNode checkpoint, String publicKey) throws Exception {
         Files.writeString(dir.resolve("chain.json"), chain.toString());
         Files.writeString(dir.resolve("cp.json"), checkpoint.toString());
@@ -66,7 +75,7 @@ class OM_14_ReferenceVerifierTest {
 
     @Test
     void T_SEC_05_realChainTamperingBeforeTheCheckpointIsDetected(@TempDir Path dir) throws Exception {
-        assumeTrue(python != null, "needs the repo .venv (make bootstrap)");
+        requirePython();
         UUID[] nr = OM_13_Events.committed(2); // EXECUTED receipts 1, 2
         ReceiptSigner signer = OM_14_CheckpointsTest.signerUnchecked();
         ReceiptWriter w = new ReceiptWriter(JdbcClient.create(app()));

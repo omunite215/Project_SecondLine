@@ -13,7 +13,7 @@
   - gateway realm only;
   - append-only, idempotent by `request_id`;
   - FK to `agent_runs`.
-- ledger-admin 1.6.0 `GET /admin/v1/ns/{ns}/runs/{run_id}/onpath-samples?cursor=&limit=` (≤1000): a keyset page
+- ledger-admin 1.7.0 `GET /admin/v1/ns/{ns}/runs/{run_id}/onpath-samples?cursor=&limit=` (≤1000): a keyset page
   ordered by (`at`, `request_id`).
 - `ns_export` is unchanged, so the state hash is untouched (T-EVAL-03 still green).
 - Gateway timer `gateway.ledger.call{tool, kind, status}`:

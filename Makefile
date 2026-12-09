@@ -153,9 +153,9 @@ analyze: ## Stats + figures: make analyze CAMPAIGN=<id>
 	$(call todo,KG-19)
 replay: ## Replay: make replay RUN=<id> MODE=action|live
 	$(call todo,KG-20)
-verify-chain: ## Verify a receipt chain: make verify-chain FILE=<receipts.json|jsonl> (RUN=<id> lookup with KG-15)
-	@test -n "$(FILE)" || { echo "usage: make verify-chain FILE=<receipts.json|jsonl>"; exit 2; }
-	$(UV) run sl-verify "$(FILE)"
+verify-chain: ## Verify a receipt chain: make verify-chain FILE=<receipts.json|jsonl> [CHAIN_ONLY=1] (RUN=<id> with KG-15)
+	@test -n "$(FILE)" || { echo "usage: make verify-chain FILE=<receipts.json|jsonl> [CHAIN_ONLY=1]"; exit 2; }
+	$(UV) run sl-verify $(if $(CHAIN_ONLY),--chain-only) "$(FILE)"
 test-audit: ## Audit-chain verifier tests (KG-12)
 	@$(UV) run pytest packages/audit-verifier/tests
 

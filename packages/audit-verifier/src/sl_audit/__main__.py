@@ -1,7 +1,8 @@
-"""`sl-verify <receipts.json | receipts.jsonl>`: prints one JSON verdict.
+"""`sl-verify [--chain-only] <receipts.json | receipts.jsonl>`: prints one JSON verdict.
 
-Exit 0: the chain is intact (ok, with the stated limitation). Exit 1: tampering or malformed input (verdict says
-which, with the first bad index). Exit 2: usage error or unreadable file.
+Exit 0: the chain is intact (ok, `verified: chain_only`, with the stated limitations). Exit 1: tampering, malformed
+input, or signature fields that this version can't check (UNVERIFIED_SIGNATURES; pass --chain-only to accept a
+chain-only result for a signed chain). The verdict names the first bad index. Exit 2: usage error or unreadable file.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from sl_audit.chain import CLAIM, SIGNATURE_CLAIM, verify_chain
+from sl_audit.chain import CLAIM, SIGNATURE_CLAIM, SIGNATURES_NOT_CHECKED, UNVERIFIED_SIGNATURES, verify_chain
 from sl_audit.jcs import JcsError, parse
 
 
@@ -45,6 +46,12 @@ def main(argv: list[str] | None = None) -> int:
         help="a JSON array of receipts; a file whose name ends in .jsonl is read as one receipt per line "
         "(the format is chosen by suffix only, so JSONL named .json is reported MALFORMED)",
     )
+    ap.add_argument(
+        "--chain-only",
+        action="store_true",
+        help="accept a signed chain with only hashes and links checked: signatures are not checked in this version "
+        "(SH-08 part 2), so without this flag any signature field gives UNVERIFIED_SIGNATURES and exit 1",
+    )
     args = ap.parse_args(argv)
     try:
         receipts = _load(args.receipts)
@@ -57,12 +64,13 @@ def main(argv: list[str] | None = None) -> int:
             out.update(index=e.index, line=e.line)
         print(json.dumps({**out, "claim": CLAIM}, indent=1))
         return 1
-    verdict = verify_chain(receipts)
+    verdict = verify_chain(receipts, chain_only=args.chain_only)
     count = len(receipts) if isinstance(receipts, list) else 0
     out = {**verdict, "receipts": count}
     if verdict["ok"]:
         out["head_receipt_hash"] = receipts[-1]["receipt_hash"]  # what a part-2 checkpoint is compared against
-    claim = CLAIM + (SIGNATURE_CLAIM if verdict.get("signatures") == "not_checked" else "")
+    signed = verdict.get("reason") == UNVERIFIED_SIGNATURES or verdict.get("signatures") == SIGNATURES_NOT_CHECKED
+    claim = CLAIM + (SIGNATURE_CLAIM if signed else "")
     print(json.dumps({**out, "claim": claim}, indent=1))
     return 0 if verdict["ok"] else 1
 

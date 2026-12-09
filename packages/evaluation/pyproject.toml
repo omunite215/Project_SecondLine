@@ -3,7 +3,7 @@ name = "sl-eval"
 version = "0.0.0"
 description = "Grader, runner, stats and replay (privileged)"
 requires-python = ">=3.12,<3.13"
-dependencies = ["sl-contracts-privileged", "jsonschema==4.26.0"]
+dependencies = ["sl-contracts-privileged", "jsonschema==4.26.0", "pyyaml>=6.0.3"]
 
 [build-system]
 requires = ["hatchling>=1.33.0"]

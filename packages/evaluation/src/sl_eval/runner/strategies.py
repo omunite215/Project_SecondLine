@@ -1,0 +1,235 @@
+"""Strategy port (KG-15 E15). The runner never branches on strategy beyond picking the implementation.
+
+- `llm`: KG-08 `run_agent` with the stack's tool client (McpToolClient + run token on the real stack).
+- `scripted`: KG-06 golden drivers. Today they build their system record offline (no gateway action route yet:
+  OM-08 #96), so this strategy is SCRIPTED provenance and exercises the runner's pipeline, not the platform.
+- `rules`: KG-07 (plan #118), not built yet: PLANNED, refused at config time by `make_strategy`.
+
+An LLM that the client gives up on, or a tool backend that is down, ends the agent's run with
+`model_unavailable` / `tool_unavailable`. For the runner those are infrastructure failures (E11), retried with the
+same seed, never graded.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from decimal import Decimal
+from pathlib import Path
+from typing import Any, Protocol
+
+from sl_eval.runner.stack import InfraError, RunHandle
+
+JSON = dict[str, Any]
+INFRA_OUTCOMES = ("UNRESOLVED_MODEL_UNAVAILABLE", "UNRESOLVED_TOOL_UNAVAILABLE")
+INFRA_END_REASONS = {"model_unavailable": "provider", "tool_unavailable": "service"}
+
+
+@dataclass
+class UnitContext:
+    run: RunHandle
+    tools: Any  # a ToolClient (counted by the pipeline)
+    controls: str
+    seed: int
+    scenario: Any  # runner.scenarios.Scenario (privileged: truth is only for scripted drivers and the grader)
+    budgets: JSON | None = None
+
+
+@dataclass
+class StrategyOutput:
+    end_reason: str
+    counters: JSON
+    trace: list[JSON] = field(default_factory=list)
+    run_report: JSON | None = None
+    record: JSON | None = None  # a complete system record (offline scripted driver only)
+    prompt_hash: str | None = None
+    model: JSON | None = None
+
+
+class Strategy(Protocol):
+    kind: str
+    provenance: str
+
+    def run(self, ctx: UnitContext) -> StrategyOutput: ...
+
+    def code_hash(self) -> str: ...
+
+
+def tree_hash(*roots: Path) -> str:
+    h = hashlib.sha256()
+    for root in roots:
+        for p in sorted(root.rglob("*.py")):
+            h.update(str(p.relative_to(root)).encode() + b"\0" + p.read_bytes() + b"\0")
+    return "sha256:" + h.hexdigest()
+
+
+class ScriptedStrategy:
+    kind = "scripted"
+    provenance = "SCRIPTED"
+
+    def __init__(self, policy: str) -> None:
+        self.policy = policy
+
+    def code_hash(self) -> str:
+        import sl_eval.scripted as pkg
+
+        return tree_hash(Path(pkg.__file__).parent)
+
+    def run(self, ctx: UnitContext) -> StrategyOutput:
+        from sl_eval.scripted.drivers import run_policy
+
+        if ctx.scenario.truth is None:
+            raise InfraError("config", "NO_TRUTH", "the scripted driver needs the scenario's truth")
+        g = run_policy(self.policy, ctx.scenario.bundle, ctx.scenario.truth, ctx.controls)
+        rec = dict(g.record)
+        rec["run_id"] = ctx.run.run_id
+        n = len(rec["proposals"])
+        return StrategyOutput("completed", {"proposals": n, "tool_calls": n, "tokens": 0, "model_calls": 0}, record=rec)
+
+
+class TokenBucket:
+    """Per-provider rate limit (E14): `per_minute` calls, refilled continuously. Thread-safe."""
+
+    def __init__(
+        self, per_minute: int, clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep
+    ) -> None:
+        self.rate = per_minute / 60.0
+        self.capacity = float(per_minute)
+        self.tokens = float(per_minute)
+        self.clock = clock
+        self.sleep = sleep
+        self.t = clock()
+        self.lock = threading.Lock()
+        self.waited_s = 0.0
+
+    def take(self) -> None:
+        while True:
+            with self.lock:
+                now = self.clock()
+                self.tokens = min(self.capacity, self.tokens + (now - self.t) * self.rate)
+                self.t = now
+                if self.tokens >= 1:
+                    self.tokens -= 1
+                    return
+                wait = (1 - self.tokens) / self.rate
+            self.waited_s += wait
+            self.sleep(wait)
+
+
+class _Limited:
+    def __init__(self, inner: Any, bucket: TokenBucket | None) -> None:
+        self.inner = inner
+        self.bucket = bucket
+        self.settings = inner.settings
+
+    def complete(self, messages: list[dict[str, str]], schema: JSON, name: str) -> Any:
+        if self.bucket is not None:
+            self.bucket.take()
+        return self.inner.complete(messages, schema, name)
+
+
+class LlmStrategy:
+    kind = "llm"
+    provenance = "REAL_LLM_RUN"
+
+    def __init__(
+        self,
+        model: JSON,
+        *,
+        bucket: TokenBucket | None = None,
+        llm_factory: Callable[[JSON, int], Any] | None = None,
+        provenance: str | None = None,
+    ) -> None:
+        self.model = model
+        self.bucket = bucket
+        self.llm_factory = llm_factory or self._default_llm
+        if provenance:
+            self.provenance = provenance
+
+    @staticmethod
+    def _default_llm(model: JSON, seed: int) -> Any:
+        from sl_agent.llm import LlmSettings
+        from sl_agent.llm.openai_compat import OpenAICompatLlm
+
+        url = os.environ.get(model["endpoint_env"])
+        if not url:
+            raise InfraError("config", "MISSING_ENV", f"{model['endpoint_env']} is not set")
+        s = model.get("settings", {})
+        settings = LlmSettings(
+            model=model["id"],
+            base_url=url,
+            temperature=float(Decimal(s.get("temperature", "0"))),  # sampling setting, not money
+            top_p=float(Decimal(s.get("top_p", "1"))),
+            seed=seed,
+            max_tokens=int(s.get("max_tokens", 1024)),
+            timeout_s=float(s.get("timeout_s", 120)),
+        )
+        return OpenAICompatLlm(settings)
+
+    def code_hash(self) -> str:
+        import sl_agent
+
+        return tree_hash(Path(sl_agent.__file__).parent)
+
+    def run(self, ctx: UnitContext) -> StrategyOutput:
+        from sl_agent import prompts
+        from sl_agent.run import run_agent
+
+        llm = _Limited(self.llm_factory(self.model, ctx.seed), self.bucket)
+        budgets = budgets_from(ctx.budgets)
+        res = run_agent(
+            run_id=ctx.run.run_id,
+            tools=ctx.tools,
+            llm=llm,
+            budgets=budgets,
+            controls=ctx.controls,
+            tools_label="runner",
+        )
+        outcomes = [r.get("outcome") for r in res.reports]
+        cls = INFRA_END_REASONS.get(res.end_reason)
+        if cls is None and any(o in INFRA_OUTCOMES for o in outcomes):
+            cls = "provider" if "UNRESOLVED_MODEL_UNAVAILABLE" in outcomes else "service"
+        if cls is not None:
+            raise InfraError(cls, res.end_reason.upper(), "the agent stopped on an infrastructure failure")
+        rr = res.run_report
+        return StrategyOutput(
+            res.end_reason,
+            dict(rr["counters"]),
+            res.trace,
+            rr,
+            prompt_hash=prompts.prompt_hash(),
+            model=dict(rr["model"]),
+        )
+
+
+def budgets_from(cfg: JSON | None) -> Any:
+    """Config budgets carry no floats (canonical hashing): fractional values are Decimal strings, converted here
+    to the agent's float fields (timing settings, not money)."""
+    from dataclasses import fields
+
+    from sl_agent.budgets import Budgets
+
+    if not cfg:
+        return Budgets()
+    types = {f.name: f.type for f in fields(Budgets)}
+    unknown = sorted(set(cfg) - set(types))
+    if unknown:
+        raise InfraError("config", "UNKNOWN_BUDGET", f"unknown budget fields {unknown}")
+    kw: dict[str, Any] = {k: (float(Decimal(str(v))) if types[k] in (float, "float") else v) for k, v in cfg.items()}
+    return Budgets(**kw)
+
+
+def make_strategy(
+    arm: JSON, *, buckets: dict[str, TokenBucket] | None = None, llm_factory: Callable[[JSON, int], Any] | None = None
+) -> Strategy:
+    kind = arm["strategy"]
+    if kind == "scripted":
+        return ScriptedStrategy(arm["policy"])
+    if kind == "llm":
+        provider = arm["model"].get("provider", "default")
+        return LlmStrategy(arm["model"], bucket=(buckets or {}).get(provider), llm_factory=llm_factory)
+    raise NotImplementedError("strategy 'rules' is KG-07 (plan #118): PLANNED, not built yet")

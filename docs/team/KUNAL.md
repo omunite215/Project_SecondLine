@@ -98,10 +98,11 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 - done: one run shows a single connected trace across Python and Java services (with OM-17).
 
 ### KG-15 · Experiment runner, manifests, resume, sharding
-- meta: P0 | M-3 | 3.5d | mcs | deps: KG-06, KG-08 | status: todo
+- meta: P0 | M-3 | 3.5d | mcs | deps: KG-06, KG-08 | status: review
 - refs: §14 §12 §18 | REQ-007 REQ-010 REQ-014 | T-EVAL-01 T-AI-03 | NFR-06 NFR-07 | MET-09
 - build: packages/evaluation/sl_eval/runner: frozen campaign YAML → (scenario × condition × repeat) units; per unit: fresh ns + load + verify state-hash → create run (controls) → strategy → grade → manifest (model ID + settings, prompt / tool / policy hashes, seed, snapshot hash, host) → results JSONL + parquet; resume by unit key; `--shard i/n` for the two machines; concurrency + rate-limit backoff; token / cost / tool-call / latency counters; retry infrastructure failures only, never re-roll outcomes; deviations log.
 - done: a 20-unit dry run resumes after kill; two-shard merge = identical unit set; manifest completeness check passes (NFR-06).
+- evidence: PR (stacked on #89); fake-stack done criteria: test_KG_15_twenty_unit_dry_run_resumes_after_kill (SIGKILL mid-campaign, resume → 20/20 unique units, aborted attempt in deviations.jsonl), test_KG_15_two_shard_run_and_merge_equal_the_planned_unit_set, test_KG_15_scripted_campaign_grades_every_unit_with_a_complete_manifest (+ manifest-check). 44 KG-15 tests; test-eval 107 passed/4 skipped; test-py 545/5 skipped. Real-stack run (step 8) PLANNED: test_KG_15_live skips without the stack.
 
 ## M-4 Science & replay
 

@@ -8,6 +8,7 @@ src/sl_eval/stats/     cluster bootstrap, H1 mixed model, H2 paired, H3 pass^k
 src/sl_eval/replay/    action replay + paired live (mandatory mode field)
 src/sl_eval/api/       eval API (openapi/eval.yaml) + export builder
 ```
-Commands: `make test-eval` · `make pilot` · `make campaign CFG=… SHARD=1/2` · `make analyze CAMPAIGN=…` · `make replay RUN=… MODE=action|live`
+Commands: `make test-eval` · `make pilot` · `make campaign CFG=… SHARD=1/2` · `make campaign-merge CAMPAIGN=…` · `make manifest-check CAMPAIGN=…` · `make analyze CAMPAIGN=…` · `make replay RUN=… MODE=action|live`
 - The grader never treats agent narrative as evidence; ORACLE_MISMATCH is reported, never auto-fixed.
 - Rules: .claude/rules/experiment-integrity.md.
+- Runner (KG-15): Claude never starts an eval/blind campaign (guard.py refuses agent sessions); never read experiments/runs/<eval|blind campaign>/.

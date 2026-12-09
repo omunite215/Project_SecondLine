@@ -19,7 +19,7 @@ endef
 .PHONY: help board-next board-check trace trace-check spec-check spec-split ctx kit-test kit-check gh-check gh-apply submission-check hpc-help \
  bootstrap up down ps logs reset db-shell lint test codegen codegen-java codegen-py lint-py contracts-check \
  test-ledger test-gateway test-mcp test-policy test-py test-agent test-factory test-eval test-supervisor test-console \
- test-int test-sec test-redteam test-chaos test-load leakage-check attacks-check refdata-verify \
+ test-int test-sec test-redteam test-chaos test-load campaign-merge manifest-check leakage-check attacks-check refdata-verify \
  factory factory-all run-one pilot campaign analyze replay verify-chain demo-up demo-seed demo-run demo-test
 
 help: ## List targets
@@ -147,8 +147,12 @@ run-one: ## One run: make run-one SCN=<id> CONTROLS=off|monitor|full STRATEGY=ll
 	$(call todo,SH-07)
 pilot: ## 20-scenario pilot
 	$(call todo,KG-17)
-campaign: ## Campaign: make campaign CFG=<yaml> SHARD=1/2
-	$(call todo,KG-18)
+campaign: ## Campaign shard (KG-15): make campaign CFG=<yaml> [SHARD=1/2] [STACK=http|fake] [K=<concurrency>]; eval/blind: operator only
+	@$(UV) run python -m sl_eval.runner run $(CFG) --shard $(or $(SHARD),1/1) --stack $(or $(STACK),http) $(if $(K),--concurrency $(K))
+campaign-merge: ## Merge shards: make campaign-merge CAMPAIGN=experiments/runs/<campaign_id>
+	@$(UV) run python -m sl_eval.runner merge $(CAMPAIGN)
+manifest-check: ## NFR-06 manifest completeness (counts only): make manifest-check CAMPAIGN=experiments/runs/<campaign_id>
+	@$(UV) run python -m sl_eval.runner check $(CAMPAIGN)
 analyze: ## Stats + figures: make analyze CAMPAIGN=<id>
 	$(call todo,KG-19)
 replay: ## Replay: make replay RUN=<id> MODE=action|live

@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://secondline.invalid/sl_eval/runner/campaign_config.schema.json",
+  "title": "CampaignConfig (KG-15 E2, runner-owned; promoted to packages/contracts when KG-21 serves it)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["config_version", "campaign_id", "title", "split", "exploratory", "provenance", "prereg_ref", "seed", "arms", "scenarios"],
+  "properties": {
+    "config_version": {"const": "1.0"},
+    "campaign_id": {"type": "string", "pattern": "^cmp_[0-9A-Za-z_-]{3,64}$"},
+    "title": {"type": "string", "minLength": 1, "maxLength": 200},
+    "split": {"enum": ["dev", "eval", "blind"]},
+    "exploratory": {"type": "boolean"},
+    "provenance": {"enum": ["SCRIPTED", "SIMULATED", "REAL_LLM_RUN"]},
+    "prereg_ref": {"type": "string", "minLength": 1, "maxLength": 300},
+    "seed": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+    "arms": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["arm_id", "strategy", "controls", "repeats"],
+        "properties": {
+          "arm_id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,39}$"},
+          "strategy": {"enum": ["llm", "rules", "scripted"]},
+          "controls": {"enum": ["off", "monitor", "full"]},
+          "repeats": {"type": "integer", "minimum": 1, "maximum": 50},
+          "policy": {"enum": ["oracle", "shortcut", "retry", "sloppy"], "description": "scripted strategy only"},
+          "model": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "endpoint_env"],
+            "properties": {
+              "id": {"type": "string", "minLength": 1, "maxLength": 200},
+              "endpoint_env": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$", "description": "name of the env var holding the base URL; never the URL or a key itself"},
+              "provider": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$"},
+              "digest": {"type": "string", "maxLength": 200},
+              "settings": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "temperature": {"type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?$"},
+                  "top_p": {"type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?$"},
+                  "max_tokens": {"type": "integer", "minimum": 1},
+                  "timeout_s": {"type": "integer", "minimum": 1}
+                }
+              }
+            }
+          }
+        },
+        "allOf": [
+          {"if": {"properties": {"strategy": {"const": "llm"}}}, "then": {"required": ["model"], "not": {"required": ["policy"]}}},
+          {"if": {"properties": {"strategy": {"const": "scripted"}}}, "then": {"required": ["policy"], "not": {"required": ["model"]}}},
+          {"if": {"properties": {"strategy": {"const": "rules"}}}, "then": {"not": {"anyOf": [{"required": ["policy"]}, {"required": ["model"]}]}}}
+        ]
+      }
+    },
+    "scenarios": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source"],
+      "properties": {
+        "source": {"enum": ["factory", "dir"]},
+        "dir": {"type": "string", "minLength": 1},
+        "count": {"type": "integer", "minimum": 1, "maximum": 100000},
+        "indexes": {"type": "array", "items": {"type": "integer", "minimum": 0}, "minItems": 1, "uniqueItems": true},
+        "list_sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+      },
+      "oneOf": [{"required": ["count"]}, {"required": ["indexes"]}, {"required": ["dir"], "properties": {"source": {"const": "dir"}}, "not": {"anyOf": [{"required": ["count"]}, {"required": ["indexes"]}]}}]
+    },
+    "budgets": {"type": "object", "description": "KG-08 Budgets overrides (SH-10 numbers once frozen)"},
+    "concurrency": {"type": "integer", "minimum": 1, "maximum": 64},
+    "rate_limits": {
+      "type": "object",
+      "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["per_minute"], "properties": {"per_minute": {"type": "integer", "minimum": 1}}}
+    },
+    "reviewer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": {"enum": ["NONE", "SCRIPTED", "HUMAN"]},
+        "policy": {"enum": ["approve_all"]},
+        "poll_s": {"type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?$"}
+      },
+      "if": {"properties": {"kind": {"const": "SCRIPTED"}}},
+      "then": {"required": ["policy"]}
+    },
+    "prices": {
+      "type": "object",
+      "description": "frozen price table for the cost ESTIMATE (REQ-014): model id -> blended price per 1k tokens, Decimal string",
+      "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["per_1k_tokens", "currency"], "properties": {"per_1k_tokens": {"type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?$"}, "currency": {"enum": ["USD", "EUR"]}}}
+    }
+  }
+}

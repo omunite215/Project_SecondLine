@@ -18,7 +18,7 @@ endef
  bootstrap up down ps logs reset db-shell lint test codegen codegen-java codegen-py contracts-check \
  test-ledger test-gateway test-mcp test-policy test-py test-agent test-factory test-eval test-supervisor test-console \
  test-int test-sec test-redteam test-chaos test-load leakage-check refdata-verify \
- factory factory-all run-one pilot campaign analyze replay verify-chain demo-up demo-seed demo-run demo-test
+ factory factory-all run-one pilot campaign analyze replay verify-chain export-receipts demo-up demo-seed demo-run demo-test
 
 help: ## List targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -64,6 +64,7 @@ bootstrap: ## One-time dependency install (OM-01 + KG-01)
 	@java services/gateway/src/main/java/com/secondline/gateway/token/KeyGen.java secrets/gateway-service.jwk
 	@java services/gateway/src/main/java/com/secondline/gateway/token/KeyGen.java secrets/supervisor-service.jwk
 	@java services/gateway/src/main/java/com/secondline/gateway/token/KeyGen.java secrets/receipt-signing.jwk sl-receipt-local-v1
+	@$(PY) scripts/receipt_keys.py secrets/receipt-signing.pub.jwk secrets/receipt-public-keys.json
 	@if [ ! -f .pre-commit-config.yaml ]; then :; elif command -v uv >/dev/null; then uvx pre-commit install --allow-missing-config; else echo "install uv, then: uvx pre-commit install --allow-missing-config"; fi
 up: ## Start profiles, e.g. make up PROFILES="core app" (core app events obs ui chaos)
 	$(need_env)
@@ -92,6 +93,9 @@ codegen-java: ## Java enums (deterministic; committed; CI fails on diff)
 	@python3 scripts/codegen_java.py
 codegen-py: ## Python sl_contracts models
 	$(call todo,KG-01)
+export-receipts: ## One run's receipt chain (JSONL from GENESIS) + checkpoints via the ledger-admin routes, e.g. make export-receipts NS=<ns> RUN=<run> OUT=experiments/runs/<run>/receipts.jsonl
+	@test -n "$(NS)" -a -n "$(RUN)" -a -n "$(OUT)" || { echo "usage: make export-receipts NS=<ns> RUN=<run_id> OUT=<file.jsonl>"; exit 1; }
+	@$(PY) scripts/export_receipts.py --ns "$(NS)" --run "$(RUN)" --out "$(OUT)"
 contracts-check: ## Validate schemas + examples (uv fetches pinned jsonschema/pyyaml; no install needed)
 	@uv run -q --with jsonschema==4.26.0 --with pyyaml==6.0.3 python scripts/contracts_check.py
 test-ledger: ## Ledger unit + property tests

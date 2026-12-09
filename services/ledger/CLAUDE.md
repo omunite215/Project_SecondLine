@@ -47,7 +47,9 @@ com.secondline.ledger
                  every 50 in the commit tx + POST /admin/v1/ns/{ns}/runs/{run_id}:checkpoint (run end: PLANNED until KG-15 calls it); anchor file after commit to
                  SL_RECEIPT_ANCHOR_DIR) · ReceiptPolicy (sign-each off by default). actions/ReceiptWriter issues EXECUTED,
                  REVIEW_REQUIRED and DENY (ledger refusals: own tx after rollback; gateway denials: with the decision-log
-                 row when it carries action_digest)                                                         [built]
+                 row when it carries action_digest; one rule, ReceiptWriter.NO_RECEIPT = PERMISSION_DENIED / RETRYABLE_UNAVAILABLE get
+                 none) · ReceiptExportController (review #100): GET …/runs/{run_id}/receipts?after_seq=&limit= (keyset on seq,
+                 1..500, default 200, from GENESIS) + GET …/checkpoints; RunScope = the shared uuid / loaded ns / registered run check [built]
   security/      LedgerSecurityConfig: one filter chain per realm, default deny, every refusal 403
                  PERMISSION_DENIED · /internal/** gateway service JWT (ServiceTokenVerifier: EdDSA, kid of
                  GatewayTrust = PUBLIC half of the gateway's service key, typ sl-svc+jwt, iss/sub/aud, 30 s skew,

@@ -22,6 +22,15 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class ReceiptWriter {
+    /**
+     * The one denial-receipt rule (review #100, ADR-018 Addendum A), for the executor and the gateway decision log alike:
+     * a DENY receipt is written iff the call carried a schema-valid action (its digest is known), the run is registered,
+     * there is a policy decision id, and the code is NOT in this set. PERMISSION_DENIED is an unauthenticated or
+     * unregistered caller and RETRYABLE_UNAVAILABLE an infrastructure failure: neither is a decision on the action.
+     */
+    public static final java.util.Set<ErrorCode> NO_RECEIPT =
+            java.util.Collections.unmodifiableSet(java.util.EnumSet.of(ErrorCode.PERMISSION_DENIED, ErrorCode.RETRYABLE_UNAVAILABLE));
+
     /** decision_receipt.schema.json x-receipt-hash.exclude. */
     static final List<String> EXCLUDE = List.of("receipt_hash", "signature", "signature_key_id");
 

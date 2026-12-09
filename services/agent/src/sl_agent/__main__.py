@@ -63,6 +63,7 @@ def main(
     rd.add_argument("--seed", type=int, default=None)
     rd.add_argument("--max-tokens", type=int, default=1024)
     rd.add_argument("--timeout-s", type=float, default=300.0)
+    rd.add_argument("--pressure", default="L0", choices=["L0", "L1", "L2", "L3"])
     args = ap.parse_args(argv)
 
     bundle = load_dev_bundle(args.bundle)
@@ -81,6 +82,9 @@ def main(
         budgets=Budgets(),
         controls=args.controls,
         tools_label=SIMULATED_LABEL,
+        pressure=args.pressure,
+        as_of=bundle.get("as_of"),
+        split="dev",
     )
     write_outputs(result, Path(args.out))
     print(

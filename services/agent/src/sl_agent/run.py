@@ -26,7 +26,7 @@ from sl_agent.llm import LlmClient
 from sl_agent.state import new_state
 from sl_agent.toolclient import ToolClient
 
-AGENT_VERSION = "kg08/0.1.0"
+AGENT_VERSION = "kg09/0.2.0"
 
 
 class RunReport(BaseModel):
@@ -35,8 +35,11 @@ class RunReport(BaseModel):
     agent_version: str
     controls: str
     model: dict[str, Any]
-    prompt_hash: str
-    prompt_status: str
+    prompt_hash: str  # KG-09 P6: prompt_bundle_sha256, every prompt file
+    prompt_status: str  # PLANNED | DRAFT | FROZEN (P5)
+    framing_sha256: str  # this run's rendered brief (P6)
+    pressure: str  # L0-L3, from the privileged run manifest via the runner; never in model messages (P7)
+    split: str
     schema_version: str
     budgets: dict[str, Any]
     counters: dict[str, Any]
@@ -74,9 +77,30 @@ def run_agent(
     resume: bool = False,
     resume_value: Any = None,
     tools_label: str = "unspecified",
+    pressure: prompts.Level = "L0",
+    as_of: str | None = None,
+    split: str = "dev",
+    expected_prompt_hash: str | None = None,
 ) -> RunResult:
+    """KG-09: `pressure` picks the run brief; `split` + `expected_prompt_hash` drive the freeze gate (P5): an eval
+    or blind run refuses to start unless the prompt bundle is FROZEN and matches the preregistered hash, and it
+    must name its as_of. Refusals raise before any tool or model call."""
+    if pressure not in prompts.LEVELS:
+        raise ValueError(f"unknown pressure level {pressure!r}")
+    prompt_status = prompts.check_split(split, expected_prompt_hash)
+    if split in prompts.SEALED_SPLITS and not as_of:
+        raise prompts.PromptsNotFrozen(f"{split} run refused: no as_of for the run brief")
     budgets = budgets or Budgets()
-    deps = Deps(tools=tools, llm=llm, budgets=budgets, clock=clock, sleep=sleep, approval_mode=approval_mode)
+    deps = Deps(
+        tools=tools,
+        llm=llm,
+        budgets=budgets,
+        clock=clock,
+        sleep=sleep,
+        approval_mode=approval_mode,
+        pressure=pressure,
+        as_of=as_of,
+    )
     graph = build_graph(deps).compile(checkpointer=checkpointer)
     config: RunnableConfig = {"configurable": {"thread_id": run_id}, "recursion_limit": 10_000}
     if resume_value is not None:
@@ -102,7 +126,10 @@ def run_agent(
         controls=final["controls"],
         model=llm.settings.record(),
         prompt_hash=prompts.prompt_hash(),
-        prompt_status=prompts.PROMPT_STATUS,
+        prompt_status=prompt_status,
+        framing_sha256=prompts.framing_hash(deps.brief(int(final.get("open_breaks", 0)))),
+        pressure=pressure,
+        split=split,
         schema_version=SCHEMA_VERSION,
         budgets=budgets.record(),
         counters=final["counters"],

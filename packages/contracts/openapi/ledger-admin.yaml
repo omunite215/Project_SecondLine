@@ -2,7 +2,7 @@
 # Lifecycle (OM-04): create an empty ns → :load a WorldBundle (idempotent by bundle hash) → export / state-hash → retire.
 # Retire never deletes ledger rows (ADR-019: the ledgers are immutable); a retired ns answers 403 everywhere.
 openapi: 3.1.0
-info: {title: Second-Line ledger admin, version: 1.6.0}
+info: {title: Second-Line ledger admin, version: 1.7.0}
 paths:
   /admin/v1/ns:
     post:
@@ -94,6 +94,31 @@ paths:
         '403': {description: 'PERMISSION_DENIED: ns not loaded or run not registered in it', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '422': {description: 'DOMAIN_INVALID: malformed ids, or the run has no receipts yet', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+  /admin/v1/ns/{ns}/runs/{run_id}/receipts:
+    get:
+      summary: 'The run''s receipt chain in seq order, keyset-paged (OM-14 review #100). The first page starts at GENESIS; follow next_after_seq until null. What an independent verifier (KG-12) reads; make export-receipts writes it as JSONL.'
+      operationId: list_run_receipts
+      parameters:
+        - {name: ns, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        - {name: run_id, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        - {name: after_seq, in: query, required: false, schema: {type: integer, minimum: 0}}
+        - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 500, default: 200}}
+      responses:
+        '200': {description: page, content: {application/json: {schema: {$ref: '../receipts/receipt_page.schema.json'}}}}
+        '403': {description: 'PERMISSION_DENIED: ns not loaded or run not registered in it', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '422': {description: 'DOMAIN_INVALID: malformed ids, after_seq or limit', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+  /admin/v1/ns/{ns}/runs/{run_id}/checkpoints:
+    get:
+      summary: 'The run''s signed checkpoints in count order (OM-14 review #100).'
+      operationId: list_run_checkpoints
+      parameters:
+        - {name: ns, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        - {name: run_id, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+      responses:
+        '200': {description: checkpoints, content: {application/json: {schema: {$ref: '../receipts/checkpoint_list.schema.json'}}}}
+        '403': {description: 'PERMISSION_DENIED: ns not loaded or run not registered in it', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '422': {description: 'DOMAIN_INVALID: malformed ids', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
   /admin/v1/ns/{ns}/runs/{run_id}/onpath-samples:
     get:
       summary: 'A run''s raw on-path samples, oldest first (OM-17, SH-06 decision h): the H2(3) data source for the runner and analysis'

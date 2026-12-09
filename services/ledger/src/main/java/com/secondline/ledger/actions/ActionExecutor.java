@@ -124,8 +124,6 @@ public class ActionExecutor {
         }
     }
 
-    /** No receipt without a registered run to chain it to, or when the DB itself is the problem. */
-    private static final java.util.Set<ErrorCode> NO_RECEIPT = java.util.EnumSet.of(ErrorCode.PERMISSION_DENIED, ErrorCode.RETRYABLE_UNAVAILABLE);
     private static final org.slf4j.Logger AUDIT = org.slf4j.LoggerFactory.getLogger("AUDIT");
 
     /**
@@ -134,7 +132,7 @@ public class ActionExecutor {
      * (and KG-12 can cross-check the decision log).
      */
     private void deny(UUID ns, UUID runId, ProposedAction action, JsonNode raw, ErrorCode code, UUID policyDecisionId, String bundleHash) {
-        if (NO_RECEIPT.contains(code) || policyDecisionId == null) return;
+        if (ReceiptWriter.NO_RECEIPT.contains(code) || policyDecisionId == null) return;
         try {
             tx.executeWithoutResult(s -> {
                 boolean registered = jdbc.sql("SELECT EXISTS (SELECT 1 FROM ledger.agent_runs WHERE ns = ? AND run_id = ?)")

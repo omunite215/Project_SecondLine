@@ -25,7 +25,7 @@ The verifier must report the A3 and A4 residue as a limitation, never as "verifi
   - **Checkpoints, always.** One every 50 receipts per chain, and one at run end.
   - Per-receipt `signature` stays optional, off by default (ADR-012 "as time allows").
   - A checkpoint is `{checkpoint_version, chain_scope, count, last_receipt_hash, issued_at, signature_key_id, signature}`. It gets a new contract schema in part 2.
-- **Algorithm:** Option 1. Ed25519 (RFC 8032) over the UTF-8 bytes of the hash string: `receipt_hash` for receipts, and for checkpoints the sha256 of the checkpoint's JCS minus `signature`. The signature is base64url without padding.
+- **Algorithm:** Option 1. Ed25519 (RFC 8032) over the UTF-8 bytes of the hash string: `receipt_hash` for receipts, and for checkpoints the sha256 of the checkpoint's JCS minus `signature`. The signature is base64url without padding, in its one canonical spelling: a verifier refuses padding, non-alphabet characters and non-zero trailing bits (BAD_SIGNATURE), since lenient decoders accept several spellings of one signature (SH-08 part 2 `receipt_signature_tamper` vectors).
 - **Chain scope:** one chain per ledger namespace (ADR-015). `chain_scope` is the namespace id, which never reveals the split (ADR-015 ID rules).
 - **Keys:**
   - `signature_key_id` = `sl-receipt-<env>-v<N>`.

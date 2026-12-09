@@ -32,3 +32,5 @@ canary	services/gateway/src/test/java/com/secondline/gateway/observe/OM_17_Traci
 truth-field	services/gateway/src/test/java/com/secondline/gateway/observe/OM_17_TracingExportTest.java	asserts inbound baggage naming root_cause is dropped (untrusted trace context)
 canary	services/gateway/src/test/java/com/secondline/gateway/pipeline/OM_05_PipelineTest.java	asserts error bodies never echo request text that carries a canary
 truth-field	services/gateway/src/test/java/com/secondline/gateway/pipeline/OM_05_PipelineTest.java	asserts a ledger response carrying root_cause fails closed and never reaches the agent
+canary	tests/kit/test_om_23_demo.py	demo test regex asserts fixtures and the recorded trace carry no canary prefix (OM-23 T-UI-02)
+truth-field	tests/kit/test_om_23_demo.py	demo test regex asserts fixtures and the recorded trace name no truth field (OM-23 T-UI-02)

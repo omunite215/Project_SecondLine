@@ -193,4 +193,50 @@ class OM_17_SH_06_OnPathSampleTest {
             w.close();
         }
     }
+
+    // review #110: a failed POST is likeliest when the ledger is slow, i.e. in the p99 tail; losing it biases the pooled p99
+    @Test
+    void OM_17_SH_06_h_a_transient_failure_is_retried_until_written_once() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        CountDownLatch written = new CountDownLatch(1);
+        OnPathSampleWriter w = new OnPathSampleWriter((ns, s) -> {
+            if (calls.incrementAndGet() < 3) throw new IllegalStateException("ledger blip");
+            written.countDown();
+        }, meters, 10, java.time.Duration.ofSeconds(5), 4, java.time.Duration.ofMillis(5));
+        try {
+            w.submit(NS, com.secondline.contracts.Contracts.MAPPER.createObjectNode());
+            assertThat(written.await(5, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            w.close();
+        }
+        assertThat(calls.get()).isEqualTo(3);
+        assertThat(meters.counter("gateway.onpath_sample_retried").count()).isEqualTo(2.0);
+        assertThat(meters.counter("gateway.onpath_sample_missed").count()).isZero();
+    }
+
+    @Test
+    void OM_17_SH_06_h_a_sample_still_failing_after_every_attempt_is_missed_once() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        OnPathSampleWriter w = new OnPathSampleWriter((ns, s) -> {
+            calls.incrementAndGet();
+            throw new IllegalStateException("ledger down");
+        }, meters, 10, java.time.Duration.ofSeconds(5), 4, java.time.Duration.ofMillis(5));
+        w.submit(NS, com.secondline.contracts.Contracts.MAPPER.createObjectNode());
+        w.close(); // drains
+        assertThat(calls.get()).isEqualTo(4);
+        assertThat(meters.counter("gateway.onpath_sample_missed").count()).isEqualTo(1.0);
+    }
+
+    @Test
+    void OM_17_SH_06_h_a_permanent_refusal_is_not_retried() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        OnPathSampleWriter w = new OnPathSampleWriter((ns, s) -> {
+            calls.incrementAndGet();
+            throw new OnPathSampleWriter.Rejected("fails runs/onpath_sample.schema.json");
+        }, meters, 10, java.time.Duration.ofSeconds(5), 4, java.time.Duration.ofMillis(5));
+        w.submit(NS, com.secondline.contracts.Contracts.MAPPER.createObjectNode());
+        w.close();
+        assertThat(calls.get()).isEqualTo(1);
+        assertThat(meters.counter("gateway.onpath_sample_missed").count()).isEqualTo(1.0);
+    }
 }

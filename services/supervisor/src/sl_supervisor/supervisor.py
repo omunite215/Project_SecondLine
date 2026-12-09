@@ -1,7 +1,11 @@
 """The supervisor loop (KG-11; §8 detective monitors, ADR-004: halts FUTURE actions, never undoes commits).
 
-process(envelope) → alerts. Dedupe by event_id; status per (invariant, subject); an alert only on a change to
-violated; on an alert, halt the run once (monitor / full conditions only, ADR-014) and write an incident record.
+process(envelope, ns) → alerts. `ns` comes from the Kafka record's `sl-ns` header (Om's decision on #99: the
+envelope keeps spec §12's field list, byte-identical across namespaces, so replay into a fresh ns works); a missing
+ns raises MissingNamespace before any state change.
+
+Dedupe by event_id; status per (invariant, subject); an alert only on a change to violated; on an alert, halt
+the run once (monitor / full conditions only, ADR-014) and write an incident record.
 
 Each event is all-or-nothing (review #58 item 1): checks run, then the halt; only when both succeed are `seen`,
 the alert status, incidents and metrics committed. If the ledger read or the halt raises, the event's state
@@ -17,7 +21,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
-from sl_supervisor.events import EVENT_TYPES, Event, ts
+from sl_supervisor.events import EVENT_TYPES, Event, MissingNamespace, ts
 from sl_supervisor.invariants import Status, i9_suspense, i10_transitions, i11_freshness, i12_sequence
 from sl_supervisor.ledger import LedgerReader
 from sl_supervisor.state import RunState
@@ -75,7 +79,11 @@ class Supervisor:
         }
         self.unknown_types: set[str] = set()
 
-    def process(self, envelope: dict[str, Any]) -> list[Alert]:
+    def process(self, envelope: dict[str, Any], ns: str | None) -> list[Alert]:
+        if not ns:  # fail closed up front: a record without its namespace header is malformed, halt or not
+            raise MissingNamespace("Kafka record has no sl-ns header; dead-letter it (KG-11 S8)")
+        if "ns" in envelope:  # the envelope is additionalProperties:false and never carries ns (#99)
+            raise ValueError("envelope must not carry ns; it travels in the sl-ns header")
         e = Event.from_envelope(envelope)
         st = self.runs.setdefault(e.run_id, RunState())
         if e.event_id in st.seen:
@@ -100,9 +108,7 @@ class Supervisor:
             ]
             halt_now = bool(alerts) and self.condition in HALTING_CONDITIONS and not st.halted
             if halt_now:
-                if not e.ns:  # the halt route needs the namespace: fail closed (no ack) rather than drop it
-                    raise ValueError("cannot halt: envelope has no ns (KG-11 S7; Om adds it in OM-13)")
-                self.halt_sink.halt(e.ns, e.run_id, f"{alerts[0].invariant}: {alerts[0].detail}")
+                self.halt_sink.halt(ns, e.run_id, f"{alerts[0].invariant}: {alerts[0].detail}")
         except Exception:
             if snap_break is None:
                 st.breaks.pop(e.aggregate_id, None)

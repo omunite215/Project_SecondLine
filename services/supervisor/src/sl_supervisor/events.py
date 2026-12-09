@@ -28,6 +28,15 @@ _REQUIRED = (
 )
 
 
+class MissingNamespace(ValueError):
+    """The Kafka record carried no `sl-ns` header (Om's decision on #99: ns is header-only, never in the envelope).
+
+    Raised before any state change and identically on every redelivery, so the S8 adapter must not loop on it:
+    dead-letter the record, count `supervisor.missing_ns` and alert. A run with dead-lettered events has no live
+    supervisor for them and is excluded from monitor/full results (ADR-014 Addendum B), never counted as clean.
+    """
+
+
 def ts(s: str) -> datetime:
     return datetime.fromisoformat(s.replace("Z", "+00:00"))
 
@@ -43,7 +52,6 @@ class Event:
     aggregate_id: str
     aggregate_version: int
     transaction_id: str | None
-    ns: str | None = None  # review #58 item 4: Om adds `ns` to the envelope (contracts minor, OM-13); needed to halt
 
     @classmethod
     def from_envelope(cls, e: dict[str, Any]) -> Event:
@@ -60,7 +68,6 @@ class Event:
             e["aggregate_id"],
             int(e["aggregate_version"]),
             e.get("transaction_id"),
-            e.get("ns"),
         )
 
     @property

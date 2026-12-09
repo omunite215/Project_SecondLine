@@ -23,7 +23,7 @@ com.secondline.gateway
              counter {tool, decision, error_code, controls, stage} in ToolPipeline; LedgerClient forwards only `traceparent`
              · SH-06 (c)+(h): `gateway.ledger.call` {tool, kind, status} in LedgerClient; OnPathContext (per-request
              ledger/decision-log nanos, verified run) → one raw sample per verified call → OnPathSampleWriter (bounded
-             queue, off-thread; `gateway.onpath_sample_dropped` / `_missed`, never changes a response)
+             queue, off-thread; 5xx/IO retried with backoff (`_retried`), idempotent by request_id; `gateway.onpath_sample_dropped` / `_missed`, never changes a response)
   config/    GatewayConfig wiring; gateway.* properties in application.yml
 ```
 ## Commands

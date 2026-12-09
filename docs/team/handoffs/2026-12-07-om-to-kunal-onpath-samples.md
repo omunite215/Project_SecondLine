@@ -24,12 +24,26 @@
 - Page the admin route per run and pool every `onpath_ms` across runs for the exact p99. The histogram is for dashboards
   only, as decision (h) says.
 - Join to decisions on `request_id`.
-- Gateway overhead = `onpath_ms − ledger_ms`.
+- Gateway overhead = `onpath_ms − ledger_ms`. Under (c) as signed, this overhead **includes** `decision_log_ms` and the
+  `policy_context` and `run_state` ledger calls (only read/postAction are in `ledger_ms`). Their times are on
+  `gateway.ledger.call{kind}` if you want them apart.
 
 **Completeness**: samples are written off the request thread, through a bounded queue (10k).
 - A full queue → `gateway.onpath_sample_dropped`.
-- A failed write (schema or ledger) → `gateway.onpath_sample_missed`.
-- Neither changes a response. Report both counters, plus samples vs decision entries per run, next to H2(3).
+- A 5xx or unreachable ledger is retried with exponential backoff: 5 attempts, waits of 100/200/400/800 ms,
+  `gateway.onpath_sample_retried`. This is safe because the write is idempotent by `request_id`. It matters because a
+  failed write is likeliest when the ledger is slow, i.e. in the p99 tail (review #110).
+- A schema failure or a 4xx is not retried. That, or a write still failing after the last attempt, →
+  `gateway.onpath_sample_missed` plus an audit log line.
+- None of these changes a response.
+
+**Run inclusion rule (fail closed; proposed prereg wording for (h), for you to sign).** The counters are untagged and
+only exported with the obs profile, so the rule doesn't rest on them:
+> For each run, the analysis joins its on-path samples (ledger-admin `…/onpath-samples`) to its decision-log entries
+> on `request_id`, counting only entries that carry a `request_id`. A run is complete iff the two `request_id` sets are
+> equal. An incomplete run (a missing sample, or a sample without a decision entry) is flagged and excluded from the
+> H2(3) pooled p99. The analysis output lists the excluded run_ids and reports their count and the number of
+> missing samples next to H2(3). A non-zero count is never silently dropped.
 
 **Not sampled**:
 - calls without a verified run (token-denied: no run, no decision entry);

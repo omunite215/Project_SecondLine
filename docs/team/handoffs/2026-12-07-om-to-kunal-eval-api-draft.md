@@ -24,3 +24,11 @@
 4. **Auth on the eval API.** The skeleton has none. The console calls it server-side. Do you want a bearer token (same realm as review?) before KG-21 ships?
 5. **Archived-run replay.** This is U10. The draft replays only GRADED runs.
 6. **Denominators and the pass^5 estimator.** These are U6. The schema only carries n_scenarios and n_runs.
+
+## Changes from review #108 (2026-12-09)
+- **Held-out gate (blocking).** `GET /v1/runs/{run_id}` and `GET /v1/runs/{run_id}/grade` now answer 409 STATE_CONFLICT for a run of an eval or blind campaign until that campaign is ANALYZED, the option you preferred. The runner (KG-15) records grades through the grader (KG-06) directly and doesn't read them back here. Dev runs are unchanged.
+- **Export.** For an eval/blind campaign, `/export` reports NOT_READY and `/export.zip` answers 409 until ANALYZED.
+- **CIs.** Each metric carries both `ci_low` and `ci_high` (`dependentRequired` both ways) or a `no_ci_reason`, never both. `eval_metric_ci_unlabelled` now has provenance, so it fails only for the CI (kit test pins it).
+- **Replay jobs.** `snapshot_verified` and `diff` are required once COMPLETED and absent while QUEUED or RUNNING. FAILED may carry what was computed.
+- **Exploratory.** One place only: a required campaign boolean `exploratory`. EXPLORATORY is gone from the provenance enum, because a REAL_LLM_RUN can be exploratory. The console still shows the EXPLORATORY label from the flag.
+- **Blind titles.** A blind campaign's title must match `^Blind campaign [1-9][0-9]{0,5}$`. Eval and dev titles stay free text.

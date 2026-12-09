@@ -27,7 +27,7 @@ import org.testcontainers.kafka.KafkaContainer;
  * OM-18 chaos (§12 rows "consumer outage/backlog" (broker side) and "restart between commit and publish"; T-SWE-03,
  * T-SWE-05), SIMULATED: the real broker container is frozen (docker pause) while the ledger keeps committing.
  * Commits never wait on Kafka; the backlog waits (nothing stamped, nothing lost); after the broker returns, the SAME
- * producer drains it and every run's events arrive in commit order.
+ * producer drains it and every break's events arrive in commit order (key ns:aggregate_id, review #99).
  */
 class OM_18_BrokerOutageChaosTest {
     static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.4.0").withEnv("KAFKA_HEAP_OPTS", "-Xmx384m -Xms128m");
@@ -70,9 +70,10 @@ class OM_18_BrokerOutageChaosTest {
                 assertThat(OM_13_OutboxRelayTest.pending(during[0])).isEqualTo("0");
                 assertThat(relay.currentBackoff()).isZero();
 
-                Map<String, List<String>> byRun = consume(5);
-                assertThat(byRun.get(before[1].toString())).as("run 1 in commit order").containsExactlyElementsOf(ids(before[0]));
-                assertThat(byRun.get(during[1].toString())).as("run 2 in commit order").containsExactlyElementsOf(ids(during[0]));
+                // ledger.events is keyed ns:aggregate_id (review #99): order holds per break, in commit order
+                Map<String, List<String>> expected = byKey(before[0]);
+                expected.putAll(byKey(during[0]));
+                assertThat(consume(5)).as("every break's events, in commit order, once").isEqualTo(expected);
             } finally {
                 if (Boolean.TRUE.equals(docker.inspectContainerCmd(KAFKA.getContainerId()).exec().getState().getPaused())) {
                     docker.unpauseContainerCmd(KAFKA.getContainerId()).exec();
@@ -81,13 +82,19 @@ class OM_18_BrokerOutageChaosTest {
         }
     }
 
-    static List<String> ids(UUID ns) throws Exception {
-        return OM_13_OutboxRelayTest.committedIds(ns).stream().map(UUID::toString).toList();
+    /** The committed outbox rows of one ns as the topic should hold them: by record key ns:aggregate_id, in seq order. */
+    static Map<String, List<String>> byKey(UUID ns) {
+        Map<String, List<String>> out = new LinkedHashMap<>();
+        org.springframework.jdbc.core.simple.JdbcClient.create(com.secondline.ledger.LedgerDb.app())
+                .sql("SELECT ns::text || ':' || aggregate_id, event_id::text FROM ledger.outbox_events WHERE ns = ? ORDER BY seq").param(ns)
+                .query((rs, i) -> new String[] {rs.getString(1), rs.getString(2)}).list()
+                .forEach(r -> out.computeIfAbsent(r[0], k -> new ArrayList<>()).add(r[1]));
+        return out;
     }
 
-    /** event_ids by record key (run_id), in topic order; at-least-once, so a duplicate would show up here. */
+    /** event_ids by record key (ns:aggregate_id), in topic order; at-least-once, so a duplicate would show up here. */
     static Map<String, List<String>> consume(int n) {
-        Map<String, List<String>> byRun = new LinkedHashMap<>();
+        Map<String, List<String>> got = new LinkedHashMap<>();
         List<String> all = new ArrayList<>();
         try (KafkaConsumer<String, byte[]> c = new KafkaConsumer<>(Map.of(
                 ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers(),
@@ -99,11 +106,11 @@ class OM_18_BrokerOutageChaosTest {
                 c.poll(Duration.ofMillis(500)).forEach(r -> {
                     String id = CanonicalJson.parse(new String(r.value(), StandardCharsets.UTF_8)).get("event_id").asText();
                     all.add(id);
-                    byRun.computeIfAbsent(r.key(), k -> new ArrayList<>()).add(id);
+                    got.computeIfAbsent(r.key(), k -> new ArrayList<>()).add(id);
                 });
             }
         }
         assertThat(all).as("each event once (the relay stamped after the ack; no republish here)").hasSize(n).doesNotHaveDuplicates();
-        return byRun;
+        return got;
     }
 }

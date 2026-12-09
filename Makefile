@@ -126,8 +126,8 @@ test-py: ## All Python suites (quiet)
 	@$(UV) run pytest $(PY_TESTS)
 lint-py: ## ruff + mypy over the Python workspace
 	@$(UV) run ruff check . && $(UV) run ruff format --check . && $(UV) run mypy
-test-agent: ## Agent tests
-	$(call todo,KG-08)
+test-agent: ## Agent tests (KG-08: fakes only; the live MCP contract test skips without the stack)
+	@$(UV) run pytest services/agent/tests
 test-factory: ## Factory tests
 	$(call todo,KG-03)
 test-eval: ## Grader / runner / stats tests

@@ -92,7 +92,11 @@ public final class ReceiptSigner {
 
     public boolean verify(String hashString, String signature) {
         try {
-            new Ed25519Verify(publicKey).verify(Base64.getUrlDecoder().decode(signature), hashString.getBytes(StandardCharsets.UTF_8));
+            byte[] sig = Base64.getUrlDecoder().decode(signature);
+            // one signature, one spelling (ADR-018 base64url, no padding): the JDK decoder accepts padding and
+            // non-zero trailing bits, so a non-canonical spelling is refused here (SH-08 part 2 vectors)
+            if (!B64U.encodeToString(sig).equals(signature)) return false;
+            new Ed25519Verify(publicKey).verify(sig, hashString.getBytes(StandardCharsets.UTF_8));
             return true;
         } catch (GeneralSecurityException | IllegalArgumentException e) {
             return false;

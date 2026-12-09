@@ -272,7 +272,7 @@ export interface components {
             /** @description OPA bundle that decided (full only); absent in off/monitor, where OPA isn't called (ADR-014, OM-08 D6). */
             policy_bundle_hash?: components["schemas"]["sha256_ref"];
             /**
-             * @description VALID: I3 ran and passed (full). NOT_CHECKED: off/monitor, where I3 does not run (ADR-014, OM-08 D7(e)); never evidence of a check.
+             * @description VALID: I3 ran and passed (full). NOT_CHECKED: no I3 verdict on this receipt: off/monitor, where I3 does not run (ADR-014, OM-08 D7(e)), or a DENY whose refusal was not an I3 finding (the rolled-back transaction's verdict is not carried over); never evidence of a check.
              * @enum {unknown}
              */
             evidence_validation: "VALID" | "NOT_CHECKED" | "EVIDENCE_STALE" | "INSUFFICIENT_EVIDENCE" | "INVALID";

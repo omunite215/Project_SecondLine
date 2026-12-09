@@ -7,7 +7,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from . import decision_log_entry
 
 
-class ARunSMostRecentActionDecisions20RunWideWithBreakIdAlso20ForThatBreakPlusItsLatestDenyAndReviewRequiredNewestFirstOm10PolicyContext(BaseModel):
+class ARunSMostRecentActionDecisions20RunWideWithBreakIdAlso20ForThatBreakPlusItsLatestDenyAndReviewRequiredNewestFirstOm10PolicyContext(
+    BaseModel
+):
     model_config = ConfigDict(
         extra='forbid',
     )

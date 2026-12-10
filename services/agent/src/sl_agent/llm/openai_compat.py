@@ -29,6 +29,8 @@ def strip_reasoning(text: str) -> str:
 
 
 class OpenAICompatLlm:
+    usage_status = "REAL LLM RUN (endpoint-reported usage)"
+
     def __init__(
         self,
         settings: LlmSettings,

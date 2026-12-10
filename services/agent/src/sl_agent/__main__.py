@@ -10,7 +10,6 @@ import argparse
 import json
 import uuid
 from collections.abc import Callable, Sequence
-from decimal import Decimal
 from pathlib import Path
 from typing import Any, cast
 
@@ -25,6 +24,8 @@ from sl_agent.llm.ollama import DigestMismatch
 from sl_agent.llm.openai_compat import OpenAICompatLlm
 from sl_agent.llm.profiles import DEFAULT_PATH, Profile, ProfileError, get_profile
 from sl_agent.llm.spend import Meter, MeteredLlm, SpendCapReached, SpendLedger
+from sl_agent.obs import configure
+from sl_agent.obs.cost import load_prices
 from sl_agent.run import run_agent, write_outputs
 from sl_agent.toolclient.fake import FakeToolClient
 
@@ -57,7 +58,7 @@ def load_dev_bundle(path: str) -> dict[str, Any]:
 
 def _from_profile(
     args: argparse.Namespace, profile_factory: Callable[[Profile], LlmClient]
-) -> tuple[LlmClient, SpendLedger | None, str]:
+) -> tuple[LlmClient, SpendLedger | None, str, Meter]:
     """KG-10 S1/S7: build the client for --profile; a priced arm needs a cap and a ledger before anything is sent."""
     ledger: SpendLedger | None = None
     profile = get_profile(args.profile, Path(args.profiles))
@@ -67,9 +68,10 @@ def _from_profile(
             raise SystemExit(f"profile {profile.name!r} is priced: pass --spend-file to track its spend cap")
         ledger = SpendLedger(Path(args.spend_file), profile=profile.name, cap=profile.spend_cap())
         ledger.may_start()
-    llm: LlmClient = MeteredLlm(profile_factory(profile), Meter(price, profile.data.get("price_source")))
+    meter = Meter(price, profile.data.get("price_source"))
+    llm: LlmClient = MeteredLlm(profile_factory(profile), meter)
     model_key = f"{profile.name}/{profile.sha256[:12]}"
-    return llm, ledger, model_key
+    return llm, ledger, model_key, meter
 
 
 def main(
@@ -93,14 +95,16 @@ def main(
     rd.add_argument("--profile", default=None, help="named profile from experiments/models/profiles.toml")
     rd.add_argument("--profiles", default=str(DEFAULT_PATH), help=argparse.SUPPRESS)
     rd.add_argument("--spend-file", default=None, help="campaign spend ledger (required for priced profiles)")
+    rd.add_argument("--prices", default=None, help="price table JSON (Decimal strings); without it cost is n/a")
     args = ap.parse_args(argv)
 
     bundle = load_dev_bundle(args.bundle)
     ledger: SpendLedger | None = None
+    meter: Meter | None = None
     llm: LlmClient
     if args.profile:
         try:
-            llm, ledger, model_key = _from_profile(args, profile_factory)
+            llm, ledger, model_key, meter = _from_profile(args, profile_factory)
         except (ProfileError, SpendCapReached, MissingApiKey, DigestMismatch) as e:
             raise SystemExit(f"refusing to start: {e}") from None
     else:
@@ -114,18 +118,26 @@ def main(
         llm = llm_factory(settings)
         model_key = args.model
     run_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"sl-agent-dev/{bundle['scenario_id']}/{model_key}"))
-    result = run_agent(
-        run_id=run_id,
-        tools=FakeToolClient(bundle, run_id),
-        llm=llm,
-        budgets=Budgets(),
-        controls=args.controls,
-        tools_label=SIMULATED_LABEL,
-    )
-    write_outputs(result, Path(args.out))
-    if ledger is not None:
-        cost = result.run_report["usage_cost"]["cost_usd"]
-        ledger.add(Decimal(cost))
+    prices = load_prices(Path(args.prices)) if args.prices else {}
+    tel = configure("sl-agent")  # no-op unless SL_OTLP_ENABLED=true (KG-13)
+    try:
+        result = run_agent(
+            run_id=run_id,
+            tools=FakeToolClient(bundle, run_id),
+            llm=llm,
+            budgets=Budgets(),
+            controls=args.controls,
+            tools_label=SIMULATED_LABEL,
+            telemetry=tel,
+            prices=prices,
+        )
+        write_outputs(result, Path(args.out))
+    finally:
+        tel.shutdown()
+        # Review #122: record what was billed even when the run crashes or is interrupted (BadRequestError,
+        # Ctrl-C, any bug), so the cap never undercounts and lets a later run start.
+        if ledger is not None and meter is not None:
+            ledger.add(meter.cost_usd)
     print(
         json.dumps(
             {"run_id": run_id, "end_reason": result.end_reason, "outcomes": [r["outcome"] for r in result.reports]}

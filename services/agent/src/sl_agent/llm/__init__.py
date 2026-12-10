@@ -50,12 +50,16 @@ class LlmReply:
 
 class LlmClient(Protocol):
     settings: LlmSettings
+    # KG-13: a client may set `usage_status` (where its token usage comes from); run_agent records it with the
+    # cost, and a client without one is labelled VERIFY.
 
     def complete(self, messages: list[dict[str, str]], schema: dict[str, Any], name: str) -> LlmReply: ...
 
 
 class FakeLlm:
     """Scripted replies for tests: a dict/list is returned as JSON text, a str verbatim, an Exception raised."""
+
+    usage_status = "SIMULATED (FakeLlm token estimate: characters/4)"
 
     def __init__(self, replies: list[Any], settings: LlmSettings | None = None) -> None:
         self.replies = list(replies)

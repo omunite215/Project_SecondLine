@@ -14,7 +14,7 @@ channel: one JSON-schema structured output per step (`output_config.format`), va
 - **No server-side model fallback.** A refusal is recorded (`stop_reason`, category) and the step fails schema
   validation like any unusable answer. A silent switch to another model would mix two models in one arm.
 - **Retries are infrastructure only:** 429 (after `retry-after`), 5xx/overloaded, timeouts and connection errors,
-  with the same request. A provider spend-limit 429 is not retried. 4xx errors are our bug and propagate.
+  with the same request. A provider spend limit (429 or 402) is not retried. 4xx errors are our bug and propagate.
 """
 
 from __future__ import annotations
@@ -35,6 +35,16 @@ _RETRYABLE: tuple[type[BaseException], ...] = (
     anthropic.InternalServerError,  # includes overloaded (529), 503, 504
     anthropic.RequestTimeoutError,
     anthropic.APIConnectionError,  # includes APITimeoutError
+)
+
+
+# Provider spend limits are billing stops, not outages: never retried (a retry can't succeed and only adds load).
+# Matched by type, not class name (review #122). Two are 429s (RateLimitError subclasses, so they must be checked
+# before the retry branch), one is a 402.
+_SPEND_LIMIT: tuple[type[BaseException], ...] = (
+    anthropic.EnforcedSpendLimitReachedError,
+    anthropic.ContractSpendLimitReachedError,
+    anthropic.LinkedOrganizationSpendLimitReachedError,
 )
 
 
@@ -96,10 +106,10 @@ class AnthropicLlm:
             self._bucket.wait()
             try:
                 resp = self._client.messages.create(**kwargs)
+            except _SPEND_LIMIT as e:
+                raise ModelUnavailable(f"provider spend limit: {type(e).__name__}") from e
             except _RETRYABLE as e:
                 errors.append(f"{type(e).__name__}: {getattr(e, 'status_code', '')}"[:200])
-                if "SpendLimit" in type(e).__name__:
-                    raise ModelUnavailable(f"provider spend limit: {type(e).__name__}") from e
                 if attempt <= s.max_retries:
                     self._sleep(_retry_after(e) or min(2.0 ** (attempt - 1), 8.0))
                     continue

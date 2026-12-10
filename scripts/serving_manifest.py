@@ -55,7 +55,7 @@ def build(sbatch: str, job_log: str, models: dict[str, object], sif_sha256: str)
         raise ValueError(f"vLLM serves {served}, not {f['MODEL']}")
     return {
         "manifest": "sl-serving/1",
-        "label": "REAL (copied from the Explorer job; not checked by Claude)",
+        "label": "VERIFY (copied from the Explorer job; not checked by Claude)",
         "model": f["MODEL"],
         "weights_revision": f["REVISION"],
         "tool_call_parser": f["PARSER"],

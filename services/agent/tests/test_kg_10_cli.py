@@ -119,6 +119,65 @@ def test_KG_10_spend_cap_stops_new_runs_not_the_current_one(tmp_path):
         main(args, profile_factory=lambda p: pytest.fail("no client may be built"))
 
 
+class Boom(RuntimeError):
+    pass
+
+
+@pytest.mark.parametrize("exc", [Boom("crash mid-run"), KeyboardInterrupt()])
+def test_KG_10_spend_is_recorded_when_the_run_crashes(tmp_path, exc):
+    """Review #122 must-fix: tokens already billed count against the cap even if the run dies mid-way, so the
+    cap can't undercount and let later runs start."""
+    spend = tmp_path / "spend.json"
+    args = [
+        "run-dev",
+        "--bundle",
+        BUNDLE,
+        "--out",
+        str(tmp_path / "o"),
+        "--profile",
+        "frontier",
+        "--profiles",
+        str(profiles(tmp_path, cap="10")),
+        "--spend-file",
+        str(spend),
+    ]
+    replies = [DONE, exc]  # one billed call, then the run dies
+    with pytest.raises(type(exc)):
+        main(args, profile_factory=lambda p: FakeLlm(replies, settings=p.settings()))
+    led = json.loads(spend.read_text())
+    assert Decimal(led["spent_usd"]) > 0 and led["runs"] == 1
+
+
+def test_KG_10_usage_cost_survives_the_kg13_instrumentation(tmp_path):
+    """Review #122: run_agent wraps the client in KG-13's InstrumentedLlm; the KG-10 meter and the client's
+    usage status must survive the wrapping, and both cost blocks must agree on tokens."""
+    bundle = json.loads(Path(BUNDLE).read_text())
+    rc = main(
+        [
+            "run-dev",
+            "--bundle",
+            BUNDLE,
+            "--out",
+            str(tmp_path / "o"),
+            "--profile",
+            "frontier",
+            "--profiles",
+            str(profiles(tmp_path, cap="10")),
+            "--spend-file",
+            str(tmp_path / "s.json"),
+        ],
+        profile_factory=lambda p: FakeLlm(scripted(bundle), settings=p.settings()),
+    )
+    assert rc == 0
+    report = json.loads((tmp_path / "o" / "run_report.json").read_text())
+    usage, cost = report["usage_cost"], report["cost"]
+    assert usage is not None and usage["calls"] == 3 and Decimal(usage["cost_usd"]) > 0
+    assert cost["status"].startswith("SIMULATED")  # FakeLlm's label, not "VERIFY (unknown usage source)"
+    assert (usage["prompt_tokens"], usage["completion_tokens"]) == (cost["prompt_tokens"], cost["completion_tokens"])
+    spent = json.loads((tmp_path / "s.json").read_text())["spent_usd"]
+    assert Decimal(spent) == Decimal(usage["cost_usd"])
+
+
 def test_KG_10_model_outage_marks_infra_failure(tmp_path):
     rc = main(
         [

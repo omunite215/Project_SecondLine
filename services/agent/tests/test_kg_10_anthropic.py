@@ -103,6 +103,28 @@ def test_KG_10_persistent_outage_is_model_unavailable():
         client([httpx2.Response(500, json=err) for _ in range(3)], log).complete(MSGS, SCHEMA, "decide")
 
 
+@pytest.mark.parametrize(
+    ("status", "kind"),
+    [
+        (429, "enforced_spend_limit_reached"),
+        (429, "contract_spend_limit_reached"),
+        (402, "linked_organization_spend_limit_reached"),
+    ],
+)
+def test_KG_10_provider_spend_limit_is_not_retried(status, kind):
+    """Review #122: a provider spend limit is matched by exception type (not class name) and never retried; it
+    is an infrastructure stop (ModelUnavailable), so the run is excluded, never graded."""
+    log: list[httpx2.Request] = []
+    sleeps: list[float] = []
+    # The SDK picks the typed class from `error.details.error_code` (anthropic 2.14 `_error_classes`).
+    base = "rate_limit_error" if status == 429 else "payment_required_error"
+    err = {"type": "error", "error": {"type": base, "message": "limit reached", "details": {"error_code": kind}}}
+    responses = [httpx2.Response(status, json=err) for _ in range(3)]
+    with pytest.raises(ModelUnavailable, match="spend limit"):
+        client(responses, log, sleeps).complete(MSGS, SCHEMA, "decide")
+    assert len(log) == 1 and sleeps == []
+
+
 def test_KG_10_bad_request_is_our_bug_and_not_retried():
     import anthropic
 

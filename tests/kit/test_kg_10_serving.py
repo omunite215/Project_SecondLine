@@ -73,6 +73,8 @@ class Serving(unittest.TestCase):
         self.assertEqual(doc["weights_revision"], "0123456789abcdef0123456789abcdef01234567")
         self.assertEqual(doc["slurm"], {"job_id": "123", "node": "c2001", "partition": "gpu", "gres": "gpu:a100:1"})
         self.assertEqual(doc["vllm"], {"max_model_len": "16384", "seed": "0"})
+        # Review #122: only the project's status labels (SCRIPTED/SIMULATED/REAL LLM RUN/VERIFY/PLANNED).
+        self.assertTrue(doc["label"].startswith("VERIFY "), doc["label"])
 
     def test_KG_10_serving_manifest_refuses_placeholder_mismatch_or_bad_hash(self):
         mod = _manifest_mod()

@@ -141,6 +141,11 @@ class MeteredLlm:
     def __init__(self, inner: LlmClient, meter: Meter) -> None:
         self.inner, self.meter = inner, meter
         self.settings: LlmSettings = inner.settings
+        # KG-13: keep the inner client's usage source (SIMULATED / REAL LLM RUN) visible to run_agent; without it
+        # the run's cost block would fall back to "VERIFY (unknown usage source)".
+        status = getattr(inner, "usage_status", None)
+        if status is not None:
+            self.usage_status: str = status
 
     def complete(self, messages: list[dict[str, str]], schema: dict[str, Any], name: str) -> LlmReply:
         reply = self.inner.complete(messages, schema, name)

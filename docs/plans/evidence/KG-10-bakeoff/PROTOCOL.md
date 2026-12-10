@@ -28,7 +28,7 @@ Pick the campaign models (open-weight arm and frontier arm) on feasibility and c
 - Controls `off`.
 - Tools: SIMULATED (FakeToolClient over the dev bundle), or the live stack if #80 and #61 are on main. The label goes on every row.
 - One `run-dev --profile <name>` per run. Everything is kept: `run_report.json` and `trace.jsonl` per run, under `runs/<profile>/<scenario>/<repeat>/`.
-- **Retries are infrastructure only.** A run with `infra_failure: true` is resumed or rerun with the same inputs and counted. It is never scored as an outcome.
+- **Retries are infrastructure only** (plan S6, KG-15 E11). A run with `infra_failure: true` gets a fresh retry: a new namespace, the same seed and the same inputs, at most 3 attempts. After that it is FAILED_INFRA, excluded and counted. It is never resumed from a checkpoint (the wall-clock budget counts from run creation, so a resume would turn the outage into an outcome) and never scored as an outcome.
 
 ## Measures (per model)
 | measure | definition |

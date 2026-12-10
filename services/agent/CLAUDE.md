@@ -12,6 +12,7 @@ src/sl_agent/strategies/   rules baseline (KG-07, not built yet)
 src/sl_agent/obs/          KG-13 OTel traces + metrics (off unless SL_OTLP_ENABLED=true); OM-17 span allowlist; Decimal cost (no price → null)
 ```
 Commands: `make test-agent` · `uv run python -m sl_agent run-dev --bundle <dev bundle> --out <dir> [--model qwen3:8b]` (SIMULATED tools) · `make run-one` is KG-15's
+- KG-10 S5: Claude runs only `make hpc-check/status/tunnel/health`. `make hpc-up`/`hpc-down` start or stop billed GPU jobs: ask the human first, every time. S6: an infra failure is a fresh retry (KG-15 E11), never a checkpoint resume.
 - A denial is information, never permission; never retry a denied write with cosmetic changes.
 - Store a structured plan + justification, not hidden chain-of-thought.
 - Local model: `OPENAI_BASE_URL=http://localhost:11434/v1` natively; containers use host.docker.internal.

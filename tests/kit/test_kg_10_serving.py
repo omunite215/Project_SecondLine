@@ -54,6 +54,11 @@ class Serving(unittest.TestCase):
         self.assertIn("never computed for selection", text)
         for rule in ("95%", "10%", "3,000", "300", "repeat divergence"):
             self.assertIn(rule, text)
+        # S6 (review #117 / KG-15 E11): an infra failure is a fresh retry (new ns, same seed, at most 3 attempts,
+        # then FAILED_INFRA, excluded and counted), never a checkpoint resume.
+        for rule in ("fresh retry", "same seed", "FAILED_INFRA", "never resumed from a checkpoint"):
+            self.assertIn(rule, text)
+        self.assertNotIn("is resumed or rerun", text)
         results = PROTOCOL.parent / "results.md"
         runs = PROTOCOL.parent / "runs"
         if results.exists() or runs.exists():  # once results land, the protocol must predate them in git

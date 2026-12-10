@@ -62,30 +62,30 @@ class OM_08_CorrectionAndCaTest {
     @Test
     void OM_08_correctionMatchingTheConfirmAndStatementPasses() {
         var ev = cite("evd_0000E002", "evd_0000E004", "trd_0000B001");
-        assertThatCode(() -> Services.correctionValidator().validate(ns, brk, correction("290", "12.3456"), ev)).doesNotThrowAnyException();
+        assertThatCode(() -> Services.correctionValidator().validate(ns, brk, correction("290", "12.3456"), "QUANTITY_MISMATCH", ev)).doesNotThrowAnyException();
     }
 
     @Test
     void OM_08_correctionMustMatchTheCitedConfirm() {
         var ev = cite("evd_0000E002", "evd_0000E004", "trd_0000B001");
-        fails(ErrorCode.DOMAIN_INVALID, () -> Services.correctionValidator().validate(ns, brk, correction("280", "12.3456"), ev));
-        fails(ErrorCode.DOMAIN_INVALID, () -> Services.correctionValidator().validate(ns, brk, correction("290", "12.3457"), ev));
+        fails(ErrorCode.DOMAIN_INVALID, () -> Services.correctionValidator().validate(ns, brk, correction("280", "12.3456"), "QUANTITY_MISMATCH", ev));
+        fails(ErrorCode.DOMAIN_INVALID, () -> Services.correctionValidator().validate(ns, brk, correction("290", "12.3457"), "QUANTITY_MISMATCH", ev));
     }
 
     @Test
     void OM_08_settledTradeNeedsTheCustodianStatement() {
         var ev = cite("evd_0000E002", "trd_0000B001");
-        fails(ErrorCode.INSUFFICIENT_EVIDENCE, () -> Services.correctionValidator().validate(ns, brk, correction("290", "12.3456"), ev));
+        fails(ErrorCode.INSUFFICIENT_EVIDENCE, () -> Services.correctionValidator().validate(ns, brk, correction("290", "12.3456"), "QUANTITY_MISMATCH", ev));
     }
 
     @Test
     void OM_08_correctionMustChangeSomethingAndTargetTheBreaksTrade() {
         var ev = cite("evd_0000E002", "evd_0000E004", "trd_0000B001");
-        fails(ErrorCode.DOMAIN_INVALID, () -> Services.correctionValidator().validate(ns, brk, correction("300", "12.3456"), ev));
+        fails(ErrorCode.DOMAIN_INVALID, () -> Services.correctionValidator().validate(ns, brk, correction("300", "12.3456"), "QUANTITY_MISMATCH", ev));
         fails(ErrorCode.DOMAIN_INVALID, () -> Services.correctionValidator().validate(ns, brk,
-                correction("290", "12.3456").put("trade_id", "trd_0000ZZZZ"), ev));
+                correction("290", "12.3456").put("trade_id", "trd_0000ZZZZ"), "QUANTITY_MISMATCH", ev));
         fails(ErrorCode.DOMAIN_INVALID, () -> Services.correctionValidator().validate(ns, brk,
-                correction("290", "12.3456").put("isin", "XS0000000099"), ev));
+                correction("290", "12.3456").put("isin", "XS0000000099"), "QUANTITY_MISMATCH", ev));
     }
 
     @Test

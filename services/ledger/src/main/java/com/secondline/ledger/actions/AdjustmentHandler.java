@@ -37,7 +37,7 @@ public class AdjustmentHandler implements ActionHandler {
         CashEntry entry = new CashEntry(c.ns(), entryType, namespaces.asOf(c.ns()), List.of(
                 new CashLine(account(p, "debit_account"), Side.D, amount),
                 new CashLine(account(p, "credit_account"), Side.C, amount)));
-        UUID id = cash.post(entry, new BookingRef(null, p.path("trade_id").asText(), null));
+        UUID id = cash.post(entry, new BookingRef(null, p.path("trade_id").asText(null), null));
         return new Result(id, "RESOLVED");
     }
 

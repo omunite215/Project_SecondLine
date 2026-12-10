@@ -22,7 +22,7 @@ com.secondline.ledger
   actions/       OM-08 write path. ActionController (POST /internal/v1/ns/{ns}/actions, X-Policy-Decision-Id /
                  X-Policy-Bundle-Hash) → ActionExecutor (ONE transaction: binding, run FOR SHARE, break FOR UPDATE,
                  full-only I7/I6/I3/type validator/approval, handler, versions, receipt, outbox) · validators:
-                 Evidence, Adjustment, Classify, BookingCorrection, CorporateAction, CauseRules · handlers:
+                 Evidence, Adjustment (B3 nets the break's trades, each ≤ 1 minor unit; FX needs no trade_id, OM-31), Classify, BookingCorrection (quantity 0 = proven B5 duplicate only, OM-31), CorporateAction, CauseRules · handlers:
                  StatusOnly (CLASSIFY/ESCALATE), Adjustment, BookingCorrection (reverse + rebook), CorporateAction
                  (reverse earlier CA entries, S100/S200 × ratio vs S900, whole shares only) · ReceiptWriter (unsigned
                  per-run chain; evidence_validation NOT_CHECKED outside full) · JdbcOutboxWriter (one event_type per

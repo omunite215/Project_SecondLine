@@ -152,6 +152,16 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - done: a monitor/full run with the supervisor stopped is halted or flagged per the addendum, tested; until then Addendum B's rule holds (such eval runs are excluded and counted).
 - evidence: make test-ledger 416/416 green incl. OM_30_SupervisorGateTest 5/5 + OM_30_KafkaSupervisorWatchTest 5/5 (real broker); kit-check + contracts-check OK; ADR-014 Addendum D PROPOSED (Kunal ☐)
 
+### OM-31 · Validator gaps found by the rules baseline (review #123)
+- meta: P1 | M-3 | 1d | deps: OM-08 | status: review
+- refs: §8 §10 | REQ-005 | T-DOM-04 | ADR-016 | ADR-017
+- build: four fixes Kunal found while building KG-07 (#123):
+  - (1) B5 duplicate reversal: `corrected_quantity 0` is valid only for a proven duplicate. The claimed cause is DUPLICATE_TRADE; the cited confirm belongs to an identical surviving break trade; and no confirm in the namespace names the reversed trade (ADR-017 B5).
+  - (2) B3 rounding on multi-trade breaks: net over the break's trades, with each trade's own gap ≤ 1 minor unit and every trade confirmed.
+  - (3) `adjustment.trade_id` is optional for FX_REVALUATION (contracts 2.18.0).
+  - (4) `read_settlement_status.settled_quantity`: the stated quantity is used only for PARTIALLY_SETTLED.
+- done: `OM_31_ValidatorGapsTest` covers each gap, including the refusal paths; the OM-08 suites stay green.
+
 ### OM-14 · Decision receipts: hash chain, signatures, checkpoints
 - meta: P1 | M-3 | 2d | mcs=1d | learn | deps: OM-08 | status: review
 - refs: §9 §12 | REQ-009 | T-SEC-05 | ADR-012 | SEC-09 | F9 | NFR-05 | RSK-09

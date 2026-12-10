@@ -240,7 +240,7 @@ public class ActionExecutor {
         switch (c.action().type()) {
             case CLASSIFY -> classify.validate(c.ns(), c.brk(), p, c.reasonCode());
             case ADJUSTMENT -> adjustment.validate(c.ns(), c.brk(), p, c.reasonCode(), c.evidence());
-            case BOOKING_CORRECTION -> correction.validate(c.ns(), c.brk(), p, c.evidence());
+            case BOOKING_CORRECTION -> correction.validate(c.ns(), c.brk(), p, c.reasonCode(), c.evidence());
             case CORPORATE_ACTION -> corporateAction.validate(c.ns(), c.brk(), p);
             case ESCALATE -> { }
         }

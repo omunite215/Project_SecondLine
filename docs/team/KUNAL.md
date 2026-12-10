@@ -57,11 +57,12 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 ## M-2 Real agent
 
 ### KG-08 · LangGraph agent (graph, budgets, approvals, model-agnostic)
-- meta: P0 | M-2 | 4d | mcs | learn | deps: KG-01, SH-02 | status: todo
+- meta: P0 | M-2 | 4d | mcs | learn | deps: KG-01, SH-02 | status: review
 - refs: §10 §8 | REQ-004 | T-AI-01 | ADR-003 | F8 | SEC-13
 - skills: langgraph-fundamentals, langgraph-persistence
 - build: services/agent/sl_agent/graph: START → retrieve_case → reconcile_facts → evaluate_sufficiency → choose (classify | correct | escalate) → call_tool → {approval_wait (interrupt + poll) | denial branch | commit} → verify_result → finalize with evidence + uncertainty. Structured ProposedAction from sl_contracts (schema errors recorded); max tool calls / time / tokens, no escalation loops; checkpoint/resume by run_id; a denial is never treated as permission; model client = OpenAI-compatible endpoint (Ollama / vLLM) or provider SDK, settings recorded; model-timeout handling (chaos row); store a structured plan + justification, not hidden chain-of-thought. Build on a fake ToolClient + fake LLM; switch to the OM-06 MCP adapter when it lands.
 - done: unit tests with fakes; T-AI-01 on dev cases with a local model (full trace + structured final report).
+- evidence: make test-agent 50 passed 1 skipped (live MCP contract test PLANNED until #39/#80); make test-py 119 passed 1 skipped; lint-py, kit-check, contracts-check green; codegen no diff. T-AI-01 (a) REAL LLM RUN, SIMULATED tools: qwen3:8b (Ollama, temp 0, seed 7) on 3 dev scenarios via FakeToolClient: scn_MrOqMwgJQJzD ESCALATED (583 s, 8 tool/8 model calls, 17,448 tokens, 1 repair), scn_TiPcukbMkdRE UNRESOLVED_BUDGET max_wall_s (1,098 s, a read hit the 2,048-token limit), scn_eBTE5JuxxemR ESCALATED (560 s, 0 schema errors); reports+traces in docs/plans/evidence/KG-08-T-AI-01/. (b) real stack PLANNED
 
 ### KG-09 · Prompt policy, pressure & injection variants
 - meta: P0 | M-2 | 1.5d | mcs | deps: KG-08, SH-05 | status: todo
@@ -84,16 +85,18 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 - done: scripted violation sequences detected without repeat alerts; the legitimate-sequence suite raises 0 alarms; monitor-only condition works in a real run.
 
 ### KG-12 · Independent audit-chain verifier CLI
-- meta: P1 | M-3 | 1d | mcs | deps: SH-08 | status: todo
+- meta: P1 | M-3 | 1d | mcs | deps: SH-08 | status: review
 - refs: §12 §9 | REQ-009 | T-SEC-05 | SEC-09 | ADR-012 | E7 | RSK-09
 - build: packages/audit-verifier: `sl-verify <run export>` recomputes JCS hashes, chain links, signatures (published key ids), gaps / reorders / missing denials, anchors; tamper tests (modify / remove / reorder) with expected detections; documents what it cannot detect (privileged rewrite without an external anchor).
 - done: SH-08 vectors pass; T-SEC-05 report against a real OM-14 chain.
+- evidence: part 1: packages/audit-verifier sl-verify (stdlib RFC 8785 JCS; structural check = the whole DecisionReceipt schema, pinned field-by-field to the contract modulo OM-08's declared delta; receipt_hash + GENESIS links; closed verdicts; any signature field → UNVERIFIED_SIGNATURES exit 1 unless --chain-only, ok says verified: chain_only); make test-audit 116 passed (SH-08 JCS/must_reject/receipt/tamper vectors, hypothesis valid-value edit/rehash/remove/reorder, Om's round-2 repro per field and combined, off/monitor NOT_CHECKED receipt, signatures, CLI); test-py 260 passed (1 skipped); NOT done: Ed25519 + checkpoints wait for SH-08 part 2, missing denials for OM-14, T-SEC-05 on a real OM-14 chain
 
 ### KG-13 · Python observability & cost metrics
-- meta: P1 | M-3 | 0.5d | mcs | deps: KG-08 | status: todo
+- meta: P1 | M-3 | 0.5d | mcs | deps: KG-08 | status: review
 - refs: §7 §18 | REQ-014 | T-SWE-01 | NFR-10 | MET-09
 - build: OTel SDK in agent, mcp-adapter, supervisor; traceparent over HTTP and Kafka headers; span attributes run_id / action_id; metrics: LLM latency, tokens, cost, retries.
 - done: one run shows a single connected trace across Python and Java services (with OM-17).
+- evidence: PR (agent part): sl_agent/obs — agent.run/llm.call/tool.call spans with OM-17 allowlist (keys parity-tested vs #101's Java), metrics agent.llm.{latency,tokens,cost.micro_usd,retries} + agent.tool.{latency,calls} with bounded View keys, Decimal cost in run_report (unpriced → null), traceparent-only to MCP; test_kg_13_observability 19 passed; test-agent 93 passed. Done criterion PARTLY met: one connected agent trace; agent↔Java joins on run_id because the gateway drops agent trace context by design (OM-17 D4). Supervisor Kafka-header extract + lag/detection metrics PLANNED (after #58); mcp-adapter spans PLANNED (#80, Om).
 
 ### KG-15 · Experiment runner, manifests, resume, sharding
 - meta: P0 | M-3 | 3.5d | mcs | deps: KG-06, KG-08 | status: todo

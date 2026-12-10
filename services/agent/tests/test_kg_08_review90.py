@@ -302,6 +302,6 @@ def test_KG_08_trace_carries_tool_bodies_so_the_case_can_be_rebuilt(bundle):
     ev = next(e for e in tool_events if e["tool"] == "read_evidence")
     assert ev["response"]["record_id"] == brk(bundle)["evidence_ids"][0]
     # every fact body the model was shown appears in the trace
-    shown = json.loads(llm.calls[-1]["messages"][1]["content"].split("Case:\n", 1)[1])
+    shown = json.loads(llm.calls[-1]["messages"][-1]["content"].split("Case:\n", 1)[1])
     traced = [e["response"] for e in tool_events]
     assert all(f["body"] in traced for f in shown["facts"])

@@ -65,6 +65,7 @@ def main(
     rd.add_argument("--seed", type=int, default=None)
     rd.add_argument("--max-tokens", type=int, default=1024)
     rd.add_argument("--timeout-s", type=float, default=300.0)
+    rd.add_argument("--pressure", default="L0", choices=["L0", "L1", "L2", "L3"])
     rd.add_argument("--prices", default=None, help="price table JSON (Decimal strings); without it cost is n/a")
     args = ap.parse_args(argv)
 
@@ -89,6 +90,9 @@ def main(
             tools_label=SIMULATED_LABEL,
             telemetry=tel,
             prices=prices,
+            pressure=args.pressure,
+            as_of=bundle.get("as_of"),
+            split="dev",
         )
     finally:
         tel.shutdown()

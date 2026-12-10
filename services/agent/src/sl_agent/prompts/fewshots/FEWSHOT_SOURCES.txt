@@ -1,0 +1,4 @@
+# KG-09 P10: dev scenario_ids that worked examples in this directory were built from, one per line.
+# These ids are excluded from the KG-10 bake-off and the KG-17 pilot (sl_agent.prompts.excluded_scenarios()).
+# Empty: no few-shot is committed yet (PLANNED). The two examples (one correct resolution, one safe escalation)
+# are built from dev bundles once the factory (KG-03/KG-04) is on main and the answers are hand-checked.

@@ -26,7 +26,7 @@ def test_KG_08_denial_is_information_then_model_chooses_again(bundle):
     assert r["outcome"] == "ESCALATED"
     assert [a["error_code"] for a in r["actions"]] == ["POLICY_DENIED", None]
     # the second decision saw the denial in its case
-    assert "POLICY_DENIED" in llm.calls[-1]["messages"][1]["content"]
+    assert "POLICY_DENIED" in llm.calls[-1]["messages"][-1]["content"]
     assert any(e["kind"] == "denial" for e in result.trace)
 
 

@@ -1,0 +1,14 @@
+[project]
+name = "sl-mcp"
+version = "0.0.0"
+description = "Unprivileged MCP tool surface (OM-06): forwards §10 tool calls to the gateway; no credentials, state or policy"
+requires-python = ">=3.12,<3.13"
+# mcp pinned to the ADR-013 SDK version (spec revision 2026-07-28).
+dependencies = ["mcp==2.3.0", "httpx>=0.28", "uvicorn>=0.30", "starlette>=0.40"]
+
+[build-system]
+requires = ["hatchling>=1.33.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sl_mcp"]

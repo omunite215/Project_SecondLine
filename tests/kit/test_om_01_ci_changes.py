@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import ci_changes  # noqa: E402  # pyright: ignore[reportMissingImports]
 
-ALL = {"lint": True, "java": True, "policy": True, "stack": True}
+ALL = {"lint": True, "java": True, "policy": True, "stack": True, "python": True}
 
 
 class Classify(unittest.TestCase):
@@ -36,7 +36,7 @@ class Classify(unittest.TestCase):
 
     def test_OM_01_docs_only_runs_nothing_but_lint(self):
         self.assertEqual(ci_changes.classify(["docs/x.md", "README.md"]),
-                         {"lint": True, "java": False, "policy": False, "stack": False})
+                         {"lint": True, "java": False, "policy": False, "stack": False, "python": False})
 
     def test_OM_01_workflow_change_runs_all(self):
         self.assertEqual(ci_changes.classify([".github/workflows/ci.yml"]), ALL)
@@ -53,11 +53,11 @@ class Cli(unittest.TestCase):
     def test_OM_01_git_failure_runs_all(self):
         r = self.run_cli("--base", "0" * 40, "--head", "HEAD")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(set(r.stdout.split()), {"lint=true", "java=true", "policy=true", "stack=true"})
+        self.assertEqual(set(r.stdout.split()), {"lint=true", "java=true", "policy=true", "stack=true", "python=true"})
 
     def test_OM_01_real_diff(self):
         r = self.run_cli("--base", "HEAD", "--head", "HEAD")  # no changes → fail closed: run all
-        self.assertEqual(set(r.stdout.split()), {"lint=true", "java=true", "policy=true", "stack=true"})
+        self.assertEqual(set(r.stdout.split()), {"lint=true", "java=true", "policy=true", "stack=true", "python=true"})
 
 
 class ChangedInTempRepo(unittest.TestCase):
@@ -102,6 +102,17 @@ class ChangedInTempRepo(unittest.TestCase):
         out = self.repo / "pwned"
         self.assertEqual(ci_changes.changed(f"--output={out}", "HEAD", cwd=self.repo), [])
         self.assertEqual(list(self.repo.glob("pwned*")), [], "ref was parsed as a git option")
+
+
+
+class PythonJob(unittest.TestCase):
+    def test_KG_01_python_job_paths(self):
+        for p in ("packages/scenario-factory/src/x.py", "services/agent/src/a.py", "services/supervisor/x.py",
+                  "services/mcp-adapter/y.py", "tests/workspace/test_a.py", "scripts/codegen_py.py",
+                  "pyproject.toml", "uv.lock", "packages/contracts/common.schema.json"):
+            self.assertTrue(ci_changes.classify([p])["python"], p)
+        for p in ("services/ledger/src/A.java", "docs/x.md", "infra/compose/docker-compose.yml"):
+            self.assertFalse(ci_changes.classify([p])["python"], p)
 
 
 if __name__ == "__main__":

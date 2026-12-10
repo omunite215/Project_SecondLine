@@ -206,6 +206,16 @@ class CiConsistency(unittest.TestCase):
         for c in contexts:
             self.assertIn(c, pr_jobs, f"required check {c!r} isn't reported on every PR — every merge would block")
 
+    def test_OM_25_every_pr_job_is_a_required_check(self):
+        """The reverse direction: a ci.yml job that runs on every PR but isn't required can be red and still merge
+        (python was in ci.yml from KG-01 but never required). kit-checks' jobs count too."""
+        contexts = {c["context"] for c in rule(ruleset("main"), "required_status_checks")["parameters"]
+                    ["required_status_checks"]}
+        pr_jobs = set()
+        for wf in ("ci.yml", "kit-checks.yml"):
+            pr_jobs |= always_on_pr_contexts((WORKFLOWS / wf).read_text())
+        self.assertEqual(sorted(pr_jobs - contexts), [], "PR jobs that are not required checks")
+
     def test_OM_25_ai_review_label_matches_workflow(self):
         self.assertIn("ai-review", SETTINGS["labels"])
         text = (WORKFLOWS / "claude-review.yml").read_text()
@@ -214,6 +224,21 @@ class CiConsistency(unittest.TestCase):
         self.assertIn("github.event.sender.login == 'omunite215'", text)
         self.assertIn("environment: claude-review", text)
         self.assertNotRegex(text, r"^\s+ref:", "never check out the PR head under pull_request_target")
+
+    def test_OM_25_ai_review_uses_the_workflow_token(self):
+        # Run 41112559314 (PR #31) failed at "App token exchange failed: 401 Invalid OIDC token": the GitHub App
+        # path needs an installation we can't verify. The workflow's own GITHUB_TOKEN (contents: read,
+        # pull-requests: write) is no broader, and without the exchange the job needs no OIDC token at all.
+        text = (WORKFLOWS / "claude-review.yml").read_text()
+        self.assertRegex(text, r"(?m)^\s+github_token: \$\{\{ secrets\.GITHUB_TOKEN \}\}$")
+        self.assertNotIn("id-token", text)
+        # The token reaches an LLM reading untrusted PR content, so its rights are pinned exactly: the top-level
+        # block is the whole set, and no job may widen it with its own permissions: block.
+        block = re.search(r"(?m)^permissions:\n((?:  \S.*\n)+)", text)
+        self.assertIsNotNone(block, "top-level permissions block")
+        self.assertEqual(sorted(block.group(1).split("\n")[:-1]),
+                         ["  contents: read", "  issues: read", "  pull-requests: write"])
+        self.assertNotRegex(text, r"(?m)^ {4,}permissions:", "a job-level permissions block would override the set")
 
     def test_OM_25_dependabot_covers_build_files(self):
         text = (ROOT / ".github/dependabot.yml").read_text()

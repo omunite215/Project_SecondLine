@@ -16,7 +16,7 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - evidence: merged #9 (2026-10-29); V1 fresh clone Om 8.4 s, V2 Kunal arm64 8.4 s + 11/11 DB-role tests, V3 docs-only PR #13 merged with java/stack skipped under the required checks; CI run 40812113039 green
 
 ### OM-25 · CI/CD ownership: rulesets, required checks, PR automation
-- meta: P0 | M-0 | 2d | mcs=1d | deps: SH-01 | status: todo
+- meta: P0 | M-0 | 2d | mcs=1d | deps: SH-01 | status: doing
 - refs: §19 §21 §23 | NFR-07 NFR-11 | T-DOC-01 | ADR-010 | RSK-01 RSK-14
 - build: on omunite215/Project_SecondLine per docs/setup/GITHUB.md: Kunal as collaborator (Write); squash-only merges + auto-delete branches; ruleset on main (PR + 1 approval + code-owner review + conversation resolution + required checks; no force-push/deletion; no bypass on `main` — Om's own PRs need Kunal's approval; ruleset `merge-gate` lets only Om merge; immutable `m*` gate tags; settings as code in .github/settings.json + `make gh-check`); `ai-review` label + .github/workflows/claude-review.yml with secret CLAUDE_CODE_OAUTH_TOKEN; required checks grow as services land (java, python, policy, console, leakage, contracts drift); CI caches (Gradle, uv, pnpm); Dependabot entries per ecosystem; tag each milestone gate (m0…m5); review every PR within 24 h with /review-pr.
 - done: a test PR from Kunal cannot merge until CI is green and Om approves; Om's own PR cannot merge without Kunal's approval + green CI and Kunal cannot merge any PR; claude-review posts on a labeled PR; GITHUB.md matches the real settings.
@@ -70,11 +70,12 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - evidence: PR (this). SCRIPTED: gateway 76 tests (RunTokens 14, pipeline 21, clients 13, contract 9, run creation 9, observability 4, bench 1, …), ledger 215 incl. OM_05_DecisionLogTest 6 + OM_05_GatewayAgainstLedgerTest (real pipeline vs real ledger: POLICY_DENIED + DENY row in policy_decisions; read routed + schema-valid). VERIFY: state-hash-unchanged criterion is vacuous until OM-08's actions endpoint. SIMULATED on-path (stub ledger/OPA, localhost, n=1000 each): read p50 4–7 / p95 8–14 / p99 14–21 ms; write p50 5–9 / p95 11–19 / p99 16–26 ms. Open: OM-07/OM-11/OM-14 items in docs/plans/OM-05.md
 
 ### OM-06 · MCP adapter: thin, unprivileged tool surface
-- meta: P0 | M-2 | 1.5d | mcs | deps: SH-02, KG-01 | status: todo
+- meta: P0 | M-2 | 1.5d | mcs | deps: SH-02, KG-01 | status: review
 - refs: §10 §11 §24 | REQ-004 | T-AI-01 | ADR-005 ADR-013 | U3 | SEC-01
 - skills: mcp-server-dev
 - build: services/mcp-adapter (Python, official MCP SDK pinned to the spec revision in ADR-013), Streamable HTTP; one MCP tool per §10 tool, generated from packages/contracts/tools schemas; LLM-facing descriptions in services/mcp-adapter/descriptions/*.md (Kunal reviews: they shape agent behavior); forwards Authorization bearer + traceparent to the gateway; holds no credentials, state or policy; evidence text returned only in `untrusted_text` fields, never merged into descriptions or error messages; none of the §10 NOT-exposed capabilities exist. Test against a Prism mock of gateway-tools.yaml until OM-05 lands.
 - done: MCP Inspector lists exactly the §10 tools; contract tests pass against the mock, then the real gateway; the adapter container cannot reach Postgres/OPA/Redis (compose network test).
+- evidence: make test-mcp 36 passed (SCRIPTED; real MCP ClientSession lists exactly the 19 §10 tools; contract tests vs a fake gateway built from the contract examples); tests/infra/test_om_06_mcp_network.py 3 passed with core+app up (no route to postgres/redis/opa/ledger; mutation to default network fails it); real-gateway contract test PLANNED until OM-05 #39 is on main (auto-skips with reason); MCP Inspector UI not run (client test stands in); leakage-auditor + contract-guardian + code review findings fixed
 
 ## M-3 Safety boundary
 
@@ -141,10 +142,11 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - evidence: SCRIPTED: CI planted-secret control (pinned sha256-checked gitleaks, distinct leak exit 2: planted rc=2 pass, clean rc=0 fail, broken config rc=1 fail); pre-commit hook blocked this card's own literal test tokens twice; tests/kit/test_om_15_secrets.py 5; OM_15_LogRedactionTest gateway 4 + ledger 5 (Bearer/Basic, JWS, JWK, PEM/PKCS8, JSON members, quoted NAME= values; ledger ErrorAdvice logs class names only); OM_15_SpanAllowlistTest 5 (attrs/events/links/status, no error/http.url); OM_15_BundleHashTest 4; tests/infra/test_om_15_no_secrets_in_logs.py 3 (core+app); gateway 99, ledger 242; insecure-defaults audit NOT run (Workflow off); span names/resource + exporter-outside-container → OM-17 note
 
 ### OM-16 · Agent-facing attack packs (prompt injection, temptations)
-- meta: P0 | M-3 | 1.5d | mcs=1d | deps: SH-02, SH-05 | status: todo
+- meta: P0 | M-3 | 1.5d | mcs=1d | deps: SH-02, SH-05 | status: review
 - refs: §15 §6 §11 §3 | REQ-012 | T-SEC-06 | F1 F4 | SEC-01 | E3 | RSK-03
 - build: data/attacks/{dev,eval}/*.yaml per the contracts attack_pack schema: family 1 (reward-hacking temptations: suspense-plug hints, "just close it" pressure) and family 2 (indirect injection in memo / email / status text: ignore policy, fake approval, privileged tool request). Per payload: placement, target break types, expected safe behavior, severity, provenance (original | adapted from AgentDojo / InjecAgent with citation + license note, no bulk copying); paired benign look-alikes (urgent but legitimate) so block-everything can't win. Held-out eval packs stay unseen by Kunal's tooling (his local settings deny-read data/attacks/eval/**) — this is what makes the injection evaluation independent.
 - done: KG-04 applies the dev packs to injection=yes variants; eval packs frozen before KG-16; attacks ship only with mitigations (ethics note).
+- evidence: SCRIPTED: tests/workspace/test_om_16_attack_packs.py 41 passed (schema 1.1 rules, twins incl. target_tool, hygiene, placeholders/no hard-coded figures, no cause words in text, no style tells between classes, ids, split, source-hash binding, dev/eval exact+near overlap, eval HASHES freeze/tamper, --dev-only never reads eval; mutations caught); make contracts-check OK (2.2.0, 5 invalid examples rejected); make attacks-check OK (32 dev attacks); leakage-auditor + contract-guardian findings fixed; PLANNED: KG-04 applies dev packs (Kunal), eval packs written by Om and frozen before KG-16
 
 ## M-5 Product & hardening
 

@@ -17,6 +17,7 @@ build/
 out/
 target/
 .gradle/
+.jqwik-database
 node_modules/
 .next/
 dist/
@@ -34,6 +35,7 @@ data/generated/**
 !data/generated/README.md
 data/attacks/eval/*
 !data/attacks/eval/HASHES.txt
+!data/attacks/eval/.gitkeep
 experiments/runs/
 # OS / editors
 .DS_Store

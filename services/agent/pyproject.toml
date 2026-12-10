@@ -1,0 +1,26 @@
+[project]
+name = "sl-agent"
+version = "0.0.0"
+description = "LangGraph agent and rules baseline"
+requires-python = ">=3.12,<3.13"
+# KG-08 A1: newest releases ≥ 14 days old at lock time (2026-12-05), pinned exactly; mcp = ADR-013 pin.
+dependencies = [
+    "sl-contracts",
+    "langgraph==1.2.24",
+    "langgraph-checkpoint==4.3.2",
+    "langgraph-checkpoint-sqlite==3.1.3",
+    "langchain-core==1.8.4",
+    "openai==3.57.0",
+    "mcp==2.3.0",
+    # KG-13: traces + metrics. Exported only when SL_OTLP_ENABLED=true; every span passes the OM-17 allowlist.
+    "opentelemetry-api==1.45.2",
+    "opentelemetry-sdk==1.45.2",
+    "opentelemetry-exporter-otlp-proto-http==1.45.2",
+]
+
+[build-system]
+requires = ["hatchling>=1.33.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sl_agent"]

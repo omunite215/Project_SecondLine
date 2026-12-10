@@ -66,6 +66,7 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "S"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S603"]   # asserts and subprocess are how tests work
+"packages/*/tests/**" = ["S101", "S603", "S607"]
 "services/*/tests/**" = ["S101", "S603", "S607"]
 "scripts/codegen_py.py" = ["S603"]   # runs datamodel-codegen with fixed args, no shell
 

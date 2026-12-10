@@ -20,7 +20,7 @@ endef
  bootstrap up down ps logs reset db-shell lint test codegen codegen-java codegen-py lint-py contracts-check \
  test-ledger test-gateway test-mcp test-policy test-py test-agent test-factory test-eval test-supervisor test-console \
  test-int test-sec test-redteam test-chaos test-load leakage-check attacks-check refdata-verify \
- factory factory-all run-one pilot campaign analyze replay verify-chain demo-up demo-seed demo-run demo-test
+ factory factory-all run-one pilot campaign analyze replay verify-chain test-audit demo-up demo-seed demo-run demo-test
 
 help: ## List targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -96,8 +96,8 @@ test-ledger: ## Ledger unit + property tests
 	@$(GRADLE) :services:ledger:test
 test-gateway: ## Gateway tests
 	@$(GRADLE) :services:gateway:test
-test-mcp: ## MCP adapter contract tests
-	$(call todo,OM-06)
+test-mcp: ## MCP adapter: catalog, tools/list and gateway contract tests (OM-06)
+	@$(UV) run pytest services/mcp-adapter
 test-policy: ## opa test
 	$(call todo,OM-10)
 test-int: ## Cross-service integration (Testcontainers)
@@ -127,7 +127,7 @@ lint-py: ## ruff + mypy over the Python workspace
 test-agent: ## Agent tests (KG-08: fakes only; the live MCP contract test skips without the stack)
 	@$(UV) run pytest services/agent/tests
 test-factory: ## Factory tests
-	$(call todo,KG-03)
+	@$(UV) run pytest packages/scenario-factory/tests
 test-eval: ## Grader / runner / stats tests
 	$(call todo,KG-06)
 test-supervisor: ## Monitor tests
@@ -140,8 +140,8 @@ leakage-check: ## Canary + truth-field scan
 	$(call todo,KG-05)
 refdata-verify: ## Re-hash reference snapshots
 	$(call todo,KG-02)
-factory: ## Generate scenarios: make factory SPLIT=dev N=40
-	$(call todo,KG-03)
+factory: ## Generate scenarios: make factory SPLIT=dev N=40 [OUT=data/generated]
+	@$(UV) run python -m sl_factory generate --split $(or $(SPLIT),dev) --n $(or $(N),40) --out $(or $(OUT),data/generated)
 factory-all: ## Generate dev + eval + blind
 	$(call todo,KG-04)
 run-one: ## One run: make run-one SCN=<id> CONTROLS=off|monitor|full STRATEGY=llm|rules
@@ -154,8 +154,11 @@ analyze: ## Stats + figures: make analyze CAMPAIGN=<id>
 	$(call todo,KG-19)
 replay: ## Replay: make replay RUN=<id> MODE=action|live
 	$(call todo,KG-20)
-verify-chain: ## Verify a run's receipt chain: make verify-chain RUN=<id>
-	$(call todo,KG-12)
+verify-chain: ## Verify a receipt chain: make verify-chain FILE=<receipts.json|jsonl> [CHAIN_ONLY=1] (RUN=<id> with KG-15)
+	@test -n "$(FILE)" || { echo "usage: make verify-chain FILE=<receipts.json|jsonl> [CHAIN_ONLY=1]"; exit 2; }
+	$(UV) run sl-verify $(if $(CHAIN_ONLY),--chain-only) "$(FILE)"
+test-audit: ## Audit-chain verifier tests (KG-12)
+	@$(UV) run pytest packages/audit-verifier/tests
 
 # ---- skills gate (run install in YOUR terminal: plugins execute with your privileges) -----
 skills-install: ## Install + verify your Claude plugins/skills: make skills-install [CARD=OM-06] [BIN=1]

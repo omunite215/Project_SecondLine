@@ -24,4 +24,5 @@ Gateway ↔ real ledger: `services/ledger/.../e2e/OM_05_GatewayAgainstLedgerTest
 - Spans carry run_id (path) and action_id (only if UUID-shaped); never tokens, keys or free text.
 - `gateway.onpath` = request received → response sent. It is the H2 latency source: don't move its boundaries without SH-06 sign-off.
 - Denied ⇒ decision persisted + DENY receipt; zero ledger mutation.
+- OPA context (OM-10, full only): `input.context` = recent ACTION decisions (ledger GET …/decisions?run_id=&break_id=) + `break_trade_count` for an ADJUSTMENT. Fetch failure → RETRYABLE_UNAVAILABLE before OPA. Policy-evaluated writes are serialized per run (context → OPA → ledger → log); a lost action-decision log entry makes later policy calls on that run fail closed. Both are in-memory (one gateway instance) until OM-12.
 - Read first: §8 §10 §11 shards; ADR-013/014.

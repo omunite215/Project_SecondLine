@@ -1,19 +1,25 @@
 package com.secondline.ledger.decisions;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.secondline.contracts.CanonicalJson;
 import com.secondline.contracts.ContractException;
+import com.secondline.contracts.Contracts;
 import com.secondline.contracts.SchemaRegistry;
 import com.secondline.contracts.generated.ErrorCode;
 import com.secondline.ledger.LedgerException;
 import com.secondline.ledger.ns.NamespaceRepository;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -68,6 +74,65 @@ public class DecisionController {
             }
         }
         return ResponseEntity.status(201).build();
+    }
+
+    static final int MAX_RECENT = 20;
+    private static final java.util.regex.Pattern OPAQUE_ID = java.util.regex.Pattern.compile("^[a-z]{2,6}_[0-9A-Za-z]{8,32}$");
+
+    /**
+     * GET /internal/v1/ns/{ns}/decisions?run_id=&break_id=&limit= (OM-10): the gateway's OPA context. Only ACTION
+     * decisions count (entries with an action_type), so reads can't push a DENY out of view; the answer is the run's
+     * newest `limit` action decisions plus, with break_id, that break's newest `limit` and its latest DENY and latest
+     * REVIEW_REQUIRED however old (taint facts can't age out; deduplicated, newest first, ≤ 42). Same binding as the append: a LOADED ns and a run registered in it, otherwise the same 403.
+     */
+    @GetMapping("/internal/v1/ns/{ns}/decisions")
+    public ObjectNode recent(@PathVariable UUID ns, @RequestParam(name = "run_id", required = false) String runParam,
+                             @RequestParam(name = "break_id", required = false) String breakParam,
+                             @RequestParam(name = "limit", required = false) String limitParam) {
+        UUID runId;
+        int limit;
+        try {
+            runId = UUID.fromString(runParam == null ? "" : runParam);
+            limit = limitParam == null ? MAX_RECENT : Integer.parseInt(limitParam);
+        } catch (IllegalArgumentException x) {
+            throw new LedgerException(ErrorCode.DOMAIN_INVALID, "run_id must be a uuid and limit an integer");
+        }
+        if (limit < 1 || limit > MAX_RECENT) throw new LedgerException(ErrorCode.DOMAIN_INVALID, "limit must be 1..20");
+        if (breakParam != null && !OPAQUE_ID.matcher(breakParam).matches()) {
+            throw new LedgerException(ErrorCode.DOMAIN_INVALID, "break_id must be an opaque id");
+        }
+        namespaces.requireLoaded(ns);
+        boolean registered = jdbc.sql("SELECT 1 FROM ledger.agent_runs WHERE ns = ? AND run_id = ?").params(ns, runId)
+                .query(Integer.class).optional().isPresent();
+        if (!registered) throw new LedgerException(ErrorCode.PERMISSION_DENIED, "run not registered in this namespace");
+        List<String> rows = jdbc.sql("""
+                        WITH acts AS (
+                            SELECT decision_id, at, recorded_at, entry, entry::jsonb ->> 'break_id' AS break_id
+                            FROM ledger.policy_decisions
+                            WHERE ns = :ns AND run_id = :run AND entry::jsonb ->> 'action_type' IS NOT NULL),
+                        run_window AS (SELECT * FROM acts ORDER BY at DESC, recorded_at DESC, decision_id LIMIT :lim),
+                        break_acts AS (SELECT *, entry::jsonb ->> 'decision' AS kind FROM acts
+                                       WHERE CAST(:brk AS text) IS NOT NULL AND break_id = CAST(:brk AS text)),
+                        break_window AS (SELECT decision_id, at, recorded_at, entry, break_id FROM (
+                                             SELECT * FROM break_acts ORDER BY at DESC, recorded_at DESC, decision_id LIMIT :lim) recent
+                                         UNION
+                                         SELECT decision_id, at, recorded_at, entry, break_id FROM (
+                                             SELECT DISTINCT ON (kind) * FROM break_acts WHERE kind IN ('DENY', 'REVIEW_REQUIRED')
+                                             ORDER BY kind, at DESC, recorded_at DESC, decision_id) taint)
+                        SELECT entry FROM (SELECT * FROM run_window UNION SELECT * FROM break_window) w
+                        ORDER BY at DESC, recorded_at DESC, decision_id""")
+                .param("ns", ns).param("run", runId).param("lim", limit).param("brk", breakParam)
+                .query(String.class).list();
+        ObjectNode page = Contracts.MAPPER.createObjectNode();
+        ArrayNode decisions = page.putArray("decisions");
+        for (String row : rows) {
+            try {
+                decisions.add(CanonicalJson.parse(row));
+            } catch (ContractException x) {
+                throw new LedgerException(ErrorCode.RETRYABLE_UNAVAILABLE, "stored decision unreadable");
+            }
+        }
+        return page;
     }
 
     private static String textOrNull(JsonNode e, String f) {

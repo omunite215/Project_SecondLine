@@ -1,5 +1,5 @@
 # infra — local platform (owner: Om · infra/hpc owner: Kunal)
-compose/docker-compose.yml (profiles core · app · events · obs · ui · chaos) · db/init/ (schemas + roles) · observability/ (otel, prometheus) · toxiproxy/ · opa/ (policies, later) · k6/ (later) · hpc/ (vLLM sbatch)
+compose/docker-compose.yml (profiles core · app · events · obs · ui · chaos) · db/init/ (schemas + roles) · observability/ (otel, prometheus) · toxiproxy/ · opa/ (policies + system.authz, OM-10) · k6/ (later) · hpc/ (vLLM sbatch)
 
 Commands: `make bootstrap` (once: .env with random secrets, pre-commit hook; no JDK needed) · `make up PROFILES="core app"` (waits for healthy, 120 s cap) · `make down` · `make ps` · `make logs SVC=ledger TAIL=50` · `make db-shell` · `make lint` · DB-role tests: `python3 -m unittest discover -s tests/infra` (needs core up)
 
@@ -19,3 +19,4 @@ Commands: `make bootstrap` (once: .env with random secrets, pre-commit hook; no 
 - No Kubernetes (ADR-009). No secrets in compose files: values only as `${VAR:?}` from `.env` (gitignored, `make bootstrap`).
 - Ollama runs natively on the host (Mac Metal / WSL CUDA); containers reach it at host.docker.internal:11434.
 - .github/ (CI/CD, rulesets, workflows) is owned by Om; required checks: docs/setup/GITHUB.md.
+- OPA (OM-10): `opa/policies/` = the `secondline` decision bundle (Rego v1; `data.json` = reason table, minor units, placeholder thresholds; `meta/data.json` = bundle hash from `python3 scripts/opa_bundle.py`, kit-checked), `opa/system/` = `system.authz` (only POST /v1/data/secondline/decision and GET /health; refusals are HTTP 401). Compose runs `--authorization=basic` **without** `--authentication`: system.authz is a path/method allowlist that denies policy and data writes to every caller, not an identity check, so OPA must stay off any network an agent container joins (OM-06 keeps mcp-adapter on `edge`; KG-08's agent goes there too). Bundles read-only, `*_test.rego` not loaded. `make test-policy` runs `opa test` in the compose-pinned image; end to end: `tests/infra/test_om_10_policy_e2e.py`.

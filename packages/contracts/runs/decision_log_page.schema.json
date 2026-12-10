@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://secondline.invalid/contracts/2/runs/decision_log_page.schema.json",
+  "title": "A run's most recent ACTION decisions (≤ 20 run-wide; with break_id also ≤ 20 for that break plus its latest DENY and REVIEW_REQUIRED), newest first (OM-10 policy context)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "decisions"
+  ],
+  "properties": {
+    "decisions": {
+      "type": "array",
+      "maxItems": 42,
+      "items": {
+        "$ref": "decision_log_entry.schema.json"
+      }
+    }
+  }
+}

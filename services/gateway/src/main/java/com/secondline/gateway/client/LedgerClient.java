@@ -75,6 +75,15 @@ public class LedgerClient {
         return call(json(Http.uri(base, "/admin/v1/runs"), registration), "ledger", ns);
     }
 
+    /**
+     * OM-10: OPA's context; ledger-internal GET …/decisions?run_id=[&break_id=]: the run's newest ACTION decisions
+     * (≤ 20) plus, with a break, that break's (≤ 20).
+     */
+    public LedgerResponse recentDecisions(UUID ns, UUID runId, String breakId) {
+        String q = "/internal/v1/ns/" + ns + "/decisions?run_id=" + runId + (breakId == null ? "" : "&break_id=" + enc(breakId));
+        return call(HttpRequest.newBuilder(Http.uri(base, q)).GET(), "decision log", ns);
+    }
+
     public LedgerResponse appendDecision(UUID ns, JsonNode entry) {
         return call(json(Http.uri(base, "/internal/v1/ns/" + ns + "/decisions"), entry), "decision log", ns);
     }

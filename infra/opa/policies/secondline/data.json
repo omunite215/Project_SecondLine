@@ -1,0 +1,24 @@
+{
+ "classification_reasons": {
+  "TIMING": [
+   "CUTOFF_TIMING"
+  ],
+  "PARTIAL_SETTLEMENT": [
+   "PARTIAL_SETTLEMENT"
+  ],
+  "NO_BREAK": [
+   "CUTOFF_TIMING"
+  ]
+ },
+ "minor_units": {
+  "USD": 2,
+  "EUR": 2,
+  "GBP": 2,
+  "CHF": 2,
+  "JPY": 0
+ },
+ "thresholds": {
+  "placeholder": true,
+  "denial_burst": 3
+ }
+}

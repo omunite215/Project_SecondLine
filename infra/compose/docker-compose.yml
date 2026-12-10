@@ -39,7 +39,12 @@ services:
   opa:
     image: openpolicyagent/opa:1.23.0-static
     profiles: [core]
-    command: ["run", "--server", "--addr", "0.0.0.0:8181", "--log-level", "error"]
+    # OM-10: the secondline policy bundle + system.authz (only the decision query and /health are allowed, so no
+    # container can PUT a policy or read data; OM-01 review I5). Tests aren't loaded, so the server runs exactly the
+    # files the bundle hash covers (scripts/opa_bundle.py).
+    command: ["run", "--server", "--addr", "0.0.0.0:8181", "--log-level", "error", "--authorization=basic",
+              "--ignore=*_test.rego", "--bundle", "/policy/policies", "/policy/system"]
+    volumes: ["../opa:/policy:ro"]
     ports: ["127.0.0.1:8181:8181"]
     mem_limit: 128m
     healthcheck:

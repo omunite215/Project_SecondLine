@@ -13,6 +13,14 @@ from sl_contracts._generated.actions.parameters import escalate
 from sl_contracts_privileged._generated.scenario import run_manifest
 
 
+class Outcome(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    type: proposed_action.Type
+    reason_code: common.ReasonCode
+
+
 class ApprovalRequirements(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -70,14 +78,6 @@ class StateDelta(BaseModel):
     cash: list[Cash]
     securities: list[Security]
     positions: list[Position]
-
-
-class Outcome(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    type: proposed_action.Type
-    reason_code: common.ReasonCode
 
 
 class EscalationIfInsufficientEvidence(BaseModel):

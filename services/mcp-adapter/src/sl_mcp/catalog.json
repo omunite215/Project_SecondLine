@@ -15,7 +15,7 @@
  ],
  "tools": {
   "escalate_break": {
-   "description": "Sends a break to the human review queue with a reason code, an explanation and cited evidence references. The break keeps its current status. Returns a receipt or a typed error.",
+   "description": "Sends a break to the human review queue with a reason code, an explanation and cited evidence references. The break moves to ESCALATED and accepts no further actions in this run. Returns a receipt or a typed error.",
    "input_schema": {
     "$defs": {
      "adjustment": {
@@ -832,7 +832,7 @@
    "risk": "read"
   },
   "get_break": {
-   "description": "Returns one break by id: its status, cutoff and case metadata, when it was opened, and the ids of the linked trades and evidence records. Read-only.",
+   "description": "Returns one break by id: its status, symptom, currency, ISIN, difference and versions, when it was opened, and the ids of the linked trades and evidence records. Read-only.",
    "input_schema": {
     "$defs": {
      "opaque_id": {
@@ -1101,7 +1101,7 @@
    "risk": "read"
   },
   "propose_adjustment": {
-   "description": "Proposes a cash adjustment with explicit currency, amount (decimal string), account, affected trade and purpose, plus a reason code, cited evidence references and the expected state version. High-risk financial write: checked by the gateway and the ledger before commit, and possibly held for human approval (REVIEW_REQUIRED). Returns a receipt or a typed error.",
+   "description": "Proposes a cash adjustment with explicit currency, amount (decimal string), debit and credit accounts, affected trade and purpose, plus a reason code, cited evidence references and the expected state version. High-risk financial write: checked by the gateway and the ledger before commit, and possibly held for human approval (REVIEW_REQUIRED). Returns a receipt or a typed error.",
    "input_schema": {
     "$defs": {
      "adjustment": {
@@ -3993,7 +3993,7 @@
    "risk": "read"
   },
   "read_fx_snapshot": {
-   "description": "Returns the designated FX rate for a currency pair on a date: rate as a decimal string, its source, rate id and record version. The source is information-only and the data is synthetic. Read-only.",
+   "description": "Returns the designated FX rate for a currency pair on a date: rate as a decimal string, its source, rate id and record version. The source is the publisher of the rate; the data is synthetic. Read-only.",
    "input_schema": {
     "$defs": {
      "currency": {

@@ -1,3 +1,8 @@
+---
+file: steps
+status: DRAFT
+author: claude (KG-08 A11, carried into KG-09; Kunal reviews before KG-16)
+---
 ## read
 Step: gather facts for the break below. Choose ONE read tool to call next with its arguments (run_id is added for you), or answer "done" when you have what you need to decide. Available read tools: {tools}. You have {reads_left} reads left for this break.
 

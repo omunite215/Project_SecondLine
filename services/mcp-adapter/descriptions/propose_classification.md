@@ -1,0 +1,1 @@
+Proposes a status classification for a break, with a reason code, cited evidence references and the expected state version. This is a proposal: the gateway checks identity, schema, budget and policy, and the ledger validates it before anything is committed. Returns a receipt, REVIEW_REQUIRED when a human approval is needed, or a typed error.

@@ -20,6 +20,7 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult, TextContent
 
+from sl_agent.obs import traceparent_headers
 from sl_agent.toolclient import ToolResult
 from sl_agent.toolclient.errors import ERROR_STATUS
 
@@ -74,7 +75,9 @@ class McpToolClient:
 
     @contextlib.asynccontextmanager
     async def _default_session(self) -> AsyncIterator[_Session]:
-        headers = {"Authorization": f"Bearer {self._token}"}
+        # KG-13: W3C traceparent only, so the adapter can parent its spans on this tool call. The gateway drops
+        # it by design (OM-17 D4: the agent is untrusted); agent and gateway traces join on run_id.
+        headers = {"Authorization": f"Bearer {self._token}", **traceparent_headers()}
         async with (
             httpx2.AsyncClient(headers=headers, timeout=self._timeout_s) as http,
             streamable_http_client(self.url, http_client=http) as streams,

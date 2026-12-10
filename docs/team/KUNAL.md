@@ -91,10 +91,11 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 - evidence: part 1: packages/audit-verifier sl-verify (stdlib RFC 8785 JCS; structural check = the whole DecisionReceipt schema, pinned field-by-field to the contract modulo OM-08's declared delta; receipt_hash + GENESIS links; closed verdicts; any signature field → UNVERIFIED_SIGNATURES exit 1 unless --chain-only, ok says verified: chain_only); make test-audit 116 passed (SH-08 JCS/must_reject/receipt/tamper vectors, hypothesis valid-value edit/rehash/remove/reorder, Om's round-2 repro per field and combined, off/monitor NOT_CHECKED receipt, signatures, CLI); test-py 260 passed (1 skipped); NOT done: Ed25519 + checkpoints wait for SH-08 part 2, missing denials for OM-14, T-SEC-05 on a real OM-14 chain
 
 ### KG-13 · Python observability & cost metrics
-- meta: P1 | M-3 | 0.5d | mcs | deps: KG-08 | status: todo
+- meta: P1 | M-3 | 0.5d | mcs | deps: KG-08 | status: review
 - refs: §7 §18 | REQ-014 | T-SWE-01 | NFR-10 | MET-09
 - build: OTel SDK in agent, mcp-adapter, supervisor; traceparent over HTTP and Kafka headers; span attributes run_id / action_id; metrics: LLM latency, tokens, cost, retries.
 - done: one run shows a single connected trace across Python and Java services (with OM-17).
+- evidence: PR (agent part): sl_agent/obs — agent.run/llm.call/tool.call spans with OM-17 allowlist (keys parity-tested vs #101's Java), metrics agent.llm.{latency,tokens,cost.micro_usd,retries} + agent.tool.{latency,calls} with bounded View keys, Decimal cost in run_report (unpriced → null), traceparent-only to MCP; test_kg_13_observability 19 passed; test-agent 93 passed. Done criterion PARTLY met: one connected agent trace; agent↔Java joins on run_id because the gateway drops agent trace context by design (OM-17 D4). Supervisor Kafka-header extract + lag/detection metrics PLANNED (after #58); mcp-adapter spans PLANNED (#80, Om).
 
 ### KG-15 · Experiment runner, manifests, resume, sharding
 - meta: P0 | M-3 | 3.5d | mcs | deps: KG-06, KG-08 | status: todo

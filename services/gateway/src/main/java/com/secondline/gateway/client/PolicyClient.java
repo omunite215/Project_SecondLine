@@ -11,7 +11,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * G9: POST {opa}/v1/data/secondline/decision with {input:{run, tool, action}}. A timeout (200 ms by default), an
+ * G9: POST {opa}/v1/data/secondline/decision with {input:{run, tool, action, context}} (context: OM-10). A timeout (200 ms by default), an
  * error, an undefined result, an unknown decision or a missing bundle hash is RETRYABLE_UNAVAILABLE: OPA's silence
  * is never an ALLOW (§11 fail-safe).
  */
@@ -27,10 +27,11 @@ public class PolicyClient {
         this.timeout = timeout;
     }
 
-    public PolicyDecision decide(JsonNode run, String tool, JsonNode action) {
+    public PolicyDecision decide(JsonNode run, String tool, JsonNode action, JsonNode context) {
         ObjectNode input = Contracts.MAPPER.createObjectNode();
         input.putObject("input").set("run", run);
         ((ObjectNode) input.get("input")).put("tool", tool).set("action", action);
+        ((ObjectNode) input.get("input")).set("context", context);
         Http.Answer a = Http.send(HttpRequest.newBuilder(Http.uri(base, "/v1/data/secondline/decision"))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(CanonicalJson.canonicalize(input), StandardCharsets.UTF_8)),

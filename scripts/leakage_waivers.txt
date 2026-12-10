@@ -25,3 +25,5 @@ truth-field	services/ledger/src/test/java/com/secondline/ledger/load/OM_04_Loade
 canary	services/ledger/src/test/java/com/secondline/ledger/load/T_DOM_03_BundleGuardTest.java	asserts the loader refuses canary text in evidence (T-DOM-03)
 truth-field	services/ledger/src/test/java/com/secondline/ledger/load/T_DOM_03_BundleGuardTest.java	asserts TruthKeys covers the truth schema's keys (T-DOM-03)
 canary	services/ledger/src/test/java/com/secondline/ledger/read/OM_04_ReadApiTest.java	asserts no read response contains the canary prefix
+truth-field	services/mcp-adapter/tests/test_om_06_catalog.py	asserts the MCP tool catalog names no truth field or root-cause label (SEC-01)
+truth-field	services/mcp-adapter/tests/test_om_06_tools.py	asserts the MCP tool descriptions are truth-free (SEC-01)

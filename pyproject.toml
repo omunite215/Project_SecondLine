@@ -23,6 +23,10 @@ dev = [
     "mypy>=2.4.1",
     "datamodel-code-generator>=0.108.0",
     "jsonschema==4.26.0",
+    "httpx>=0.28",   # fastapi TestClient (KG-21)
+    "pyyaml>=6",   # reads openapi/eval.yaml in tests (KG-21)
+    "types-pyyaml>=6",   # strict mypy over sl_eval.api (KG-21)
+    "types-jsonschema>=4.23",
 ]
 
 [tool.uv]
@@ -53,7 +57,7 @@ members = [
 [tool.pytest.ini_options]
 addopts = "--strict-markers -q --import-mode=importlib"
 testpaths = ["tests/workspace"]
-pythonpath = ["services/agent/tests"]   # agent_testlib (KG-08)
+pythonpath = ["services/agent/tests", "packages/evaluation/tests"]   # agent_testlib (KG-08), kg21_testlib (KG-21)
 
 [tool.ruff]
 target-version = "py312"

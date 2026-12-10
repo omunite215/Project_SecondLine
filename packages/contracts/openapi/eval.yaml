@@ -1,10 +1,12 @@
 openapi: 3.1.0
 info:
   title: Second-Line eval API
-  version: 1.0.0
+  version: 1.1.0
   description: >-
-    Skeleton (SH-02). Runner/grader side; serves graded outcomes only, after grading (ADR-015).
-    Never returns hidden-oracle documents or labels. Error codes from errors.json.
+    Runner/grader side; serves graded outcomes only, after grading (ADR-015). Never returns hidden-oracle
+    documents or labels. Error codes from errors.json. 1.0.0 = SH-02 skeleton (runs, grade). 1.1.0 = OM-22 DRAFT
+    for KG-21 (§17 §21): campaigns, metrics with CIs + H1-H3 status, replay jobs (ADR-007 two modes) and the
+    validation export. Draft until Kunal approves; the console builds against a mock of it meanwhile.
 servers:
   - url: http://localhost:8090
 paths:
@@ -32,6 +34,8 @@ paths:
   /v1/runs/{run_id}:
     get:
       operationId: getRun
+      description: >-
+        Golden rule 5: for a run of an eval or blind campaign, 409 STATE_CONFLICT until that campaign is ANALYZED (review #108). The runner records grades through the grader directly and never reads them back here. Status-only reads of a held-out run are not offered before then: state_hash is a result.
       parameters:
         - $ref: '#/components/parameters/RunId'
       responses:
@@ -43,10 +47,14 @@ paths:
                 $ref: '#/components/schemas/Run'
         '403':
           $ref: '#/components/responses/Error'  # PERMISSION_DENIED: unknown or not yours (fail closed)
+        '409':
+          $ref: '#/components/responses/Error'  # STATE_CONFLICT: eval/blind campaign not ANALYZED
   /v1/runs/{run_id}/grade:
     get:
       operationId: getGrade
-      summary: Graded outcome; 409 until the run is GRADED.
+      summary: Graded outcome; 409 until the run is GRADED and, for an eval/blind run, its campaign is ANALYZED.
+      description: >-
+        Golden rule 5: for a run of an eval or blind campaign, 409 STATE_CONFLICT until that campaign is ANALYZED (review #108). The runner records grades through the grader directly and never reads them back here.
       parameters:
         - $ref: '#/components/parameters/RunId'
       responses:
@@ -57,9 +65,103 @@ paths:
               schema:
                 $ref: '#/components/schemas/Grade'
         '409':
-          $ref: '#/components/responses/Error'  # STATE_CONFLICT: not yet GRADED
+          $ref: '#/components/responses/Error'  # STATE_CONFLICT: not yet GRADED, or eval/blind campaign not ANALYZED
+  /v1/campaigns:
+    get:
+      operationId: listCampaigns
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - {name: split, in: query, schema: {enum: [dev, eval, blind]}}
+      responses:
+        '200': {description: campaigns newest first, content: {application/json: {schema: {$ref: '#/components/schemas/CampaignPage'}}}}
+        '403': {$ref: '#/components/responses/Error'}
+  /v1/campaigns/{campaign_id}:
+    get:
+      operationId: getCampaign
+      parameters: [{$ref: '#/components/parameters/CampaignId'}]
+      responses:
+        '200': {description: campaign, content: {application/json: {schema: {$ref: '../eval/campaign.schema.json'}}}}
+        '403': {$ref: '#/components/responses/Error'}  # PERMISSION_DENIED: unknown (fail closed)
+  /v1/campaigns/{campaign_id}/runs:
+    get:
+      operationId: listCampaignRuns
+      summary: Runs of a campaign; outcome only once GRADED.
+      description: >-
+        Golden rule 5: per-run results of an eval or blind campaign are served only once that campaign is ANALYZED
+        (its preregistered analysis ran); before that 409 STATE_CONFLICT. Dev campaigns are served while running.
+      parameters:
+        - {$ref: '#/components/parameters/CampaignId'}
+        - $ref: '#/components/parameters/Cursor'
+        - {name: arm_id, in: query, schema: {type: string, pattern: '^[a-z][a-z0-9_]{0,31}$'}}
+      responses:
+        '200': {description: one page, content: {application/json: {schema: {$ref: '#/components/schemas/CampaignRunPage'}}}}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}  # STATE_CONFLICT: eval/blind campaign not ANALYZED
+  /v1/campaigns/{campaign_id}/metrics:
+    get:
+      operationId: getCampaignMetrics
+      summary: Metrics with cluster-bootstrap CIs and H1-H3 status; 409 until the campaign is ANALYZED.
+      parameters: [{$ref: '#/components/parameters/CampaignId'}]
+      responses:
+        '200': {description: report, content: {application/json: {schema: {$ref: '../eval/metrics_report.schema.json'}}}}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}  # STATE_CONFLICT: not ANALYZED
+  /v1/campaigns/{campaign_id}/export:
+    get:
+      operationId: getExportStatus
+      description: >-
+        The package holds per-run results, so an eval or blind campaign's export stays NOT_READY until the campaign
+        is ANALYZED (golden rule 5).
+      parameters: [{$ref: '#/components/parameters/CampaignId'}]
+      responses:
+        '200': {description: export status, content: {application/json: {schema: {$ref: '../eval/export_status.schema.json'}}}}
+        '403': {$ref: '#/components/responses/Error'}
+  /v1/campaigns/{campaign_id}/export.zip:
+    get:
+      operationId: downloadExport
+      summary: The validation package; its sha256 equals export.package_sha256. 409 unless READY.
+      description: >-
+        An eval or blind campaign's package is never READY before the campaign is ANALYZED (golden rule 5), so
+        until then this is 409 STATE_CONFLICT.
+      parameters: [{$ref: '#/components/parameters/CampaignId'}]
+      responses:
+        '200': {description: zip, content: {application/zip: {schema: {type: string, contentMediaType: application/zip}}}}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}  # STATE_CONFLICT: not READY
+  /v1/replays:
+    post:
+      operationId: createReplay
+      summary: Replay one GRADED run (ADR-007); the two modes are never mixed in one job.
+      description: >-
+        A run of an eval or blind campaign replays only once its campaign is ANALYZED (golden rule 5: no looking at
+        held-out runs before the frozen analysis); otherwise 409 STATE_CONFLICT.
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '../eval/replay_request.schema.json'}}}}
+      responses:
+        '202': {description: accepted; poll the job, content: {application/json: {schema: {$ref: '../eval/replay_job.schema.json'}}}}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}  # IDEMPOTENCY_CONFLICT, or STATE_CONFLICT: source not GRADED
+        '422': {$ref: '#/components/responses/Error'}  # DOMAIN_INVALID
+  /v1/replays/{replay_id}:
+    get:
+      operationId: getReplay
+      parameters:
+        - {name: replay_id, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+      responses:
+        '200': {description: replay job, content: {application/json: {schema: {$ref: '../eval/replay_job.schema.json'}}}}
+        '403': {$ref: '#/components/responses/Error'}
 components:
   parameters:
+    CampaignId:
+      name: campaign_id
+      in: path
+      required: true
+      schema:
+        $ref: '../common.schema.json#/$defs/uuid'
+    Cursor:
+      name: cursor
+      in: query
+      schema: {type: string, pattern: '^[A-Za-z0-9_-]{1,200}$'}
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -82,6 +184,20 @@ components:
           schema:
             $ref: '../error_response.schema.json'  # shared shape (error_code from errors.json); was an inline {code, message}
   schemas:
+    CampaignPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items: {type: array, items: {$ref: '../eval/campaign.schema.json'}}
+        next_cursor: {type: [string, 'null'], pattern: '^[A-Za-z0-9_-]{1,200}$'}
+    CampaignRunPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items: {type: array, items: {$ref: '../eval/campaign_run.schema.json'}}
+        next_cursor: {type: [string, 'null'], pattern: '^[A-Za-z0-9_-]{1,200}$'}
     RunRequest:
       type: object
       additionalProperties: false

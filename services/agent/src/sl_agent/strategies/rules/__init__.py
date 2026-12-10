@@ -29,6 +29,19 @@ from sl_agent.toolclient import WRITE_TOOL_BY_TYPE, ToolClient, ToolResult
 
 RULES_VERSION = "kg07/0.1.0"
 STATUS_LABEL = "SIMULATED"  # deterministic code, not an LLM
+# KG-13 cost block, same keys as obs.cost.CostLedger.record(): the rules arm makes no model calls, so its model
+# cost is exactly zero (not "n/a"). Written out here so the arm never imports the LLM-side packages.
+NO_MODEL_COST: dict[str, Any] = {
+    "status": "SIMULATED (rules arm: no model calls)",
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "llm_retries": 0,
+    "llm_failures": 0,
+    "usd": "0.000000",
+    "price_source": "none: no model calls",
+    "note": None,
+    "scope": "this invocation",
+}
 CLOSED = ("CLASSIFIED", "RESOLVED", "ESCALATED")
 _SOURCES = ("__init__.py", "facts.py", "patterns.py")
 
@@ -300,6 +313,7 @@ def run_rules(
         budgets=budgets.record(),
         counters=run.counters,
         end_reason=end_reason,
+        cost=NO_MODEL_COST,
         breaks=[BreakReport.model_validate(x) for x in reports],
         tools=tools_label,
     )

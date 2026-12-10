@@ -24,6 +24,7 @@ class RunReport(BaseModel):
     budgets: dict[str, Any]
     counters: dict[str, Any]
     end_reason: str
+    cost: dict[str, Any]  # KG-13: tokens, retries, Decimal-string USD or null with the reason, usage status
     breaks: list[BreakReport]
     tools: str
 

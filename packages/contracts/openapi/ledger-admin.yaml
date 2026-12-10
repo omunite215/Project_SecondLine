@@ -94,6 +94,16 @@ paths:
         '403': {description: 'PERMISSION_DENIED: ns not loaded or run not registered in it', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '422': {description: 'DOMAIN_INVALID: malformed ids, or the run has no receipts yet', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+  /admin/v1/ns/{ns}/runs/{run_id}:end-check:
+    post:
+      summary: 'End-of-run drain check (OM-30 review #126, ADR-014 Addendum D). The runner calls it once a run ends (completed, halted or out of budget). For a monitor/full run with events, sets supervisor_gap unless every event was published and consumer group sl-supervisor committed past it within the drain timeout. Off runs and runs with no events are unchanged. May block up to the drain timeout. Returns the run status.'
+      operationId: end_check_run
+      parameters:
+        - {name: ns, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        - {name: run_id, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+      responses:
+        '200': {description: run status after the check, content: {application/json: {schema: {$ref: '../runs/run_status.schema.json'}}}}
+        '403': {description: 'PERMISSION_DENIED: ns not loaded or run not registered in it', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
   /admin/v1/ns/{ns}/runs/{run_id}/receipts:
     get:
       summary: 'The run''s receipt chain in seq order, keyset-paged (OM-14 review #100). The first page starts at GENESIS; follow next_after_seq until null. What an independent verifier (KG-12) reads; make export-receipts writes it as JSONL.'

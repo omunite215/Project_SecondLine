@@ -130,6 +130,28 @@ class OM_30_KafkaSupervisorWatchTest {
         }
     }
 
+    /** Review #126 item 2: a wedged member (joined, never commits) is HEALTHY on count lag, but never drains. */
+    @Test
+    void OM_30_aWedgedMemberLooksHealthyButNeverDrains() throws Exception {
+        String topic = "t-" + UUID.randomUUID();
+        try (Member m = new Member(topic, false);
+             KafkaSupervisorWatch w = watch(KAFKA.getBootstrapServers(), topic, new Services.MutableClock(), new SimpleMeterRegistry())) {
+            publish(topic, 3); // within the count bound of 5
+            assertThat(pollUntil(w, State.HEALTHY)).isEqualTo(State.HEALTHY);
+            assertThat(w.drainedWithin(Duration.ofSeconds(2))).isFalse();
+        }
+    }
+
+    @Test
+    void OM_30_aCommittingMemberDrains() throws Exception {
+        String topic = "t-" + UUID.randomUUID();
+        publish(topic, 3);
+        try (Member m = new Member(topic, true);
+             KafkaSupervisorWatch w = watch(KAFKA.getBootstrapServers(), topic, new Services.MutableClock(), new SimpleMeterRegistry())) {
+            assertThat(w.drainedWithin(Duration.ofSeconds(30))).isTrue();
+        }
+    }
+
     @Test
     void OM_30_unreachableBrokerIsUnhealthyNotAnException() {
         try (KafkaSupervisorWatch w = watch("127.0.0.1:1", "ledger.events", new Services.MutableClock(), new SimpleMeterRegistry())) {

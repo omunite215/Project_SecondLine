@@ -52,6 +52,13 @@ public class SupervisorConfig {
         }
     }
 
+    /** Without Kafka no supervisor consumes anything: every monitor/full run with events fails the end-of-run check. */
+    @Bean
+    @ConditionalOnMissingBean(SupervisorDrain.class)
+    SupervisorDrain notConfiguredSupervisorDrain() {
+        return timeout -> false;
+    }
+
     @Bean
     @ConditionalOnMissingBean(SupervisorHealth.class)
     SupervisorHealth notConfiguredSupervisorHealth() {

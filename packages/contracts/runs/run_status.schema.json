@@ -37,7 +37,12 @@
     },
     "supervisor_gap": {
       "type": "boolean",
-      "description": "OM-30 (ADR-014 Addendum D): a monitor/full commit happened, or was refused, while the supervisor was not known to be watching (consumer group sl-supervisor lagging, absent, or no Kafka). Not a halt; Addendum B rule 2 excludes such runs from the primary analysis. Monotonic false → true. Absent = false (contracts < 2.17)."
+      "description": "OM-30 (ADR-014 Addendum D, review #126): the supervisor did not see the whole run. Set when a monitor/full write committed while no supervisor could be watching (no Kafka), or when the end-of-run drain check (:end-check) found the run's events unpublished or not consumed by consumer group sl-supervisor within the drain timeout. A refused write does not set it (see supervisor_refusals). Not a halt; Addendum B rule 2 excludes such runs from the primary analysis. Monotonic false → true. Absent = false (contracts < 2.17)."
+    },
+    "supervisor_refusals": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "OM-30 review #126: monitor/full writes refused (RETRYABLE_UNAVAILABLE) because the supervisor was unhealthy. Nothing committed unwatched, so this never excludes a run; it is reported per arm. Only counts up. Absent = 0 (contracts < 2.17)."
     }
   },
   "if": {

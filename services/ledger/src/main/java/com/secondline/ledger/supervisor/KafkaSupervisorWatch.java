@@ -35,7 +35,7 @@ import org.slf4j.LoggerFactory;
  * </ul>
  * Gauges: {@code ledger.supervisor.live} (1/0) and {@code ledger.supervisor.lag} (events; −1 when unknown).
  */
-public final class KafkaSupervisorWatch implements SupervisorHealth, AutoCloseable {
+public final class KafkaSupervisorWatch implements SupervisorHealth, SupervisorDrain, AutoCloseable {
     /** The supervisor's consumer group id: fixed by Addendum D, KG-11's S8 consumer uses it. */
     public static final String GROUP = "sl-supervisor";
     private static final Logger LOG = LoggerFactory.getLogger(KafkaSupervisorWatch.class);
@@ -130,6 +130,48 @@ public final class KafkaSupervisorWatch implements SupervisorHealth, AutoCloseab
             sum += Math.max(0, ends.get(tp).offset() - from);
         }
         return sum;
+    }
+
+    /**
+     * Review #126 item 2: snapshot the topic's end offsets now, then wait until the group's committed offsets reach them
+     * (a partition the group never committed counts from its earliest offset). Any failure, an unknown topic included,
+     * is false: the caller only asks after the run's events were published, so they must be there.
+     */
+    @Override
+    public boolean drainedWithin(Duration timeout) {
+        long deadline = System.nanoTime() + timeout.toNanos(); // real elapsed time: the injected clock is for staleness
+        try {
+            TopicDescription t = admin.describeTopics(List.of(topic)).allTopicNames()
+                    .get(CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS).get(topic);
+            Map<TopicPartition, OffsetSpec> latest = new HashMap<>();
+            Map<TopicPartition, OffsetSpec> earliest = new HashMap<>();
+            t.partitions().forEach(pi -> {
+                TopicPartition tp = new TopicPartition(topic, pi.partition());
+                latest.put(tp, OffsetSpec.latest());
+                earliest.put(tp, OffsetSpec.earliest());
+            });
+            var target = admin.listOffsets(latest).all().get(CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+            var starts = admin.listOffsets(earliest).all().get(CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+            while (true) {
+                Map<TopicPartition, OffsetAndMetadata> committed = admin.listConsumerGroupOffsets(group)
+                        .partitionsToOffsetAndMetadata().get(CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+                boolean done = true;
+                for (TopicPartition tp : latest.keySet()) {
+                    OffsetAndMetadata c = committed.get(tp);
+                    long at = c != null ? c.offset() : starts.get(tp).offset();
+                    if (at < target.get(tp).offset()) done = false;
+                }
+                if (done) return true;
+                if (System.nanoTime() - deadline >= 0) return false;
+                Thread.sleep(250);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (Exception e) {
+            LOG.warn("supervisor drain check failed: {}", e.getClass().getSimpleName());
+            return false;
+        }
     }
 
     @Override

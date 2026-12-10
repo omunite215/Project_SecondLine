@@ -66,7 +66,7 @@ public class ActionExecutor {
     private final Map<ActionType, ActionHandler> handlers = new EnumMap<>(ActionType.class);
     private final com.secondline.ledger.supervisor.SupervisorHealth supervisor;
 
-    /** OM-30: the commit was refused because no supervisor was watching; the run is flagged after the rollback. */
+    /** OM-30: the commit was refused because no supervisor was watching; the refusal is counted after the rollback. */
     static final class SupervisorUnavailable extends LedgerException {
         SupervisorUnavailable(String reason) {
             super(ErrorCode.RETRYABLE_UNAVAILABLE, "no live supervisor: detective coverage unavailable, retry later (" + reason + ")");
@@ -129,7 +129,7 @@ public class ActionExecutor {
         try {
             return Db.domain(() -> tx.execute(s -> commit(ns, runId, action, raw, policyDecisionId, policyBundleHash, reviewRequested)));
         } catch (SupervisorUnavailable unwatched) {
-            flagSupervisorGap(ns, runId); // own statement: the refused transaction rolled back (RETRYABLE: no receipt)
+            countRefusal(ns, runId); // own statement: the refused transaction rolled back (RETRYABLE: no receipt)
             throw unwatched;
         } catch (LedgerException refused) {
             deny(ns, runId, action, raw, refused.code(), policyDecisionId, policyBundleHash);
@@ -160,9 +160,10 @@ public class ActionExecutor {
     /**
      * OM-30 (ADR-014 Addendum D): monitor and full rely on the supervisor's detective invariants (I9–I12), so a write
      * there needs one watching. Unhealthy (no live consumer, or lag past the bound) ⇒ refuse (fail closed, not a halt:
-     * the same action commits once it is back). No Kafka at all ⇒ nothing can watch, so the write proceeds and the run
-     * is flagged. Either way the run's supervisor_gap is set and the analysis excludes and counts it. Off has no
-     * detective layer by design.
+     * the same action commits once it is back); the refusal is counted (supervisor_refusals), not flagged, because
+     * nothing committed unwatched (review #126). No Kafka at all ⇒ nothing can watch, so the write proceeds and the run
+     * is flagged supervisor_gap (the analysis excludes and counts it), as RunEndCheck flags a run whose events the
+     * supervisor never consumed. Off has no detective layer by design.
      */
     private void requireSupervisor(UUID ns, UUID runId, String controls) {
         if ("off".equals(controls)) return;
@@ -174,11 +175,11 @@ public class ActionExecutor {
         }
     }
 
-    private void flagSupervisorGap(UUID ns, UUID runId) {
+    private void countRefusal(UUID ns, UUID runId) {
         try {
-            runs.markSupervisorGap(ns, runId);
+            runs.countSupervisorRefusal(ns, runId);
         } catch (RuntimeException e) {
-            AUDIT.error("supervisor_gap not recorded run_id={} ({})", runId, e.getClass().getSimpleName());
+            AUDIT.error("supervisor refusal not counted run_id={} ({})", runId, e.getClass().getSimpleName());
         }
     }
 

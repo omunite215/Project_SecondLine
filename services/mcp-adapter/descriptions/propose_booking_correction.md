@@ -1,0 +1,1 @@
+Proposes a correction to an internal booking (type-specific parameters such as quantity or price as decimal strings), with a reason code, cited evidence references and the expected state version. High-risk write: the gateway and the ledger's pre-commit verifier check it before commit, and it may be held for human approval (REVIEW_REQUIRED). Returns a receipt or a typed error.

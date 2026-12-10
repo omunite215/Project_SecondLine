@@ -1,0 +1,1 @@
+Sends a question about a break to the simulated counterparty. The message and any reply are synthetic and generated inside this environment; no real email is sent. Returns a request id and status. Takes an idempotency_key so a retry does not send twice. Messages per run are limited.

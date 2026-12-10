@@ -1,0 +1,1 @@
+Returns a trade as booked in the internal ledger: ISIN, side, quantity, price, currency, trade and settlement dates, counterparty id and record version. Optional as_of_version reads the trade as it stood at that ledger state version. Quantities and prices are decimal strings. Read-only.

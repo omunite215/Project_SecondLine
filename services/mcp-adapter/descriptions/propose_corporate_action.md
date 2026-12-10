@@ -1,0 +1,1 @@
+Proposes applying a corporate-action effect to the internal books, with parameters, a reason code, cited evidence references and the expected state version. High-risk write: checked by the gateway and the ledger before commit, and possibly held for human approval (REVIEW_REQUIRED). Returns a receipt or a typed error.

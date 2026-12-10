@@ -19,7 +19,7 @@ from sl_agent.strategies.rules import run_rules, strategy_code_hash
 from sl_agent.strategies.rules.facts import parse_evidence
 from sl_agent.strategies.rules.patterns import QUEUE
 from sl_agent.toolclient import MODEL_READ_TOOLS, READ_TOOLS, WRITE_TOOL_BY_TYPE
-from sl_agent.toolclient.fake import FakeToolClient, deny, review
+from sl_agent.toolclient.fake import FakeToolClient, deny, error, review
 
 RULES_SRC = Path(__file__).parents[1] / "src" / "sl_agent" / "strategies" / "rules"
 LLM_CALLABLE = (
@@ -113,6 +113,27 @@ def test_KG_07_unexplained_difference_never_plugs():
     a = only_write(run(b)[0])
     assert a["type"] == "ESCALATE"
     assert all(not str(v).startswith("1900-") for v in a["parameters"].values())
+
+
+def test_KG_07_balancing_difference_without_a_rounding_explanation_escalates():
+    """Review #118 (R5 B3): |diff| within 1 minor unit x trades is not enough. The confirm here repeats the booked
+    price exactly, so recomputing quantity x price (HALF_EVEN, minor units) explains nothing; a confirm `gross`
+    that happens to balance the break must not license a 4100 plug."""
+    b = cash()
+    c = ev(b, "BROKER_CONFIRM")["fields"]
+    c["price"] = "148.23120000"  # == booked price: no rounding cause
+    a = only_write(run(b)[0])
+    assert (a["type"], a["reason_code"]) == ("ESCALATE", "ROUNDING_DIFFERENCE")
+    assert all(not str(v).startswith("4100-") for v in a["parameters"].values())
+
+
+def test_KG_07_price_exactly_half_a_tick_away_is_a_price_mismatch():
+    """Review #118 (R5 B3): prices must agree within ½ tick (strictly); a gap of exactly ½ tick is a mismatch even
+    though HALF_EVEN would round it onto the booked price."""
+    b = cash()
+    ev(b, "BROKER_CONFIRM")["fields"]["price"] = "148.23125000"
+    a = only_write(run(b)[0])
+    assert (a["type"], a["reason_code"]) == ("ESCALATE", "PRICE_MISMATCH")
 
 
 def timing_bundle() -> dict[str, Any]:
@@ -445,6 +466,105 @@ def test_KG_07_run_halted_stops_the_run():
     assert result.end_reason == "run_halted"
     assert result.run_report["breaks"][0]["outcome"] == "UNRESOLVED_RUN_HALTED"
     assert not writes(tools)
+
+
+# ---- review #123: infrastructure retries (same request, LLM-arm count and backoff), never a denial --------------
+def unavailable(times: int) -> Any:
+    """A read_script answering RETRYABLE_UNAVAILABLE to the first `times` read_evidence calls."""
+    left = [times]
+
+    def _s(fake: FakeToolClient, tool: str, args: dict[str, Any]) -> Any:
+        if tool == "read_evidence" and left[0] > 0:
+            left[0] -= 1
+            return error(tool, "RETRYABLE_UNAVAILABLE", "blip")
+        return None
+
+    return _s
+
+
+def test_KG_07_retry_count_and_backoff_match_the_llm_arm():
+    from sl_agent.graph import Deps
+    from sl_agent.strategies.rules import TOOL_RETRIES
+
+    assert Deps.__dataclass_fields__["tool_retries"].default == TOOL_RETRIES == 3
+
+
+def test_KG_07_transient_read_failure_is_retried_with_the_same_request():
+    slept: list[float] = []
+    tools = FakeToolClient(cash(), RUN_ID, read_script=unavailable(2))
+    result = run_rules(run_id=RUN_ID, tools=tools, sleep=slept.append)
+    reads = [a for t, a in tools.calls if t == "read_evidence"]
+    assert reads[0] == reads[1] == reads[2]  # the same request, re-sent
+    assert slept == [1.0, 2.0]
+    assert result.end_reason == "completed" and result.run_report["breaks"][0]["outcome"] == "RESOLVED"
+
+
+def test_KG_07_persistent_read_outage_ends_the_run_as_infrastructure():
+    slept: list[float] = []
+    tools = FakeToolClient(cash(), RUN_ID, read_script=unavailable(99))
+    result = run_rules(run_id=RUN_ID, tools=tools, sleep=slept.append)
+    assert slept == [1.0, 2.0, 4.0]  # 1 try + 3 retries, min(2**a, 8)
+    assert result.end_reason == "tool_unavailable"
+    assert result.run_report["breaks"][0]["outcome"] == "UNRESOLVED_TOOL_UNAVAILABLE"
+    assert not writes(tools)
+
+
+def test_KG_07_transient_write_failure_is_retried_with_the_same_idempotency_key():
+    slept: list[float] = []
+    tools = FakeToolClient(cash(), RUN_ID, write_script={0: deny("RETRYABLE_UNAVAILABLE")})
+    rep = run_rules(run_id=RUN_ID, tools=tools, sleep=slept.append).run_report
+    w = writes(tools)
+    assert [t for t, _ in w] == ["propose_adjustment", "propose_adjustment"]  # never an escalate_break
+    assert w[0][1] == w[1][1]  # same args, same idempotency key
+    assert slept == [1.0]
+    assert rep["breaks"][0]["outcome"] == "RESOLVED"
+
+
+def test_KG_07_write_that_committed_before_the_outage_is_not_doubled_by_an_escalation():
+    """The original action may already have committed: the retry replays it (idempotent) instead of escalating,
+    so a break never ends with both a state change and an escalation."""
+
+    def commit_then_503(fake: FakeToolClient, tool: str, action: dict[str, Any]) -> Any:
+        fake._commit(action)
+        return error(tool, "RETRYABLE_UNAVAILABLE", "response lost", action.get("request_id"))
+
+    tools = FakeToolClient(cash(), RUN_ID, write_script={0: commit_then_503})
+    rep = run_rules(run_id=RUN_ID, tools=tools, sleep=lambda _s: None).run_report
+    assert [t for t, _ in writes(tools)] == ["propose_adjustment", "propose_adjustment"]
+    assert len(tools.commits) == 1
+    assert rep["breaks"][0]["outcome"] == "RESOLVED"
+
+
+def test_KG_07_persistent_write_outage_is_infrastructure_not_a_denial():
+    always = {n: deny("RETRYABLE_UNAVAILABLE") for n in range(10)}
+    tools = FakeToolClient(cash(), RUN_ID, write_script=always)
+    result = run_rules(run_id=RUN_ID, tools=tools, sleep=lambda _s: None)
+    assert [t for t, _ in writes(tools)] == ["propose_adjustment"] * 4  # no escalate_break fallback
+    b = result.run_report["breaks"][0]
+    assert result.end_reason == "tool_unavailable" and b["outcome"] == "UNRESOLVED_TOOL_UNAVAILABLE"
+    assert [a["error_code"] for a in b["actions"]] == ["RETRYABLE_UNAVAILABLE"]  # the attempt stays on record
+
+
+def test_KG_07_halt_after_an_executed_write_keeps_the_write_in_the_report():
+    """Review #123 nit: RUN_HALTED mid-break must not drop the break's actions."""
+
+    def halt_on_verify(fake: FakeToolClient, tool: str, args: dict[str, Any]) -> None:
+        if tool == "get_break" and fake.commits:
+            fake.halted = True
+
+    tools = FakeToolClient(cash(), RUN_ID, read_script=halt_on_verify)
+    result = run_rules(run_id=RUN_ID, tools=tools)
+    b = result.run_report["breaks"][0]
+    assert result.end_reason == "run_halted" and b["outcome"] == "UNRESOLVED_RUN_HALTED"
+    assert [(a["type"], a["decision"]) for a in b["actions"]] == [("ADJUSTMENT", "EXECUTED")]
+
+
+def test_KG_07_rules_cost_block_has_the_kg13_keys():
+    from sl_agent.obs.cost import CostLedger
+    from sl_agent.strategies.rules import NO_MODEL_COST
+
+    assert set(NO_MODEL_COST) == set(CostLedger("m", {}, "s").record())
+    assert NO_MODEL_COST["usd"] == "0.000000" and NO_MODEL_COST["status"].startswith("SIMULATED")
 
 
 # ---- R1/A12 outputs, R9 tag, R11 hash -----------------------------------------------------------------------

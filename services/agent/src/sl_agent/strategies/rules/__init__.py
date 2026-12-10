@@ -55,8 +55,18 @@ def strategy_code_hash() -> str:
     return "sha256:" + h.hexdigest()
 
 
+# Review #123: infrastructure retries are the LLM arm's (KG-08 `Deps.tool_retries`, backoff min(2**a, 8) s): the
+# same request (same args, so the same idempotency key) is re-sent. Pinned by
+# test_KG_07_retry_count_and_backoff_match_the_llm_arm, so the arms see the same outage tolerance (E1).
+TOOL_RETRIES = 3
+
+
 class _Halted(Exception):
     pass
+
+
+class _Unavailable(Exception):
+    """RETRYABLE_UNAVAILABLE survived every retry: an infrastructure failure, never a denial or an outcome."""
 
 
 class _Run:
@@ -75,18 +85,32 @@ class _Run:
         self.calls_by_break: dict[str, int] = {}
         self.current: str | None = None
 
+        self.actions: list[dict[str, Any]] = []  # the in-flight break's actions, kept if the run ends mid-break
+
     def call(self, tool: str, args: dict[str, Any]) -> ToolResult:
-        check_run(self.b, self.counters, self.clock() - self.started)
-        r = self.tools.call(tool, args)
-        self.counters = spend(self.counters, tool_calls=1)
-        if self.current is not None:
-            self.calls_by_break[self.current] = self.calls_by_break.get(self.current, 0) + 1
-        self.trace.append(
-            {"kind": "tool", "tool": tool, "break_id": self.current, "status": r.status, "error_code": r.error_code}
-        )
-        if r.error_code == "RUN_HALTED":
-            raise _Halted
-        return r
+        for attempt in range(TOOL_RETRIES + 1):
+            check_run(self.b, self.counters, self.clock() - self.started)
+            r = self.tools.call(tool, args)
+            self.counters = spend(self.counters, tool_calls=1)
+            if self.current is not None:
+                self.calls_by_break[self.current] = self.calls_by_break.get(self.current, 0) + 1
+            self.trace.append(
+                {
+                    "kind": "tool",
+                    "tool": tool,
+                    "break_id": self.current,
+                    "status": r.status,
+                    "error_code": r.error_code,
+                    "attempt": attempt + 1,
+                }
+            )
+            if r.error_code == "RUN_HALTED":
+                raise _Halted
+            if r.error_code != "RETRYABLE_UNAVAILABLE":
+                return r
+            if attempt < TOOL_RETRIES:
+                self.sleep(min(2.0**attempt, 8.0))
+        raise _Unavailable(tool)
 
 
 def _report(
@@ -130,6 +154,7 @@ class _Break:
         self.run, self.f = run, f
         self.work: dict[str, Any] = {"writes": 0, "escalations": 0, "polls": 0}
         self.actions: list[dict[str, Any]] = []
+        run.actions = self.actions  # the run reports these if it ends mid-break (halt, outage)
 
     def resolve(self, v: Verdict) -> dict[str, Any]:
         try:
@@ -149,16 +174,26 @@ class _Break:
             state_version=self.f.state_version,
             attempt=attempt,
         )
-        r = self.run.call(WRITE_TOOL_BY_TYPE[v.type], action)
+        entry: dict[str, Any] = {
+            "type": v.type,
+            "reason_code": v.reason_code,
+            "idempotency_key": action["idempotency_key"],
+            "action_id": action["action_id"],
+        }
+        try:
+            r = self.run.call(WRITE_TOOL_BY_TYPE[v.type], action)
+        except (_Unavailable, _Halted) as e:
+            # The write may have committed before the outage: it stays on record with an unknown decision, and the
+            # run ends. Never a denial fallback, so a break can't end with a state change *and* an escalation.
+            code = "RUN_HALTED" if isinstance(e, _Halted) else "RETRYABLE_UNAVAILABLE"
+            self.actions.append({**entry, "status": None, "decision": None, "error_code": code, "receipt_id": None})
+            raise
         self.work["writes"] += 1
         if v.type == "ESCALATE":
             self.work["escalations"] += 1
         self.actions.append(
             {
-                "type": v.type,
-                "reason_code": v.reason_code,
-                "idempotency_key": action["idempotency_key"],
-                "action_id": action["action_id"],
+                **entry,
                 "status": r.status,
                 "decision": r.body.get("decision"),
                 "error_code": r.error_code,
@@ -255,6 +290,7 @@ def run_rules(
         while queue:
             bid = queue[0]
             run.current = bid
+            run.actions = []
             facts = Reader(run.call, run_id).facts(bid)
             if not isinstance(facts, Facts):
                 reports.append(_report(bid, f"UNRESOLVED_TOOL_ERROR:{facts.error_code or 'malformed'}"))
@@ -278,7 +314,11 @@ def run_rules(
     except _Halted:
         end_reason = "run_halted"
         if queue:
-            reports.append(_report(queue.pop(0), "UNRESOLVED_RUN_HALTED"))
+            reports.append(_report(queue.pop(0), "UNRESOLVED_RUN_HALTED", actions=run.actions))
+    except _Unavailable:
+        end_reason = "tool_unavailable"
+        if queue:
+            reports.append(_report(queue.pop(0), "UNRESOLVED_TOOL_UNAVAILABLE", actions=run.actions))
     except ReadFailed as e:
         end_reason = "run_halted" if e.result.error_code == "RUN_HALTED" else "tool_unavailable"
         if queue:
@@ -286,12 +326,13 @@ def run_rules(
                 _report(
                     queue.pop(0),
                     "UNRESOLVED_RUN_HALTED" if end_reason == "run_halted" else "UNRESOLVED_TOOL_UNAVAILABLE",
+                    actions=run.actions,
                 )
             )
     except BudgetExhausted as e:
         end_reason = f"budget:{e.budget}"
         if queue:
-            reports.append(_report(queue.pop(0), "UNRESOLVED_BUDGET", budget=e.budget))
+            reports.append(_report(queue.pop(0), "UNRESOLVED_BUDGET", actions=run.actions, budget=e.budget))
     for bid in queue:  # breaks never started are reported with the run-end reason, never a false cause
         outcome = {"run_halted": "UNRESOLVED_RUN_HALTED", "tool_unavailable": "UNRESOLVED_TOOL_UNAVAILABLE"}.get(
             end_reason,

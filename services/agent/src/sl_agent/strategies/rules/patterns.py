@@ -25,6 +25,7 @@ MINOR = {
     "JPY": Decimal("1"),
 }
 BOOKING_TICK = Decimal("0.0001")  # the booking system keeps prices to 4 dp (HALF_EVEN); confirms carry 8 dp
+HALF_TICK = BOOKING_TICK / 2
 FX_LOOKBACK_DAYS = 5
 
 # R8: escalation queue per pattern, pinned by test_KG_07_queue_map_is_pinned. SSI → reference data; everything
@@ -104,14 +105,16 @@ def escalate(
     )
 
 
-def _rounds_to(confirm_price: Decimal, booked_price: Decimal) -> bool:
-    """The booked price is the confirm price rounded once to the booking tick (HALF_EVEN): a rounding cause."""
-    if booked_price == confirm_price:
-        return True
-    exponent = booked_price.as_tuple().exponent
-    if isinstance(exponent, int) and exponent < -4:
-        return False  # booked at full precision: any gap is a price mismatch
-    return confirm_price.quantize(BOOKING_TICK, ROUND_HALF_EVEN) == booked_price
+def _within_half_tick(confirm_price: Decimal, booked_price: Decimal) -> bool:
+    """R5 B3 (review #118): confirm and booked prices agree to strictly within ½ booking tick. A gap of ½ tick or
+    more is a price mismatch, even where HALF_EVEN would round it onto the booked price (the factory builds
+    rounding with |Δp| < ½ tick and mismatches with |Δp| ≥ ½ tick)."""
+    return abs(confirm_price - booked_price) < HALF_TICK
+
+
+def _consideration(quantity: Decimal, price: Decimal, currency: str) -> Decimal:
+    """quantity x price rounded once, HALF_EVEN, to the currency's minor unit (docs/domain.md)."""
+    return (quantity * price).quantize(MINOR[currency], ROUND_HALF_EVEN)
 
 
 def _confirm_agrees(t: Trade, c: Evidence | None) -> bool:
@@ -121,7 +124,7 @@ def _confirm_agrees(t: Trade, c: Evidence | None) -> bool:
         and c.fields.get("side") == t.side
         and c.dec("quantity") == t.quantity
         and (p := c.dec("price")) is not None
-        and _rounds_to(p, t.price)
+        and _within_half_tick(p, t.price)
     )
 
 
@@ -254,23 +257,33 @@ def price_rounding(f: Facts) -> Verdict | None:
             return None  # not a price question: missing confirm or a quantity difference
         confirms[t.trade_id] = c
     cite = _Cite().ev(*confirms.values()).bookings(*trades)
-    if any(not _rounds_to(Decimal(confirms[t.trade_id].fields["price"]), t.price) for t in trades):
+    if any(not _within_half_tick(Decimal(confirms[t.trade_id].fields["price"]), t.price) for t in trades):
         return escalate(
-            "price_rounding", "PRICE_MISMATCH", f, "confirm price differs beyond the booking tick", cite=cite
+            "price_rounding", "PRICE_MISMATCH", f, "confirm price differs by ½ booking tick or more", cite=cite
         )
+    # R5 B3 (review #118): the proof is structural. Recompute each trade's consideration from the confirm and from
+    # the booking (quantity x price, HALF_EVEN to minor units); the per-trade rounding gaps must sum to the break
+    # difference exactly. The recorded amounts must match those recomputations, or nothing is proven.
     gaps = []
     for t in trades:
+        c = confirms[t.trade_id]
+        confirm_amount = _consideration(t.quantity, Decimal(c.fields["price"]), f.currency)
+        booked_amount = _consideration(t.quantity, t.price, f.currency)
         booked = [b.amount_1300 for b in t.bookings if b.entry_type == "TRADE" and b.amount_1300 is not None]
-        gross = confirms[t.trade_id].dec("gross")
-        if len(booked) != 1 or gross is None:
+        gross = c.dec("gross")
+        if len(booked) != 1 or booked[0] != booked_amount or (gross is not None and gross != confirm_amount):
             return escalate(
-                "price_rounding", "ROUNDING_DIFFERENCE", f, "booked or confirmed consideration unclear", cite=cite
+                "price_rounding",
+                "ROUNDING_DIFFERENCE",
+                f,
+                "recorded consideration doesn't match quantity x price",
+                cite=cite,
             )
-        gaps.append(gross - booked[0])
+        gaps.append(confirm_amount - booked_amount)
     diff = f.difference
     if sum(gaps, Decimal(0)) != diff or diff == 0:
         return escalate(
-            "price_rounding", "ROUNDING_DIFFERENCE", f, "per-trade gaps don't explain the difference", cite=cite
+            "price_rounding", "ROUNDING_DIFFERENCE", f, "per-trade rounding doesn't explain the difference", cite=cite
         )
     tolerance = MINOR[f.currency] * len(trades)
     if abs(diff) > tolerance:

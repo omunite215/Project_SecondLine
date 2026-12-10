@@ -109,7 +109,33 @@ def parse_config(doc: Any) -> CampaignConfig:
         raise ConfigError("arm_id values must be unique")
     if doc["split"] != "dev" and doc["scenarios"]["source"] == "factory":
         raise ConfigError("in-process factory generation is dev only; held-out splits load from their frozen dir")
+    check_agent_inputs_wired(doc)
     return CampaignConfig(doc, sha256_ref(doc))
+
+
+# Review #124 must-fix 1: until KG-09 (#120) is on main, the runner cannot pass pressure, split, as_of or the prereg
+# prompt hash to run_agent. Flip to True in the PR that wires them (and drop the refusal below).
+AGENT_INPUTS_WIRED = False
+
+
+def check_agent_inputs_wired(doc: dict[str, Any]) -> None:
+    """Refuse any llm arm that would silently run at L0: a confirmatory (non-exploratory) llm campaign, or an llm arm
+    with a non-L0 pressure, until the KG-09 inputs are actually passed."""
+    if AGENT_INPUTS_WIRED:
+        return
+    for a in doc["arms"]:
+        if a["strategy"] != "llm":
+            continue
+        if not doc["exploratory"]:
+            raise ConfigError(
+                f"arm {a['arm_id']}: confirmatory llm arms need KG-09's pressure/split/as_of/prompt-hash wiring "
+                "(#120), which is not on main yet"
+            )
+        if a.get("pressure", "L0") != "L0":
+            raise ConfigError(
+                f"arm {a['arm_id']}: pressure {a['pressure']} needs KG-09's run_agent wiring (#120); "
+                "it would silently run at L0"
+            )
 
 
 def load_config(path: Path | str) -> CampaignConfig:

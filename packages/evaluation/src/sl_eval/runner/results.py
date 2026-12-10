@@ -107,6 +107,16 @@ class ShardDir:
         return out
 
 
+def latest_lines(sd: ShardDir) -> list[JSON]:
+    """One results line per unit key within a shard: the latest wins. A resumed unit whose earlier line had a bad
+    manifest or missing grade is rerun and appends a second line (review #124); only that one counts. Two shards
+    holding the same key is still a duplicate (merge refuses it)."""
+    last: dict[str, JSON] = {}
+    for line in read_jsonl(sd.results):
+        last[line.get("key", "")] = line
+    return list(last.values())
+
+
 def shard_dirs(campaign_dir: Path) -> list[ShardDir]:
     base = campaign_dir / "shards"
     return [ShardDir(p) for p in sorted(base.iterdir()) if p.is_dir()] if base.exists() else []
@@ -122,7 +132,7 @@ def check(campaign_dir: Path) -> JSON:
     status: dict[str, int] = {}
     excluded = 0
     for sd in shard_dirs(campaign_dir):
-        for line in read_jsonl(sd.results):
+        for line in latest_lines(sd):
             key = line.get("key", "")
             seen[key] = seen.get(key, 0) + 1
             status[line.get("status", "?")] = status.get(line.get("status", "?"), 0) + 1
@@ -162,7 +172,7 @@ def merge(campaign_dir: Path) -> JSON:
         sm = sd.root / "shard.json"
         if sm.exists():
             hashes.add(json.loads(sm.read_text(encoding="utf-8"))["config_hash"])
-        lines.extend(read_jsonl(sd.results))
+        lines.extend(latest_lines(sd))
     if hashes - {meta["config_hash"]}:
         report["ok"] = False
         report["config_hash_mismatch"] = sorted(hashes)

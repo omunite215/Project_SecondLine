@@ -77,6 +77,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"refused: {e}", file=sys.stderr)
         return 2
     except InfraError as e:
+        if e.cls == "config":  # MISSING_ENV / BAD_URL: refused, like any config error (review #124)
+            print(f"refused: {e.code}: {e}", file=sys.stderr)
+            return 2
         print(f"infrastructure not ready: {e}", file=sys.stderr)
         return 1
     print(json.dumps(summary, indent=1, sort_keys=True))

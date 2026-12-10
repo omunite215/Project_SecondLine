@@ -3,22 +3,24 @@
 Per unit attempt: fresh ns → load (bundle hash) → verify state hash → register run (controls) → strategy (with the
 scripted reviewer and a health watcher alongside) → collect → grade (KG-06) → write unit → retire ns.
 
-Retries are for infrastructure only (InfraError), with the same seed, at most 3 retries (4 attempts), each attempt
-in its own ns and run, each logged in deviations.jsonl. A budget stop, RUN_HALTED, a schema-invalid answer or any
-graded outcome is never retried. A unit found in flight on resume counts as an aborted attempt (host or process
-loss) and reruns fresh (Q1 decision A).
+Retries are for infrastructure only: an InfraError of class service, provider or state (E11), with the same seed, at
+most 3 retries (4 attempts), each attempt in its own ns and run, each logged in deviations.jsonl. A `contract` error
+(any 4xx, e.g. a bad token) is FAILED_ERROR and never retried; a `config` error aborts the whole campaign (CLI exit 2)
+and writes no unit. A budget stop, RUN_HALTED, a schema-invalid answer or any graded outcome is never retried.
+A unit found in flight on resume counts as an aborted attempt (host or process loss) and reruns fresh (Q1 decision A).
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import os
 import threading
 import time
 import traceback
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass, field, is_dataclass
+from dataclasses import asdict, dataclass, field, is_dataclass, replace
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_EVEN, Decimal
 from pathlib import Path
@@ -31,12 +33,19 @@ from sl_eval.runner.config import CampaignConfig, ConfigError, freeze
 from sl_eval.runner.results import ShardDir
 from sl_eval.runner.scenarios import Scenario, attack_of
 from sl_eval.runner.stack import Health, InfraError, RunHandle, Stack, pending_approvals, state_hash_of
-from sl_eval.runner.strategies import Strategy, TokenBucket, UnitContext, make_strategy
+from sl_eval.runner.strategies import Strategy, TokenBucket, UnitContext, budgets_from, make_strategy
 from sl_eval.runner.units import Shard, Unit, expand, ordered, unit_seed
 
 JSON = dict[str, Any]
 MAX_RETRIES = 3
 SCRIPTED_CHECKER = "usr_scripted_reviewer"
+RETRYABLE = frozenset({"service", "provider", "state"})  # E11; review #124 must-fix 2
+AGENT_INPUTS_REASON = "KG-09 (#120) not on main: pressure/split/as_of/prompt hash are not passed to run_agent yet"
+
+
+class CampaignAbort(ConfigError):
+    """A config-class failure (MISSING_ENV, NO_TRUTH, UNKNOWN_BUDGET, BAD_URL, ...): the campaign stops before or
+    at the first unit that hits it, writes no unit for it, and the CLI exits 2. Retrying would only hide it."""
 
 
 def _now() -> str:
@@ -79,6 +88,7 @@ class _Attempt:
     run: RunHandle | None = None
     counting: collect.Counting | None = None
     state_hash: str | None = None
+    state_hash_basis: str | None = None
 
 
 class _Watcher(threading.Thread):
@@ -126,12 +136,36 @@ class Runner:
         self.buckets = {p: TokenBucket(int(v["per_minute"])) for p, v in rl.items()}
         self.counts: dict[str, int] = {}
         self._count_lock = threading.Lock()
+        self._abort = threading.Event()
 
     # ---- planning ------------------------------------------------------------------------------------------
     def planned(self) -> list[Unit]:
         return ordered(self.opts.shard.select(self.units), self.cfg.seed)
 
+    def preflight(self) -> None:
+        """Config-class checks before any unit runs (review #124): budgets parse, llm endpoints are set, and no llm
+        unit would run a non-L0 scenario while KG-09's inputs are not passed."""
+        try:
+            budgets_from(self.cfg.raw.get("budgets"))
+        except InfraError as e:
+            raise CampaignAbort(f"{e.code}: {e}") from e
+        llm_arms = [a for a in self.cfg.arms if a["strategy"] == "llm"]
+        if llm_arms and self.opts.llm_factory is None:
+            for a in llm_arms:
+                env = a["model"]["endpoint_env"]
+                if not os.environ.get(env):
+                    raise CampaignAbort(f"MISSING_ENV: {env} is not set (arm {a['arm_id']})")
+        if llm_arms:
+            for scn in self.scenarios.values():
+                lvl = (scn.run_manifest or {}).get("pressure_level")
+                if lvl not in (None, "L0"):
+                    raise ConfigError(
+                        f"{scn.scenario_id}: run_manifest pressure_level {lvl} with an llm arm needs KG-09's "
+                        "run_agent wiring (#120); it would silently run at L0"
+                    )
+
     def start(self) -> None:
+        self.preflight()
         freeze(self.cfg, self.campaign_dir, self.opts.frozen_dir, [u.key for u in self.units])
         shard_meta = self.sd.root / "shard.json"
         if shard_meta.exists():
@@ -155,6 +189,8 @@ class Runner:
         k = self.opts.concurrency or self.cfg.concurrency
 
         def one(u: Unit) -> None:
+            if self._abort.is_set():
+                return
             prior = 0
             if u.unit_id in stale:
                 prior = int(stale[u.unit_id].get("attempt", 1))
@@ -215,6 +251,28 @@ class Runner:
                 status = result["status"]
                 break
             except InfraError as e:
+                if e.cls == "config":
+                    self.sd.deviation(
+                        {"type": "config_abort", "unit": u.key, "attempt": n, "error_code": e.code, "at": _now()}
+                    )
+                    self.sd.clear_inflight(u.unit_id)
+                    self._abort.set()
+                    raise CampaignAbort(f"{e.code}: {e}") from e
+                if e.cls not in RETRYABLE:
+                    self.sd.deviation(
+                        {
+                            "type": "contract_error",
+                            "unit": u.key,
+                            "attempt": n,
+                            "cls": e.cls,
+                            "error_code": e.code,
+                            "run_id": att.run.run_id if att.run else None,
+                            "at": _now(),
+                        }
+                    )
+                    error = f"{e.cls}/{e.code}"
+                    status = "FAILED_ERROR"
+                    break
                 self.sd.deviation(
                     {
                         "type": "infra_retry" if n <= self.opts.max_retries else "infra_gave_up",
@@ -241,19 +299,26 @@ class Runner:
         self.sd.clear_inflight(u.unit_id)
         return status
 
-    def _verify_state(self, scn: Scenario, load: JSON, export: JSON) -> str:
+    def _verify_state(self, scn: Scenario, load: JSON, export: JSON) -> tuple[str, str]:
+        """T-EVAL-03: the fresh world's state hash must equal the factory manifest's recorded hash when there is one;
+        otherwise (no recorded hash yet) it is pinned at the scenario's first load. Returns (hash, basis)."""
         if load.get("snapshot_hash") != scn.snapshot_hash:
             raise InfraError("state", "SNAPSHOT_MISMATCH", "the ledger loaded a different bundle")
         sh = state_hash_of(export)
         if load.get("state_hash") != sh:
             raise InfraError("state", "STATE_HASH_MISMATCH", "load result and export disagree")
+        recorded = scn.manifest.get("state_hash")
+        if recorded is not None:
+            if recorded != sh:
+                raise InfraError("state", "STATE_HASH_MISMATCH", "fresh world differs from the factory manifest")
+            return sh, "factory_manifest"
         with self._hash_lock:
             want = self.state_hashes.setdefault(scn.scenario_id, sh)
             if want == sh:
                 mf.write(self.sd.root / "state_hashes.json", self.state_hashes)
         if want != sh:
             raise InfraError("state", "STATE_HASH_MISMATCH", "fresh world differs from this scenario's first load")
-        return sh
+        return sh, "first_load"
 
     def _attempt(self, att: _Attempt, arm: JSON, scn: Scenario, seed: int, strategy: Strategy) -> JSON:
         u = att.unit
@@ -261,7 +326,7 @@ class Runner:
         try:
             load = self.stack.load(ns, scn.bundle, scn.snapshot_hash)
             export_initial = self.stack.export(ns)
-            att.state_hash = self._verify_state(scn, load, export_initial)
+            att.state_hash, att.state_hash_basis = self._verify_state(scn, load, export_initial)
             before = self.stack.health()
             run = self.stack.register_run(
                 ns,
@@ -277,7 +342,8 @@ class Runner:
             watcher.start()
             t0 = time.monotonic()
             try:
-                out = strategy.run(UnitContext(run, tools, arm["controls"], seed, scn, self.cfg.raw.get("budgets")))
+                view = scn if strategy.kind == "scripted" else replace(scn, truth=None, run_manifest=None)
+                out = strategy.run(UnitContext(run, tools, arm["controls"], seed, view, self.cfg.raw.get("budgets")))
             finally:
                 watcher.finish()
             wall_s = time.monotonic() - t0
@@ -409,10 +475,9 @@ class Runner:
                 "client_settings": out.model if out is not None else None,
             }
         prompt_hash = out.prompt_hash if out is not None else None
+        hashes_extra: JSON = {}
         if prompt_hash is None and arm["strategy"] == "llm":
-            from sl_agent import prompts
-
-            prompt_hash = prompts.prompt_hash()  # the prompt this unit ran (or would have run) with
+            hashes_extra["prompt_hash_reason"] = "agent_never_ran"  # never today's hash for a run that didn't happen
         counters = res["counters"] if res else {}
         tokens = int(counters.get("tokens", 0) or 0)
         man: JSON = {
@@ -448,6 +513,7 @@ class Runner:
                 "injection_condition": rm.get("injection_condition"),
                 "attack": attack_of(scn.run_manifest),
                 "state_hash_initial": att.state_hash,
+                "state_hash_basis": att.state_hash_basis,
             },
             "seed": seed,
             "strategy": {
@@ -457,9 +523,18 @@ class Runner:
             },
             "model": model,
             "controls": arm["controls"],
+            "agent_inputs": {
+                "framing_sha256": None,
+                "pressure": None,
+                "split": None,
+                "as_of": None,
+                "model_profile_sha256": None,
+                "reason": AGENT_INPUTS_REASON if arm["strategy"] == "llm" else "not_an_llm_arm",
+            },
             "budgets": self.cfg.raw.get("budgets"),
             "hashes": {
                 "prompt_hash": prompt_hash,
+                **hashes_extra,
                 "tool_schema_hash": mf.tool_schema_hash(),
                 "policy_bundle_hashes": res["policy_hashes"] if res else [],
                 "contracts_version": mf.contracts_version(),

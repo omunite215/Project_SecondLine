@@ -45,7 +45,8 @@
             {"context": "changes", "integration_id": 15368},
             {"context": "lint", "integration_id": 15368},
             {"context": "java", "integration_id": 15368},
-            {"context": "stack", "integration_id": 15368}
+            {"context": "stack", "integration_id": 15368},
+            {"context": "python", "integration_id": 15368}
           ]
         }}
       ]

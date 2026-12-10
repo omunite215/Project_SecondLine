@@ -3,7 +3,10 @@ name = "sl-audit"
 version = "0.0.0"
 description = "Independent receipt-chain verifier"
 requires-python = ">=3.12,<3.13"
-dependencies = []
+dependencies = []   # stdlib only: an independent verifier carries no shared code
+
+[project.scripts]
+sl-verify = "sl_audit.__main__:main"
 
 [build-system]
 requires = ["hatchling>=1.33.0"]

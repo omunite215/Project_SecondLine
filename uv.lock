@@ -1459,6 +1459,20 @@ requires-dist = [{ name = "sl-contracts-privileged", editable = "packages/contra
 name = "sl-mcp"
 version = "0.0.0"
 source = { editable = "services/mcp-adapter" }
+dependencies = [
+    { name = "httpx" },
+    { name = "mcp" },
+    { name = "starlette" },
+    { name = "uvicorn" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.28" },
+    { name = "mcp", specifier = "==2.3.0" },
+    { name = "starlette", specifier = ">=0.40" },
+    { name = "uvicorn", specifier = ">=0.30" },
+]
 
 [[package]]
 name = "sl-supervisor"

@@ -60,7 +60,9 @@ com.secondline.ledger
                  KafkaSupervisorWatch (AdminClient, group sl-supervisor on ledger.events: live member + lag ≤ max-lag, stale
                  reading = UNHEALTHY; gauges ledger.supervisor.live / .lag) · SupervisorConfig (watch only with the Kafka
                  bootstrap, else NOT_CONFIGURED). ActionExecutor: monitor/full + UNHEALTHY → RETRYABLE_UNAVAILABLE, no
-                 receipt, agent_runs.supervisor_gap set (own statement); NOT_CONFIGURED → commit + flag; off → no gate [built]
+                 receipt, agent_runs.supervisor_refusals += 1 (own statement); NOT_CONFIGURED → commit + supervisor_gap;
+                 off → no gate · SupervisorDrain (watch: group committed ≥ end offsets within a timeout) used by
+                 runs/RunEndCheck + RunEndController POST /admin/v1/ns/{ns}/runs/{run}:end-check (review #126) [built]
   review/        OM-20 (ADR-022 PROPOSED): ReviewUsers (infra/review/users.json, synthetic) · ReviewTokens (ephemeral EdDSA,
                  typ sl-review+jwt, 1 h) · ReviewController (login with LEDGER_REVIEW_LOGIN_SECRET; keyset pages of runs /
                  receipts / decisions / breaks / approvals; checker-only decision with checker_id = reviewer) · ReviewEvents
@@ -78,13 +80,13 @@ resources/db/migration/   V###__*.sql (.claude/rules/migrations.md)
   columns, agent_runs, canary CHECKs · V006 policy_decisions · V007 agent_runs run control (one-way trigger) · V008 outbox_events, receipts (chain), break
   transitions forward-only, write-once namespaces.scenario_id · V009 idempotency_records (append-only) · V010 approval_requests / _decisions / _consumptions
   (immutable; checker ≠ maker trigger), receipts.decision + unique EXECUTED receipt per action_id · V011 partial
-  index on pending outbox rows (OM-13) · V012 DENY receipts + receipt_checkpoints (FK to the exact receipt; immutable) · V015 agent_runs.supervisor_gap (one-way, OM-30)
+  index on pending outbox rows (OM-13) · V012 DENY receipts + receipt_checkpoints (FK to the exact receipt; immutable) · V015 agent_runs.supervisor_gap (one-way, OM-30) · V016 agent_runs.supervisor_refusals (count up only)
 ```
 ## DB roles (ADR-019)
 `ledger_migrator` owns schema `ledger`; Flyway runs only in the one-shot `ledger-migrate` compose service
 (profile `migrate`). The running ledger is `ledger_svc` (role `ledger_app`): SELECT/INSERT everywhere,
 UPDATE only on `breaks(status, state_version)`, `positions`, `namespaces(snapshot_id, status, loaded_at,
-state_version)` and `agent_runs(status, halt_*, halted_at, history_incomplete, supervisor_gap)` (both guarded by trigger), never DELETE/CREATE. Retiring a namespace keeps its rows (ADR-019 Addendum A). Tests use
+state_version)` and `agent_runs(status, halt_*, halted_at, history_incomplete, supervisor_gap, supervisor_refusals)` (both guarded by trigger), never DELETE/CREATE. Retiring a namespace keeps its rows (ADR-019 Addendum A). Tests use
 `LedgerDb` (one Testcontainers Postgres initialised with the shipped `infra/db/init`), `Services` (real
 services + standalone MockMvc for the read/admin routes) and `Bundles` (the contracts WorldBundle example). Booted contexts also need `LedgerAuth.register(r)` (OM-07 test
 credentials; `LedgerAuth.service(ns)` / `operator()` for requests).

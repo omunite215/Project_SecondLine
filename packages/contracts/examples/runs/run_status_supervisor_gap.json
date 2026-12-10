@@ -4,5 +4,6 @@
  "status": "ACTIVE",
  "created_at": "2026-12-01T09:00:00Z",
  "history_incomplete": false,
- "supervisor_gap": true
+ "supervisor_gap": true,
+ "supervisor_refusals": 2
 }

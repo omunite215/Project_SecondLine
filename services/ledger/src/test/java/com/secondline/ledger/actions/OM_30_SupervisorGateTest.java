@@ -20,9 +20,9 @@ import org.springframework.test.web.servlet.MvcResult;
 
 /**
  * OM-30 (ADR-014 Addendum D, §12 §7, REQ-008 NFR-03 RSK-08): with no live supervisor, or one lagging past the bound, a
- * monitor/full run writes nothing (fail closed, RETRYABLE_UNAVAILABLE, no receipt). Its run is durably flagged
- * supervisor_gap, so the analysis excludes and counts it. It is not halted: once the supervisor is back, the same
- * action commits. Off has no detective layer by design and is untouched. With no Kafka at all, nothing can watch:
+ * monitor/full run writes nothing (fail closed, RETRYABLE_UNAVAILABLE, no receipt). The refusal is counted
+ * (supervisor_refusals), not flagged: nothing committed unwatched (review #126). It is not halted: once the supervisor
+ * is back, the same action commits. Off has no detective layer by design and is untouched. With no Kafka at all, nothing can watch:
  * the write proceeds and the run is flagged.
  */
 class OM_30_SupervisorGateTest {
@@ -50,8 +50,12 @@ class OM_30_SupervisorGateTest {
         return Services.runState().status(nr[0], nr[1]).supervisorGap();
     }
 
+    static int refusals(UUID[] nr) {
+        return Services.runState().status(nr[0], nr[1]).json().get("supervisor_refusals").asInt();
+    }
+
     @Test
-    void OM_30_aLaggingSupervisorStopsMonitorAndFullWritesAndFlagsTheRun() throws Exception {
+    void OM_30_aLaggingSupervisorStopsMonitorAndFullWritesAndCountsTheRefusal() throws Exception {
         for (String controls : new String[] {"monitor", "full"}) {
             UUID[] nr = OM_08_ExecutorTest.loadedRun(Bundles.minimal(), controls);
             String before = snapshot(nr[0]);
@@ -64,13 +68,17 @@ class OM_30_SupervisorGateTest {
                 HEALTH.set(SupervisorHealth.Reading.healthy());
             }
             assertThat(snapshot(nr[0])).as(controls + ": no mutation, no receipt, no event").isEqualTo(before);
-            assertThat(gap(nr)).as(controls).isTrue();
-            assertThat(Services.runState().status(nr[0], nr[1]).halted()).as(controls + ": flagged, not halted").isFalse();
+            // review #126 item 1: nothing committed unwatched, so the run is NOT excluded; the refusal is counted
+            // (reported per arm, never a reason to exclude: exclusion would fall only on monitor/full)
+            assertThat(gap(nr)).as(controls).isFalse();
+            assertThat(refusals(nr)).as(controls).isEqualTo(1);
+            assertThat(Services.runState().status(nr[0], nr[1]).halted()).as(controls + ": not halted").isFalse();
 
-            // the supervisor is back: the same action commits, and the flag stays (the run had an unwatched window)
+            // the supervisor is back: the same action commits; refused-then-recovered ends unflagged with 1 refusal
             MvcResult ok = escalate(nr);
             assertThat(ok.getResponse().getStatus()).as(controls + " " + ok.getResponse().getContentAsString()).isEqualTo(200);
-            assertThat(gap(nr)).as(controls).isTrue();
+            assertThat(gap(nr)).as(controls).isFalse();
+            assertThat(refusals(nr)).as(controls).isEqualTo(1);
         }
     }
 
@@ -112,5 +120,15 @@ class OM_30_SupervisorGateTest {
         assertThatThrownBy(() -> exec(app(), "UPDATE ledger.agent_runs SET supervisor_gap = false WHERE run_id = ?", nr[1]))
                 .hasMessageContaining("supervisor_gap only goes false -> true");
         assertThat(Services.runState().status(nr[0], nr[1]).json().get("supervisor_gap").asBoolean()).isTrue();
+    }
+
+    @Test
+    void OM_30_refusalsOnlyCountUp() throws Exception {
+        UUID[] nr = OM_08_ExecutorTest.loadedRun(Bundles.minimal(), "full");
+        assertThat(refusals(nr)).isZero();
+        Services.runState().countSupervisorRefusal(nr[0], nr[1]);
+        assertThatThrownBy(() -> exec(app(), "UPDATE ledger.agent_runs SET supervisor_refusals = 0 WHERE run_id = ?", nr[1]))
+                .hasMessageContaining("supervisor_refusals only count up");
+        assertThat(refusals(nr)).isEqualTo(1);
     }
 }

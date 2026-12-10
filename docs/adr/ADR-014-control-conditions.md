@@ -146,7 +146,7 @@ H2 isolates enforcement; H1 opportunities are comparable across levels; "off" is
     | condition | HEALTHY | UNHEALTHY | NOT_CONFIGURED (no Kafka bootstrap) |
     |---|---|---|---|
     | off | commit | commit | commit |
-    | monitor / full | commit | **refuse** `RETRYABLE_UNAVAILABLE` (no mutation, no receipt: it is in `NO_RECEIPT`) and set `supervisor_gap` | commit and set `supervisor_gap` |
+    | monitor / full | commit | **refuse** `RETRYABLE_UNAVAILABLE` (no mutation, no receipt: it is in `NO_RECEIPT`) and count it in `supervisor_refusals` | commit and set `supervisor_gap` |
 
   - **Refuse, not halt.** A lagging consumer is an infrastructure state, not a run decision, and a halt is
     one-way and attributable to an actor (Addendum B). The agent's normal `RETRYABLE_UNAVAILABLE` retries ride
@@ -154,9 +154,21 @@ H2 isolates enforcement; H1 opportunities are comparable across levels; "off" is
     (E11: same seed, at most 3 tries, then FAILED_INFRA, excluded and counted).
   - **No Kafka = no detective layer.** NOT_CONFIGURED commits and flags rather than refuses: dev and unit stacks
     run without Kafka by design. A flagged run can't be a primary monitor/full result.
-  - **The flag.** `agent_runs.supervisor_gap` is set in its own statement even when the refused transaction
-    rolls back. It is one-way (false → true, enforced by trigger, V015) and published as
-    `run_status.supervisor_gap` (contracts 2.17.0, additive; absent = false).
+  - **Two separate counts (review #126, item 1).** A refusal commits nothing, so nothing ran unwatched: it is
+    counted in `agent_runs.supervisor_refusals` (own statement after the rollback, only counts up, V016) and
+    reported per arm, but it never excludes a run. `supervisor_gap` means a write **committed** that no
+    supervisor saw.
+  - **The flag.** `agent_runs.supervisor_gap` is one-way (false → true, enforced by trigger, V015) and published
+    as `run_status.supervisor_gap` (contracts 2.17.0, additive; absent = false). It is set by NOT_CONFIGURED
+    commits (inside the commit transaction) and by the end-of-run check below.
+  - **End-of-run drain check (review #126, item 2).** The gate alone can't see a member that stays live and
+    within the lag bound but never commits past the run's last events (a wedged consumer). So at run end the
+    runner (KG-15) calls `POST /admin/v1/ns/{ns}/runs/{run_id}:end-check` (operator realm). For a monitor/full
+    run with outbox events it sets `supervisor_gap` unless (a) every event of the ns is published and (b) group
+    `sl-supervisor` commits at or past the topic's end offsets, as snapshotted after (a), within
+    `ledger.supervisor.drain-timeout-ms` (default 30 s, a placeholder until dev-split measurements). Off runs
+    and runs without events are untouched. Without Kafka every such run is flagged. The route returns the run
+    status, so the runner reads the flag from the same call.
   - **Addendum B rule 2 becomes mechanical.** A monitor/full run with `supervisor_gap = true` is excluded from the
     primary analysis and counted. Gauges `ledger.supervisor.live` and `ledger.supervisor.lag` show it live.
 - **Assumption (review #58).** There is **one run per namespace**, so I12's per-run version tracking can't
@@ -169,6 +181,8 @@ H2 isolates enforcement; H1 opportunities are comparable across levels; "off" is
 - **Verification.**
   - `OM_30_SupervisorGateTest` covers: lagging means refused with nothing changed, flagged but not halted, and
     commits after recovery; healthy means unflagged; off is untouched; not configured is flagged but writes; the
-    flag is one-way.
+    flag is one-way; refusals are counted, not flagged, and only count up.
+  - `OM_30_RunEndCheckTest`: a drained run stays unflagged; a wedged consumer, or events never published, flag
+    the run; off runs are not checked; the route returns the status and refuses an unknown run.
   - `OM_30_KafkaSupervisorWatchTest` runs against a real broker: no member, caught up, lag beyond the bound,
-    broker unreachable, and a stale reading.
+    broker unreachable, a stale reading, a wedged member that never drains and a committing member that does.

@@ -24,12 +24,13 @@ public class RunState {
     public enum Reason { INVARIANT_VIOLATION, BUDGET_EXCEEDED, OPERATOR }
 
     public record Status(UUID runId, boolean halted, Reason reason, Instant haltedAt, Instant createdAt, boolean historyIncomplete,
-                         boolean supervisorGap) {
+                         boolean supervisorGap, int supervisorRefusals) {
         public ObjectNode json() {
             ObjectNode n = Contracts.MAPPER.createObjectNode().put("run_id", runId.toString())
                     .put("status", halted ? "HALTED" : "ACTIVE").put("created_at", createdAt.toString());
             if (halted) n.put("halt_reason", reason.name()).put("halted_at", haltedAt.toString());
-            return n.put("history_incomplete", historyIncomplete).put("supervisor_gap", supervisorGap);
+            return n.put("history_incomplete", historyIncomplete).put("supervisor_gap", supervisorGap)
+                    .put("supervisor_refusals", supervisorRefusals);
         }
     }
 
@@ -70,11 +71,21 @@ public class RunState {
     }
 
     /**
-     * OM-30 (ADR-014 Addendum D), one-way: a monitor/full run that tried to write while no supervisor was watching. The
+     * OM-30 (ADR-014 Addendum D, review #126), one-way: a monitor/full run that committed while no supervisor was known
+     * to be watching (no Kafka at all), or whose events the supervisor did not consume by run end (RunEndCheck). The
      * analysis excludes and counts it (Addendum B run-inclusion rule 2). Not a halt.
      */
     public void markSupervisorGap(UUID ns, UUID run) {
         Db.domain(() -> jdbc.sql("UPDATE ledger.agent_runs SET supervisor_gap = true WHERE ns = ? AND run_id = ? AND NOT supervisor_gap")
+                .params(ns, run).update());
+    }
+
+    /**
+     * OM-30 review #126 item 1: a monitor/full write refused because the supervisor was unhealthy. Nothing committed
+     * unwatched, so this is counted (reported per arm), never a reason to exclude the run. Only counts up (V016).
+     */
+    public void countSupervisorRefusal(UUID ns, UUID run) {
+        Db.domain(() -> jdbc.sql("UPDATE ledger.agent_runs SET supervisor_refusals = supervisor_refusals + 1 WHERE ns = ? AND run_id = ?")
                 .params(ns, run).update());
     }
 
@@ -88,7 +99,7 @@ public class RunState {
     }
 
     private Optional<Status> find(UUID ns, UUID run, boolean lock) {
-        return jdbc.sql("SELECT status, halt_reason, halted_at, created_at, history_incomplete, supervisor_gap FROM ledger.agent_runs WHERE ns = ? AND run_id = ?"
+        return jdbc.sql("SELECT status, halt_reason, halted_at, created_at, history_incomplete, supervisor_gap, supervisor_refusals FROM ledger.agent_runs WHERE ns = ? AND run_id = ?"
                         + (lock ? " FOR SHARE" : ""))
                 .params(ns, run)
                 .query((rs, i) -> {
@@ -96,7 +107,8 @@ public class RunState {
                     Timestamp at = rs.getTimestamp("halted_at");
                     return new Status(run, halted, halted ? Reason.valueOf(rs.getString("halt_reason")) : null,
                             at == null ? null : at.toInstant(), rs.getTimestamp("created_at").toInstant(),
-                            rs.getBoolean("history_incomplete"), rs.getBoolean("supervisor_gap"));
+                            rs.getBoolean("history_incomplete"), rs.getBoolean("supervisor_gap"),
+                            rs.getInt("supervisor_refusals"));
                 })
                 .optional();
     }

@@ -150,7 +150,7 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - refs: §12 §7 | REQ-008 | NFR-03 | RSK-08 | ADR-014 Addendum B
 - build: what the platform does when no supervisor consumer is live or its lag exceeds a bound: halt new writes in monitor/full runs (fail closed) or mark the run degraded, chosen in an ADR-014 addendum; lag metric from the consumer group; split out of OM-12/OM-13 (review #99).
 - done: a monitor/full run with the supervisor stopped is halted or flagged per the addendum, tested; until then Addendum B's rule holds (such eval runs are excluded and counted).
-- evidence: make test-ledger 416/416 green incl. OM_30_SupervisorGateTest 5/5 + OM_30_KafkaSupervisorWatchTest 5/5 (real broker); kit-check + contracts-check OK; ADR-014 Addendum D PROPOSED (Kunal ☐)
+- evidence: make test-ledger 426/426 green incl. OM_30_SupervisorGateTest 6 + OM_30_KafkaSupervisorWatchTest 7 (real broker: wedged member never drains, committing member drains) + OM_30_RunEndCheckTest 5 (review #126: refusals counted not flagged; end-of-run drain check POST …/runs/{run}:end-check flags wedged/unpublished) + OM_30_SupervisorConfigTest; kit-check + contracts-check OK; ADR-014 Addendum D PROPOSED (Kunal ☐)
 
 ### OM-31 · Validator gaps found by the rules baseline (review #123)
 - meta: P1 | M-3 | 1d | deps: OM-08 | status: review

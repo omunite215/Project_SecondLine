@@ -96,6 +96,12 @@ public final class Services {
                 .setControllerAdvice(new ErrorAdvice()).build();
     }
 
+    /** OM-30 review #126: the end-of-run drain-check route with the real ErrorAdvice. */
+    public static MockMvc runEndMvc(com.secondline.ledger.runs.RunEndCheck check) {
+        return MockMvcBuilders.standaloneSetup(new com.secondline.ledger.runs.RunEndController(check))
+                .setControllerAdvice(new ErrorAdvice()).build();
+    }
+
     public static com.secondline.ledger.actions.EvidenceValidator evidenceValidator() {
         return new com.secondline.ledger.actions.EvidenceValidator(JdbcClient.create(DS));
     }

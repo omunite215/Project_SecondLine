@@ -84,10 +84,11 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 - done: scripted violation sequences detected without repeat alerts; the legitimate-sequence suite raises 0 alarms; monitor-only condition works in a real run.
 
 ### KG-12 · Independent audit-chain verifier CLI
-- meta: P1 | M-3 | 1d | mcs | deps: SH-08 | status: todo
+- meta: P1 | M-3 | 1d | mcs | deps: SH-08 | status: review
 - refs: §12 §9 | REQ-009 | T-SEC-05 | SEC-09 | ADR-012 | E7 | RSK-09
 - build: packages/audit-verifier: `sl-verify <run export>` recomputes JCS hashes, chain links, signatures (published key ids), gaps / reorders / missing denials, anchors; tamper tests (modify / remove / reorder) with expected detections; documents what it cannot detect (privileged rewrite without an external anchor).
 - done: SH-08 vectors pass; T-SEC-05 report against a real OM-14 chain.
+- evidence: part 1: packages/audit-verifier sl-verify (stdlib RFC 8785 JCS; structural check = the whole DecisionReceipt schema, pinned field-by-field to the contract modulo OM-08's declared delta; receipt_hash + GENESIS links; closed verdicts; any signature field → UNVERIFIED_SIGNATURES exit 1 unless --chain-only, ok says verified: chain_only); make test-audit 116 passed (SH-08 JCS/must_reject/receipt/tamper vectors, hypothesis valid-value edit/rehash/remove/reorder, Om's round-2 repro per field and combined, off/monitor NOT_CHECKED receipt, signatures, CLI); test-py 260 passed (1 skipped); NOT done: Ed25519 + checkpoints wait for SH-08 part 2, missing denials for OM-14, T-SEC-05 on a real OM-14 chain
 
 ### KG-13 · Python observability & cost metrics
 - meta: P1 | M-3 | 0.5d | mcs | deps: KG-08 | status: review

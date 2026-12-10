@@ -3,6 +3,12 @@
 # One row per (kind, exact path): kind<TAB>path<TAB>reason. No globs. Both people own this file (CODEOWNERS).
 # tests/kit/test_kg_05_guard_waivers.py fails on a malformed row, a missing path, or a stale row (the file no longer
 # names what it is waived for). Add a row in the same PR as the guard; remove it with the guard.
+canary	services/agent/src/sl_agent/__main__.py	run-dev refuses a dev bundle containing the canary prefix (T-DOM-03, review #90)
+truth-field	services/agent/src/sl_agent/prompts/lint.py	prompt lint rejects a few-shot that names a truth key (KG-09)
+canary	services/agent/tests/test_kg_08_review90.py	asserts run-dev refuses a bundle carrying the canary prefix
+truth-field	services/agent/tests/test_kg_08_review90.py	asserts run-dev refuses a bundle with an unknown root_cause field
+canary	services/agent/tests/test_kg_09_prompts.py	asserts the prompt lint rejects canary text
+truth-field	services/agent/tests/test_kg_09_prompts.py	asserts the prompt lint rejects a few-shot carrying a truth key
 canary	services/gateway/src/test/java/com/secondline/gateway/client/OM_05_ClientsTest.java	asserts a schema error is DOMAIN_INVALID and never echoes the canary-bearing input
 canary	services/gateway/src/test/java/com/secondline/gateway/pipeline/OM_05_PipelineTest.java	asserts error bodies never echo request text that carries a canary
 truth-field	services/gateway/src/test/java/com/secondline/gateway/pipeline/OM_05_PipelineTest.java	asserts a ledger response carrying root_cause fails closed and never reaches the agent

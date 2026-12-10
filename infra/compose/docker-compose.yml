@@ -55,7 +55,7 @@ services:
       timeout: 3s
       retries: 30
 
-  # ---- app: Java services (mcp-adapter joins in OM-06).
+  # ---- app: Java services + the MCP adapter (OM-06).
   # ledger-migrate applies Flyway as ledger_migrator and exits; the running ledger only ever holds the
   # ledger_svc (DML-only) password, so it can't alter or drop its own tables (ADR-019).
   ledger-migrate:
@@ -117,12 +117,32 @@ services:
       - ../../secrets/gateway-signing.jwk:/run/secrets/gateway-signing.jwk:ro
       - ../../secrets/gateway-service.jwk:/run/secrets/gateway-service.jwk:ro
     ports: ["127.0.0.1:8080:8080"]
+    networks: [default, edge]   # OM-06: the only backend service the MCP adapter can reach
     mem_limit: 768m
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health/readiness"]
       interval: 3s
       timeout: 3s
       retries: 40
+
+  # ---- OM-06 MCP adapter (Python): unprivileged, on `edge` only, so it has no route to Postgres, Redis, OPA,
+  # the ledger or Kafka (ADR-013, SEC-01). It holds no secrets: its only setting is the gateway URL.
+  mcp-adapter:
+    build: {context: ../.., dockerfile: services/mcp-adapter/Dockerfile}
+    image: secondline/mcp-adapter:dev
+    pull_policy: build
+    profiles: [app]
+    environment:
+      GATEWAY_URL: http://gateway:8080
+      MCP_ALLOWED_HOSTS: "127.0.0.1:*,localhost:*,mcp-adapter:*"
+    networks: [edge]
+    ports: ["127.0.0.1:8000:8000"]
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
 
   # ---- events: Kafka, single-node KRaft (the supervisor joins in its KG card).
   kafka:
@@ -156,6 +176,7 @@ services:
     command: ["--config", "/etc/otelcol/config.yaml"]
     volumes: ["../observability/otel-collector.yaml:/etc/otelcol/config.yaml:ro"]
     ports: ["127.0.0.1:4317:4317", "127.0.0.1:4318:4318", "127.0.0.1:13133:13133"]
+    networks: [default, edge]   # OM-06: reachable for traces from the MCP adapter
     mem_limit: 256m
     healthcheck:
       # Distroless: process check here; readiness from the host via 127.0.0.1:13133 (CI stack job).
@@ -218,3 +239,7 @@ services:
 
 volumes:
   pgdata:
+
+networks:
+  default: {}
+  edge: {}   # OM-06: MCP adapter ↔ gateway (+ otel-collector); everything else stays on default

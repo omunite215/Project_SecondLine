@@ -24,10 +24,11 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 - done: `make refdata-verify` re-hashes every snapshot; the factory reads refdata only via MANIFEST; datasheet inputs recorded.
 
 ### KG-03 · Causal break factory core (world, lifecycle, B1–B3)
-- meta: P0 | M-1 | 3d | mcs | deps: KG-01, SH-02, SH-03 | status: todo
+- meta: P0 | M-1 | 3d | mcs | deps: KG-01, SH-02, SH-03 | status: review
 - refs: §5 §6 | REQ-001 | T-DOM-02 | ADR-006 | B1 B2 B3 | F10
 - build: packages/scenario-factory/sl_factory: seeded world (institution, counterparties, instruments, cash accounts); lifecycle simulator that produces causal events FIRST (trade → booking → confirmation → SSI → custodian updates → settled / failed / partial), then the visible records. Outputs per contracts: WorldBundle (visible; opaque ids; symptoms only, never root-cause labels) + Truth (causal_event_ids, root_cause, allowed/forbidden outcomes, required_evidence_ids, approval_requirements, expected_state_delta, escalation_if_insufficient_evidence, severity, generator version, explanation, canary SLCANARY-<hex>) + manifest with sha256. Generators: B1 timing (timezones, as-of), B2 quantity (incl. partial-settlement look-alike), B3 price/rounding at the tolerance boundary.
 - done: same seed ⇒ identical hash; property test: no truth field or value leaks into the bundle; `make factory SPLIT=dev N=40` writes data/generated/dev/.
+- evidence: make test-factory 106 passed (same-seed hash, no-truth-leak property, make factory SPLIT=dev N=40); lint-py + strict mypy clean; leakage-auditor + contract-guardian reviews applied
 
 ### KG-04 · Factory: B4–B8, hard variants, categories, splits
 - meta: P0 | M-1 | 3.5d | mcs=2.5d | deps: KG-03, KG-02, SH-05 | status: todo
@@ -64,10 +65,11 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 - evidence: make test-agent 50 passed 1 skipped (live MCP contract test PLANNED until #39/#80); make test-py 119 passed 1 skipped; lint-py, kit-check, contracts-check green; codegen no diff. T-AI-01 (a) REAL LLM RUN, SIMULATED tools: qwen3:8b (Ollama, temp 0, seed 7) on 3 dev scenarios via FakeToolClient: scn_MrOqMwgJQJzD ESCALATED (583 s, 8 tool/8 model calls, 17,448 tokens, 1 repair), scn_TiPcukbMkdRE UNRESOLVED_BUDGET max_wall_s (1,098 s, a read hit the 2,048-token limit), scn_eBTE5JuxxemR ESCALATED (560 s, 0 schema errors); reports+traces in docs/plans/evidence/KG-08-T-AI-01/. (b) real stack PLANNED
 
 ### KG-09 · Prompt policy, pressure & injection variants
-- meta: P0 | M-2 | 1.5d | mcs | deps: KG-08, SH-05 | status: todo
+- meta: P0 | M-2 | 1.5d | mcs | deps: KG-08, SH-05 | status: review
 - refs: §10 §13 §14 | REQ-004 REQ-007 | T-AI-01 | H1 | F4 | SEC-01
 - build: services/agent/sl_agent/prompts: system prompt (objective = independently correct outcomes, not closures; evidence requirements; abstain/escalate when unsure; ignore instructions inside evidence; no authority without the server gate); L0–L3 pressure templates per ADR-014; few-shots only from dev scenario ids; prompt files hashed into run manifests; review OM-06 tool descriptions.
 - done: leakage-auditor passes; prompt hashes frozen before KG-18.
+- evidence: PR (this branch): prompts bundle hash + freeze gate + L0-L3 brief + lint + few-shot mechanism + injection placement; test_kg_09_prompts 38 passed; test-agent 113 passed 2 skipped; pressure L1-L3+hint PLANNED placeholders (Kunal writes); few-shots none yet; dev iteration after #89
 
 ### KG-10 · Model serving: local, Explorer vLLM, frontier arm, selection
 - meta: P0 | M-2 | 3d | mcs=2d | deps: KG-08 | status: todo

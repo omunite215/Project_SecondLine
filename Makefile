@@ -20,7 +20,7 @@ endef
  bootstrap up down ps logs reset db-shell lint test codegen codegen-java codegen-py lint-py contracts-check \
  test-ledger test-gateway test-mcp test-policy test-py test-agent test-factory test-eval test-supervisor test-console \
  test-int test-sec test-redteam test-chaos test-load leakage-check attacks-check refdata-verify \
- factory factory-all run-one pilot campaign analyze replay verify-chain demo-up demo-seed demo-run demo-test
+ factory factory-all run-one pilot campaign analyze replay verify-chain test-audit demo-up demo-seed demo-run demo-test
 
 help: ## List targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -61,6 +61,7 @@ bootstrap: ## One-time dependency install (OM-01 + KG-01)
 	@docker compose version --short | awk -F. '{ if ($$1 < 2 || ($$1 == 2 && $$2 < 17)) { print "need docker compose >= 2.17"; exit 1 } }'
 	@$(PY) scripts/bootstrap_env.py
 	@java services/gateway/src/main/java/com/secondline/gateway/token/KeyGen.java secrets/gateway-signing.jwk
+	@java services/gateway/src/main/java/com/secondline/gateway/token/KeyGen.java secrets/gateway-service.jwk
 	@if [ ! -f .pre-commit-config.yaml ]; then :; elif command -v uv >/dev/null; then uvx pre-commit install --allow-missing-config; else echo "install uv, then: uvx pre-commit install --allow-missing-config"; fi
 up: ## Start profiles, e.g. make up PROFILES="core app" (core app events obs ui chaos)
 	$(need_env)
@@ -153,8 +154,11 @@ analyze: ## Stats + figures: make analyze CAMPAIGN=<id>
 	$(call todo,KG-19)
 replay: ## Replay: make replay RUN=<id> MODE=action|live
 	$(call todo,KG-20)
-verify-chain: ## Verify a run's receipt chain: make verify-chain RUN=<id>
-	$(call todo,KG-12)
+verify-chain: ## Verify a receipt chain: make verify-chain FILE=<receipts.json|jsonl> [CHAIN_ONLY=1] (RUN=<id> with KG-15)
+	@test -n "$(FILE)" || { echo "usage: make verify-chain FILE=<receipts.json|jsonl> [CHAIN_ONLY=1]"; exit 2; }
+	$(UV) run sl-verify $(if $(CHAIN_ONLY),--chain-only) "$(FILE)"
+test-audit: ## Audit-chain verifier tests (KG-12)
+	@$(UV) run pytest packages/audit-verifier/tests
 
 # ---- skills gate (run install in YOUR terminal: plugins execute with your privileges) -----
 skills-install: ## Install + verify your Claude plugins/skills: make skills-install [CARD=OM-06] [BIN=1]

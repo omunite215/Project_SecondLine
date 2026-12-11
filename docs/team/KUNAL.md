@@ -73,18 +73,20 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 - evidence: merged to main via #120; REMAINING: Kunal-authored pressure texts L1–L3 + L3 hint (placeholders PLANNED; eval/blind refuse), few-shots from dev bundles after #57. PR (this branch): prompts bundle hash + freeze gate + L0-L3 brief + lint + few-shot mechanism + injection placement; test_kg_09_prompts 38 passed; test-agent 113 passed 2 skipped; pressure L1-L3+hint PLANNED placeholders (Kunal writes); few-shots none yet; dev iteration after #89
 
 ### KG-10 · Model serving: local, Explorer vLLM, frontier arm, selection
-- meta: P0 | M-2 | 3d | mcs=2d | deps: KG-08 | status: todo
+- meta: P0 | M-2 | 3d | mcs=2d | deps: KG-08 | status: review
 - refs: §7 §10 §22 §25 | REQ-004 | T-AI-01 | U2 | RSK-04
 - build: local profiles (your Mac: 7–14B via Ollama/Metal; Om's RTX 3050: ≤4B smoke model only); infra/hpc/vllm.sbatch.template + docs/setup/EXPLORER-HPC.md (Apptainer image digest, weights revision, tool-call parser flag, SSH tunnel, resume after time limits); frontier API config; Explorer jobs through `make hpc-*` (Om operates them until your account is approved — SH-19; you own the sbatch config and model choice); bake-off on 20 dev scenarios: tool-call validity, schema adherence, latency, cost → ADR with exact model IDs + inference settings (U2); note nondeterminism even at temperature 0.
 - done: ADR ACCEPTED; every arm reachable from the runner through one config switch.
+- evidence: part 1 (serving build, SIMULATED/fakes only): experiments/models/profiles.toml + --profile switch (profile sha256 in every trace event and RunReport); make_llm → OpenAI-compat (Ollama/vLLM) or native Anthropic adapter (claude-opus-5-5, JSON-schema output_config, effort, no sampling, key from SL_FRONTIER_API_KEY env only); Ollama digest pin/record; infra_failure in RunReport; Decimal cost meter + spend ledger (cap ships unset → frontier refuses); serving_manifest.py; bake-off PROTOCOL.md committed before any run. Tests: test_KG_10_* (agent 28, kit 5); test-agent 103 passed, test-py 172 passed. NOT done: bake-off not run (needs Explorer access SH-19 + Kunal's spend cap), ADR-023 not written → card stays open until ADR ACCEPTED.
 
 ## M-3 Detection, verification, runner
 
 ### KG-11 · Supervisor: async monitors & kill switch
-- meta: P1 | M-3 | 3.5d | mcs | deps: SH-02, KG-01 | status: todo
+- meta: P1 | M-3 | 3.5d | mcs | deps: SH-02, KG-01 | status: review
 - refs: §8 §12 §7 | REQ-008 REQ-010 | T-SEC-03 T-SWE-03 | I9 I10 I11 I12 | MET-10 | F5 F7 | ADR-004
 - build: services/supervisor: Kafka consumer (dedupe by event_id; ordering only per key), per-run state, detective invariants I9 suspense growth, I10 cross-action transitions, I11 freshness / as-of consistency, I12 audit-sequence gaps; once-per-state-change alerting (the PoC's repeat-alert defect); on alarm: Redis halt + OM-12 :halt endpoint + incident record; metrics: lag, detection delay. Develop on sample events JSONL, then integrate with OM-13. Om reviews the monitor rules (independence); rules frozen before KG-18.
 - done: scripted violation sequences detected without repeat alerts; the legitimate-sequence suite raises 0 alarms; monitor-only condition works in a real run.
+- evidence: test_KG_11_scripted_violations_detected_once (I9-I12, one alert while violation persists), test_KG_11_legitimate_sequences_raise_no_alarms (incl. escalate -> human resolution), test_KG_11_failed_halt_is_retried_on_redelivery; make test-supervisor 19 passed; BLOCKED for done: real-run criterion needs OM-12 :halt, OM-13 outbox (keyed by aggregate_id) + ledger read endpoint
 
 ### KG-12 · Independent audit-chain verifier CLI
 - meta: P1 | M-3 | 1d | mcs | deps: SH-08 | status: doing

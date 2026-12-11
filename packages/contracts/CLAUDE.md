@@ -31,3 +31,4 @@ Migration 1.x → 2.0.0 (OM-04): `$id` base is `…/contracts/2/`; WorldBundle `
 2.9.0 (OM-08 D7(e)): `decision_receipt.evidence_validation` gains `NOT_CHECKED` (off/monitor: I3 did not run).
 2.8.0 (OM-08 D6): `POST …/actions` takes `X-Policy-Decision-Id` (+ `X-Policy-Bundle-Hash` in full); `decision_receipt.policy_bundle_hash` optional (absent in off/monitor).
 2.7.0 (OM-08): `entry_type` gains `ADJUSTMENT` (an agent's ROUNDING / FX true-up; names no cause).
+`x-privileged` schemas never ship in a Java artifact: libs/contracts-java excludes them by their own flag (OM-28), and the ledger's truth-key denylist ships as digests only.

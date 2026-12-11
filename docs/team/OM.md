@@ -60,11 +60,12 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - evidence: ledger 208/208 + contracts-java 36/36 (gradle 2026-11-01); tests/kit 239 OK; contracts-check OK; board-check OK; T_EVAL_03_minimalBundleMatchesGoldenVector: Java state hash == Python vector sha256:8f8c6722…ae9e; OM_04_ReadContractTest: 11 read routes validate; leakage-auditor x2 + contract-guardian findings fixed; PENDING: Kunal's Mac run (both machines), KG-06 consumes vector, leakage-check is TODO(KG-05)
 
 ### OM-28 · contracts-java ships no privileged schemas
-- meta: P0 | M-1 | 0.5d | deps: OM-02, OM-04, KG-05 | status: todo
+- meta: P0 | M-1 | 0.5d | deps: OM-02, OM-04, KG-05 | status: review
 - refs: §9 §11 §15 | REQ-006 | T-SEC-06 | SEC-11
 - skills: insecure-defaults
 - build: found by the KG-05 leakage scan (PR #55 review, 2026-11-30). `libs/contracts-java` bundles every schema under `contracts/` as a jar resource, so the `x-privileged` schemas (`scenario/truth.schema.json`, `manifest.schema.json`, `run_manifest.schema.json`) and an `SLCANARY-` string end up in the ledger and gateway jars and images. That conflicts with golden rule 4 and with KG-01's split, which keeps the same schemas out of the unprivileged Python images. Fix: (1) exclude `x-privileged` schemas from the jar resources; (2) generate at build time a names-only truth-key denylist (truth.schema property names minus WorldBundle names), which OM-04's BundleGuard reads instead of truth.schema; (3) the build fails if an `x-privileged` schema or any `SLCANARY` string reaches `build/resources/main`.
 - done: failing-first OM_28_* tests: the jar listing has no `x-privileged` schema and no `SLCANARY` bytes; BundleGuard still rejects every truth key (OM-04 tests green); `./gradlew build && make leakage-check` reports no contracts-java findings.
+- evidence: OM_28_JarResourcesTest 5/5 + SchemaRegistryTest OM_28_privileged_targets_fail_closed (contracts-java 42 green); OM_28_TruthKeysTest 3/3 + OM_28_TruthKeysParseTest 4/4; make test-ledger 215/0 (T_DOM_03 BundleGuard 99 still reject every truth key); contracts-java.jar: 0 privileged entries, 0 SLCANARY bytes, 22 digests; #55 leakage.py: only OM-29 findings (common break_type enum, manifest description) left in contracts-java
 
 ### OM-29 · break_type enum out of unprivileged contracts
 - meta: P0 | M-1 | 0.5d | deps: SH-02, KG-05 | status: review

@@ -16,14 +16,17 @@ processed afresh: the alert and the halt are never lost to dedupe (fail closed, 
 from __future__ import annotations
 
 import copy
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
+from opentelemetry.trace import Span, StatusCode
+
 from sl_supervisor.events import EVENT_TYPES, Event, MissingNamespace, ts
 from sl_supervisor.invariants import Status, i9_suspense, i10_transitions, i11_freshness, i12_sequence
 from sl_supervisor.ledger import LedgerReader
+from sl_supervisor.obs import Telemetry, extract_parent
 from sl_supervisor.state import RunState
 
 CONDITIONS = ("off", "monitor", "full")  # ADR-014
@@ -62,11 +65,17 @@ def _utcnow() -> str:
 
 class Supervisor:
     def __init__(
-        self, ledger: LedgerReader, halt: HaltSink, condition: str = "monitor", now: Callable[[], str] = _utcnow
+        self,
+        ledger: LedgerReader,
+        halt: HaltSink,
+        condition: str = "monitor",
+        now: Callable[[], str] = _utcnow,
+        telemetry: Telemetry | None = None,
     ) -> None:
         if condition not in CONDITIONS:  # a typo must not silently disable halting (review #58 item 2)
             raise ValueError(f"condition must be one of {CONDITIONS}, got {condition!r}")
         self.ledger, self.halt_sink, self.condition, self.now = ledger, halt, condition, now
+        self.tel = telemetry or Telemetry.noop()  # KG-13: measures only, never changes a decision
         self.runs: dict[str, RunState] = {}
         self.status: dict[tuple[str, str, str], bool] = {}
         self.incidents: list[dict[str, Any]] = []
@@ -79,15 +88,45 @@ class Supervisor:
         }
         self.unknown_types: set[str] = set()
 
-    def process(self, envelope: dict[str, Any], ns: str | None) -> list[Alert]:
+    def process(
+        self, envelope: dict[str, Any], ns: str | None, headers: Mapping[str, Any] | None = None
+    ) -> list[Alert]:
+        """`headers` are the Kafka record's headers (optional): only `traceparent` is read here (KG-13), to continue
+        the producer's trace; `ns` is passed separately, already taken from `sl-ns` by the S8 adapter."""
+        with self.tel.tracer.start_as_current_span(
+            "supervisor.process",
+            context=extract_parent(headers),
+            attributes={"condition": self.condition},
+            record_exception=False,
+            set_status_on_exception=False,
+        ) as span:
+            try:
+                return self._process(envelope, ns, span)
+            except MissingNamespace:
+                span.set_attributes({"outcome": "missing_ns", "exception.type": "MissingNamespace"})
+                span.set_status(StatusCode.ERROR)
+                self.tel.metrics.missing_ns.add(1, {"condition": self.condition})
+                raise
+            except Exception as exc:
+                span.set_attributes({"outcome": "error", "exception.type": type(exc).__name__})
+                span.set_status(StatusCode.ERROR)
+                self.tel.metrics.events.add(1, {"outcome": "error", "condition": self.condition})
+                raise
+
+    def _process(self, envelope: dict[str, Any], ns: str | None, span: Span) -> list[Alert]:
         if not ns:  # fail closed up front: a record without its namespace header is malformed, halt or not
             raise MissingNamespace("Kafka record has no sl-ns header; dead-letter it (KG-11 S8)")
         if "ns" in envelope:  # the envelope is additionalProperties:false and never carries ns (#99)
             raise ValueError("envelope must not carry ns; it travels in the sl-ns header")
         e = Event.from_envelope(envelope)
+        span.set_attributes(
+            {"run_id": e.run_id, "event_type": e.event_type if e.event_type in EVENT_TYPES else "unknown"}
+        )
         st = self.runs.setdefault(e.run_id, RunState())
         if e.event_id in st.seen:
             self.metrics["duplicates"] += 1
+            span.set_attribute("outcome", "duplicate")
+            self.tel.metrics.events.add(1, {"outcome": "duplicate", "condition": self.condition})
             return []
         now = self.now()
         lag = (ts(now) - ts(e.committed_at)).total_seconds()
@@ -125,6 +164,16 @@ class Supervisor:
         if e.event_type not in EVENT_TYPES:
             self.metrics["unknown_event_types"] += 1
             self.unknown_types.add(e.event_type)
+        m, cond = self.tel.metrics, self.condition
+        outcome = "processed" if e.event_type in EVENT_TYPES else "unknown_type"
+        m.events.add(1, {"outcome": outcome, "condition": cond})
+        m.consumer_lag.record(lag * 1000.0, {"condition": cond})
+        span.set_attributes({"outcome": outcome, "alerts": len(alerts), "halted": halt_now})
+        if alerts:
+            span.set_attribute("invariant", alerts[0].invariant)
+        for i, a in enumerate(alerts):
+            m.detection_delay.record(lag * 1000.0, {"invariant": a.invariant, "condition": cond})
+            m.alerts.add(1, {"invariant": a.invariant, "condition": cond, "halted": str(halt_now and i == 0).lower()})
         for i, a in enumerate(alerts):
             self.metrics["alerts"] += 1
             halted = halt_now and i == 0

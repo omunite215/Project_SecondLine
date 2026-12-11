@@ -1475,11 +1475,19 @@ name = "sl-supervisor"
 version = "0.0.0"
 source = { editable = "services/supervisor" }
 dependencies = [
+    { name = "opentelemetry-api" },
+    { name = "opentelemetry-exporter-otlp-proto-http" },
+    { name = "opentelemetry-sdk" },
     { name = "sl-contracts" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "sl-contracts", editable = "packages/contracts/py" }]
+requires-dist = [
+    { name = "opentelemetry-api", specifier = "==1.45.2" },
+    { name = "opentelemetry-exporter-otlp-proto-http", specifier = "==1.45.2" },
+    { name = "opentelemetry-sdk", specifier = "==1.45.2" },
+    { name = "sl-contracts", editable = "packages/contracts/py" },
+]
 
 [[package]]
 name = "sniffio"

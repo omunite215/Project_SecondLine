@@ -1,6 +1,6 @@
 # Second-Line 2.0 — team plan (Om × Kunal)
 
-Status: PROPOSED — confirm or edit in SH-01, then run `make board-check`. Spec index: `docs/spec/INDEX.md`. Boards: `OM.md` · `KUNAL.md` · `SHARED.md`. Coverage proof: `TRACEABILITY.md` (generated).
+Status: PROPOSED — confirm or edit in SH-01, then run `make board-check`. Spec index: `docs/spec/INDEX.md`. Boards: `OM.md` · `KUNAL.md` · `SHARED.md`. Coverage proof: `make board-check`; matrix + live effort: `make trace` → `TRACEABILITY.md` / `SUMMARY.md` (generated, not committed).
 
 ## 1. The split in one line
 **Om** builds what AUTHORIZES, VALIDATES, COMMITS and RECORDS (below the tool boundary). **Kunal** builds what ACTS, GENERATES TRUTH, MEASURES and ANALYZES (above it). Shared: contracts, domain decisions, the vertical slice, report, demo.
@@ -15,10 +15,10 @@ Status: PROPOSED — confirm or edit in SH-01, then run `make board-check`. Spec
 <!-- BEGIN:summary -->
 | person | own tasks | shared share | total | P0 | MCS (min. credible scope) | cards |
 |---|---:|---:|---:|---:|---:|---:|
-| Om | 56.0d | 14.2d | **70.2d** | 39.2d | 49.5d | 47 |
-| Kunal | 51.5d | 14.0d | **65.5d** | 44.5d | 50.2d | 42 |
+| Om | 59.5d | 11.8d | **71.2d** | 39.2d | 50.5d | 48 |
+| Kunal | 48.0d | 12.0d | **60.0d** | 44.5d | 49.2d | 39 |
 
-Balance gap: 6.8% of the larger load. Estimates = focused days without AI assistance; use them to compare load, not to schedule. Re-estimate after M-1.
+Balance gap: 15.8% of the larger load. Estimates = focused days without AI assistance; use them to compare load, not to schedule. Re-estimate after M-1.
 <!-- END:summary -->
 
 ## 4. Interfaces — build against mocks, integrate at gates

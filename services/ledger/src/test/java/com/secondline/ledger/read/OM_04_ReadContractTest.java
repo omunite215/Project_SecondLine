@@ -34,8 +34,9 @@ class OM_04_ReadContractTest {
         PATHS.put("/internal/v1/ns/{ns}/fx", "/fx?base=EUR&quote=USD&as_of_date=2026-03-02");
     }
 
-    /** Routes other cards build (OM-08 actions; /state is the gateway's state probe, also OM-08). */
-    static final java.util.Set<String> LATER = java.util.Set.of("/internal/v1/ns/{ns}/actions", "/internal/v1/ns/{ns}/state");
+    /** Routes tested elsewhere (OM-08 actions; /state is the gateway's state probe, also OM-08; OM-10 decisions GET). */
+    static final java.util.Set<String> LATER = java.util.Set.of("/internal/v1/ns/{ns}/actions", "/internal/v1/ns/{ns}/state",
+            "/internal/v1/ns/{ns}/decisions"); // decisions: the gateway's policy-context read, tested in OM_10_DecisionReadTest
 
     @SuppressWarnings("unchecked")
     static Map<String, Object> contractPaths() throws Exception {

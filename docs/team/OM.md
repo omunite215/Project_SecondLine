@@ -196,16 +196,18 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - evidence: gateway suite 137 (1 pre-existing timing flake OM_05_ledgerDownOr5xxOrSlowIsRetryableUnavailable, 2/12 class runs) incl. OM_17_TracingExportTest 6; ledger suite 365 green incl. OM_17_TraceAcrossServicesTest (one trace id gateway→ledger, action tags, gauges); kit test_om_17_observability 8; live: Grafana provisions sl-overview (9 panels) + datasources on a fresh start. VERIFY: full make up PROFILES='core app obs' + make obs-check (didn't fit in 5.8 GB WSL). PARTLY MET: agent/MCP/supervisor hops PLANNED
 
 ### OM-18 · Chaos & fault-injection matrix
-- meta: P1 | M-5 | 2.5d | mcs=1d | deps: OM-13, OM-12, OM-10 | status: todo
+- meta: P1 | M-5 | 2.5d | mcs=1d | deps: OM-13, OM-12, OM-10 | status: review
 - refs: §12 §11 §15 | REQ-012 | T-SWE-05 T-SWE-01 | E5 | NFR-03 | SEC-08 | RSK-08
 - build: infra/toxiproxy + tests/chaos: every §12 chaos-matrix row with its expected allowed / denied / recovery state — restart between commit and publish, duplicate publish, consumer outage/backlog, delayed/reordered events, Redis outage, OPA outage, approval expiry, version race, concurrent duplicates, gateway↔ledger partition, invalid tool schema, UI disconnect, kill switch after a commit (model-timeout row belongs to KG-08). Results in docs/chaos-results.md. MCS: commit/publish restart, OPA down, Redis down, duplicate submit.
 - done: every row executed with an outcome (pass / fail / known gap); high-risk writes fail closed; reruns scripted via `make test-chaos`.
+- evidence: make test-chaos: 14/14 §12 rows with an outcome (13 pass, 1 known gap: model timeout → KG-08), 31/31 cited tests pass; OM_18_DbPartitionChaosTest (Toxiproxy cut swept 128 points, all-or-nothing, 3 lost-ack cases replayed once), OM_18_BrokerOutageChaosTest; tests/kit/test_om_18_chaos_matrix.py; docs/chaos-results.md (SIMULATED)
 
 ### OM-19 · Load test (k6, up to 50 concurrent runs)
-- meta: P1 | M-5 | 1.5d | mcs=0.5d | deps: OM-09 | status: todo
+- meta: P1 | M-5 | 1.5d | mcs=0.5d | deps: OM-09 | status: review
 - refs: §18 §14 | REQ-014 | T-SWE-04 | NFR-08 NFR-09 | MET-09 | H2
 - build: infra/k6: replay recorded tool-call mixes (KG-15 action logs or scripted policies) across up to 50 namespaces in parallel, per controls mode; capture p95/p99 + host specs; run on both laptops and report separately (laptop numbers are not SLAs).
 - done: docs/load-results.md with environment, concurrency, numbers and limits; no SLA language.
+- evidence: docs/load-results.md (SIMULATED, SCRIPTED mix, Om's laptop): 50 parallel runs x off/monitor/full, 2 min each, 0% unexpected status; p95 tool call 115/109/131 ms, escalate_break p95 125/117/183 ms; make test-load + make load-fixtures; kit test_OM_19_* (8); OM_19_MigrateProfileStartsTest; OM_19_keygen* (2); Kunal's laptop section VERIFY
 
 ### OM-20 · Review API (approvals, runs, live updates)
 - meta: P1 | M-5 | 2d | mcs=1d | deps: OM-11, OM-14 | status: review
@@ -238,7 +240,8 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - evidence: PR: make demo-up/seed/run/test/playback/fixtures; 9 kit test_OM_23_* (fixtures current+schema-checked, no hidden labels, driver vs stub green twice + fails on a wrong verdict, reset = fresh ns, missing creds fail closed, playback offline + RECORDED banner, no credential in output/trace/state, no Explorer); LIVE on Om's laptop (core app, SCRIPTED proposer): make demo-test green 2x in 1.7 s (approve 202→APPROVED→EXECUTED/RESOLVED; suspense plug 403 POLICY_DENIED, state hash unchanged, DENY receipt; escalate EXECUTED/ESCALATED); ≤10 min clean clone on the demo machine VERIFY; LLM proposer waits for SH-07
 
 ### OM-24 · Architecture, threat model & runbooks
-- meta: P1 | M-5 | 1.5d | mcs=0.75d | deps: OM-18 | status: todo
+- meta: P1 | M-5 | 1.5d | mcs=0.75d | deps: OM-18 | status: review
 - refs: §7 §11 §12 §21 | REQ-015 | T-DOC-01 | SEC-01..14 | NFR-05
 - build: ARCHITECTURE.md (as-built diagram, trust boundaries, data flows, real-vs-stub table), docs/security-threat-model.md (SEC-01..14 → control → test → result), docs/runbooks.md (setup, reset, relay-crash recovery, key rotation, chaos reruns), OpenAPI links.
 - done: every SEC row cites a test ID + outcome or an explicit gap; the claims rule passes.
+- evidence: ARCHITECTURE.md (as-built diagram, trust boundaries, write path, real/stub/planned table), docs/security-threat-model.md (SEC-01..14 → control → named tests → result → gap with owning card), docs/runbooks.md (setup + known failures, reset, outbox relay recovery, key rotation, chaos/load reruns, halts); tests/kit/test_om_24_threat_model.py (14 rows, every cited test exists, claims rule); make kit-check OK

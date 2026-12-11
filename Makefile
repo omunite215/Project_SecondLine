@@ -67,6 +67,7 @@ bootstrap: ## One-time dependency install (OM-01 + KG-01)
 	@if [ ! -f .pre-commit-config.yaml ]; then :; elif command -v uv >/dev/null; then uvx pre-commit install --allow-missing-config; else echo "install uv, then: uvx pre-commit install --allow-missing-config"; fi
 up: ## Start profiles, e.g. make up PROFILES="core app" (core app events obs ui chaos)
 	$(need_env)
+	@python3 scripts/check_secrets.py
 	SL_OTLP_ENABLED=$(if $(filter obs,$(PROFILES)),true,false) $(COMPOSE) $(foreach p,$(PROFILES),--profile $(p)) up -d --wait --wait-timeout 120
 obs-check: ## OM-17: verify a running "core app obs" stack (dashboards provisioned, metrics, one gateway→ledger trace)
 	$(need_env)
@@ -118,10 +119,26 @@ test-int: ## Cross-service integration (Testcontainers)
 	$(call todo,OM-13)
 test-sec: ## Security tests T-SEC-*
 	$(call todo,OM-07)
-test-chaos: ## Chaos matrix (Toxiproxy)
-	$(call todo,OM-18)
-test-load: ## k6 load test
-	$(call todo,OM-19)
+test-chaos: ## Chaos matrix (Toxiproxy + Testcontainers; SIMULATED) → docs/chaos-results.md
+	rm -rf services/ledger/build/test-results/test services/gateway/build/test-results/test
+	@eval "$(GRADLE) $$(python3 scripts/chaos_report.py --gradle-args) --max-workers=4 --continue" || true
+	python3 scripts/chaos_report.py
+K6_IMAGE := grafana/k6:1.4.2
+VUS ?= 50
+DURATION ?= 2m
+MODES ?= off monitor full
+K6_NETWORK ?= secondline_default
+load-fixtures: ## OM-19: rebuild infra/k6/fixtures.json from the contracts examples (schema-checked)
+	@uv run -q --with jsonschema==4.26.0 python infra/k6/build_fixtures.py
+test-load: ## OM-19 k6 on a running "core app" stack: MODES x VUS parallel runs for DURATION → docs/load-results.md (SIMULATED)
+	$(need_env)
+	@mkdir -p experiments/runs/load
+	@set -a; . ./$(ENV_FILE); set +a; for m in $(MODES); do \
+	  docker run --rm --network $(K6_NETWORK) --user $$(id -u):$$(id -g) \
+	    -e LEDGER_OPERATOR_TOKEN -e GATEWAY_OPERATOR_TOKEN -e CONTROLS=$$m -e VUS=$(VUS) -e DURATION=$(DURATION) \
+	    -v $(CURDIR)/infra/k6:/scripts:ro -v $(CURDIR)/experiments/runs/load:/out -w /scripts $(K6_IMAGE) run --quiet load.js || exit 1; \
+	done
+	@python3 scripts/load_report.py
 test-console: ## Console typecheck + vitest + Playwright (mock project; SL_REVIEW_LIVE=1 adds the live ledger)
 	cd apps/console && pnpm install --frozen-lockfile --silent && pnpm -s typecheck && pnpm -s test:unit
 	cd apps/console && $(if $(wildcard $(HOME)/.cache/sl-pwlibs/root),LD_LIBRARY_PATH=$(HOME)/.cache/sl-pwlibs/root/usr/lib/x86_64-linux-gnu) pnpm -s test:e2e

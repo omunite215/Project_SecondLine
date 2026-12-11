@@ -22,6 +22,7 @@ postgresql = { module = "org.postgresql:postgresql" }
 testcontainers-postgresql = { module = "org.testcontainers:postgresql" }
 testcontainers-junit-jupiter = { module = "org.testcontainers:junit-jupiter" }
 testcontainers-kafka = { module = "org.testcontainers:kafka" }
+testcontainers-toxiproxy = { module = "org.testcontainers:toxiproxy" }  # OM-18 chaos
 kafka-clients = { module = "org.apache.kafka:kafka-clients" }  # OM-13; version from the Boot BOM
 lettuce-core = { module = "io.lettuce:lettuce-core" } # version from the Spring Boot BOM (OM-12)
 jqwik = { module = "net.jqwik:jqwik", version.ref = "jqwik" }

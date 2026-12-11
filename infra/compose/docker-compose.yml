@@ -102,8 +102,8 @@ services:
       SL_OTLP_TRACES_URL: http://otel-collector:4318/v1/traces
       SL_OTLP_METRICS_URL: http://otel-collector:4318/v1/metrics
     volumes:
-      - ../../secrets/gateway-service.pub.jwk:/run/secrets/gateway-service.pub.jwk:ro
-      - ../../secrets/receipt-signing.jwk:/run/secrets/receipt-signing.jwk:ro
+      - {type: bind, source: ../../secrets/gateway-service.pub.jwk, target: /run/secrets/gateway-service.pub.jwk, read_only: true}  # `make up` checks this file first (scripts/check_secrets.py, OM-19)
+      - {type: bind, source: ../../secrets/receipt-signing.jwk, target: /run/secrets/receipt-signing.jwk, read_only: true}  # `make up` checks this file first (scripts/check_secrets.py, OM-19)
       - ../../experiments/anchors:/anchors
       - ../review/users.json:/run/review/users.json:ro
     ports: ["127.0.0.1:8081:8081"]
@@ -136,9 +136,9 @@ services:
       SL_OTLP_TRACES_URL: http://otel-collector:4318/v1/traces
       SL_OTLP_METRICS_URL: http://otel-collector:4318/v1/metrics
     volumes:
-      - ../../secrets/gateway-signing.jwk:/run/secrets/gateway-signing.jwk:ro
-      - ../../secrets/gateway-service.jwk:/run/secrets/gateway-service.jwk:ro
-      - ../../secrets/supervisor-service.pub.jwk:/run/secrets/supervisor-service.pub.jwk:ro
+      - {type: bind, source: ../../secrets/gateway-signing.jwk, target: /run/secrets/gateway-signing.jwk, read_only: true}  # `make up` checks this file first (scripts/check_secrets.py, OM-19)
+      - {type: bind, source: ../../secrets/gateway-service.jwk, target: /run/secrets/gateway-service.jwk, read_only: true}  # `make up` checks this file first (scripts/check_secrets.py, OM-19)
+      - {type: bind, source: ../../secrets/supervisor-service.pub.jwk, target: /run/secrets/supervisor-service.pub.jwk, read_only: true}  # `make up` checks this file first (scripts/check_secrets.py, OM-19)
     ports: ["127.0.0.1:8080:8080"]
     networks: [default, edge]   # OM-06: the only backend service the MCP adapter can reach
     mem_limit: 768m

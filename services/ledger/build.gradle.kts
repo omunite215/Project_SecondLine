@@ -23,6 +23,7 @@ dependencies {
     testImplementation(libs.testcontainers.postgresql)
     testImplementation(libs.testcontainers.junit.jupiter)
     testImplementation(libs.testcontainers.kafka)
+    testImplementation(libs.testcontainers.toxiproxy)
     testImplementation(libs.jqwik)
     testImplementation(libs.opentelemetry.sdk.testing) // OM-17
     testImplementation(libs.archunit.junit5)

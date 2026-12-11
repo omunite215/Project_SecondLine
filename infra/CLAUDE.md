@@ -1,5 +1,5 @@
 # infra — local platform (owner: Om · infra/hpc owner: Kunal)
-compose/docker-compose.yml (profiles core · app · events · obs · ui · chaos) · db/init/ (schemas + roles) · observability/ (otel, prometheus) · toxiproxy/ · opa/ (policies + system.authz, OM-10) · k6/ (later) · demo/ (OM-23: fixtures.json SCRIPTED cases, build_fixtures.py, recorded/ fallback trace; driver scripts/demo.py; docs/demo/RUNBOOK.md) · hpc/ (vLLM sbatch)
+compose/docker-compose.yml (profiles core · app · events · obs · ui · chaos) · db/init/ (schemas + roles) · observability/ (otel, prometheus) · toxiproxy/ · opa/ (policies + system.authz, OM-10) · k6/ (OM-19 load: load.js + fixtures.json from `make load-fixtures`; `make test-load VUS=50 DURATION=2m MODES="off monitor full"` on a running core+app stack → docs/load-results.md, SIMULATED) · demo/ (OM-23: fixtures.json SCRIPTED cases, build_fixtures.py, recorded/ fallback trace; driver scripts/demo.py; docs/demo/RUNBOOK.md) · hpc/ (vLLM sbatch)
 
 Commands: `make bootstrap` (once: .env with random secrets, pre-commit hook; no JDK needed) · `make up PROFILES="core app"` (waits for healthy, 120 s cap) · `make down` · `make ps` · `make logs SVC=ledger TAIL=50` · `make db-shell` · `make lint` · DB-role tests: `python3 -m unittest discover -s tests/infra` (needs core up)
 

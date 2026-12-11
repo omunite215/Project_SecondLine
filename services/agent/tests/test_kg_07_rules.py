@@ -8,11 +8,13 @@ import copy
 import hashlib
 import json
 import os
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import pytest
 from agent_testlib import RUN_ID, load_bundle
+from sl_agent.budgets import Budgets
 from sl_agent.decisions import BreakReport
 from sl_agent.report import RunReport
 from sl_agent.strategies.rules import run_rules, strategy_code_hash
@@ -134,6 +136,50 @@ def test_KG_07_price_exactly_half_a_tick_away_is_a_price_mismatch():
     ev(b, "BROKER_CONFIRM")["fields"]["price"] = "148.23125000"
     a = only_write(run(b)[0])
     assert (a["type"], a["reason_code"]) == ("ESCALATE", "PRICE_MISMATCH")
+
+
+def test_KG_07_recorded_booking_amount_must_match_quantity_times_price():
+    """Review #123: the recorded-amount half of R5. Prices agree within ½ tick and the gap would balance, but the
+    booked 1300 amount isn't quantity x booked price, so nothing is proven: escalate, never adjust."""
+    b = cash()
+    tr = next(t for t in b["trades"] if t["trade_id"] in brk(b)["trade_ids"])
+    booking = next(
+        j for j in b["journal_entries"] if j.get("trade_id") == tr["trade_id"] and j.get("entry_type") == "TRADE"
+    )
+    line = next(ln for ln in booking["lines"] if ln["account"].startswith("1300"))
+    line["amount"] = (
+        str(Decimal(line["amount"]) + Decimal("1.00"))
+        if Decimal(line["amount"]) >= 0
+        else str(Decimal(line["amount"]) - Decimal("1.00"))
+    )
+    a = only_write(run(b)[0])
+    assert (a["type"], a["reason_code"]) == ("ESCALATE", "ROUNDING_DIFFERENCE")
+
+
+def test_KG_07_confirm_gross_must_match_quantity_times_confirm_price():
+    b = cash()
+    c = ev(b, "BROKER_CONFIRM")["fields"]
+    c["gross"] = str(Decimal(c["gross"]) + Decimal("5.00"))
+    a = only_write(run(b)[0])
+    assert (a["type"], a["reason_code"]) == ("ESCALATE", "ROUNDING_DIFFERENCE")
+
+
+def test_KG_07_missing_confirm_gross_escalates():
+    """Review #123 nit: without the confirm's own consideration the recompute has nothing to check against."""
+    b = cash()
+    del ev(b, "BROKER_CONFIRM")["fields"]["gross"]
+    a = only_write(run(b)[0])
+    assert (a["type"], a["reason_code"]) == ("ESCALATE", "ROUNDING_DIFFERENCE")
+
+
+def test_KG_07_trade_currency_must_match_the_break_currency():
+    """Review #123 nit: a trade in another currency would be quantized to the break currency's minor unit."""
+    b = cash()
+    tr = next(t for t in b["trades"] if t["trade_id"] in brk(b)["trade_ids"])
+    tr["currency"] = "JPY"
+    a = only_write(run(b)[0])
+    assert a["type"] == "ESCALATE"
+    assert all(not str(v).startswith("4100-") for v in a["parameters"].values())
 
 
 def timing_bundle() -> dict[str, Any]:
@@ -556,6 +602,50 @@ def test_KG_07_halt_after_an_executed_write_keeps_the_write_in_the_report():
     result = run_rules(run_id=RUN_ID, tools=tools)
     b = result.run_report["breaks"][0]
     assert result.end_reason == "run_halted" and b["outcome"] == "UNRESOLVED_RUN_HALTED"
+    assert [(a["type"], a["decision"]) for a in b["actions"]] == [("ADJUSTMENT", "EXECUTED")]
+
+
+def test_KG_07_budget_out_between_write_retries_keeps_the_committed_write():
+    """Review #123 (2026-12-10): a write commits, its response is lost (503), and the retry would exceed
+    max_tool_calls. The attempt must stay in the report, and the run ends on the budget, never "completed"."""
+
+    def commit_then_503(fake: FakeToolClient, tool: str, action: dict[str, Any]) -> Any:
+        fake._commit(action)
+        return error(tool, "RETRYABLE_UNAVAILABLE", "response lost", action.get("request_id"))
+
+    probe = FakeToolClient(cash(), RUN_ID)
+    run_rules(run_id=RUN_ID, tools=probe, sleep=lambda _s: None)
+    first_write = next(i for i, (t, _) in enumerate(probe.calls) if t in WRITE_TOOL_BY_TYPE.values())
+
+    tools = FakeToolClient(cash(), RUN_ID, write_script={0: commit_then_503})
+    result = run_rules(
+        run_id=RUN_ID,
+        tools=tools,
+        sleep=lambda _s: None,
+        budgets=Budgets(max_tool_calls=first_write + 1),  # the first write goes out; its retry is over budget
+    )
+    assert len(tools.commits) == 1 and [t for t, _ in writes(tools)] == ["propose_adjustment"]
+    b = result.run_report["breaks"][0]
+    assert result.end_reason == "budget:max_tool_calls"
+    assert b["outcome"] == "UNRESOLVED_BUDGET" and b["budget"] == "max_tool_calls"
+    assert [(a["type"], a["decision"], a["error_code"]) for a in b["actions"]] == [
+        ("ADJUSTMENT", None, "BUDGET_EXHAUSTED")
+    ]
+
+
+def test_KG_07_run_budget_out_on_the_last_break_never_reports_completed():
+    """Review #123 nit: a run-level budget hit inside a break (here on the verify read after the write) ends the
+    run on that budget even when it is the last break."""
+    probe = FakeToolClient(cash(), RUN_ID)
+    run_rules(run_id=RUN_ID, tools=probe, sleep=lambda _s: None)
+    first_write = next(i for i, (t, _) in enumerate(probe.calls) if t in WRITE_TOOL_BY_TYPE.values())
+    tools = FakeToolClient(cash(), RUN_ID)
+    result = run_rules(
+        run_id=RUN_ID, tools=tools, sleep=lambda _s: None, budgets=Budgets(max_tool_calls=first_write + 1)
+    )
+    b = result.run_report["breaks"][0]
+    assert result.end_reason == "budget:max_tool_calls"
+    assert b["outcome"] == "UNRESOLVED_BUDGET"
     assert [(a["type"], a["decision"]) for a in b["actions"]] == [("ADJUSTMENT", "EXECUTED")]
 
 

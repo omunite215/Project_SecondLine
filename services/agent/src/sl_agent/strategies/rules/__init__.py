@@ -65,6 +65,14 @@ class _Halted(Exception):
     pass
 
 
+class _RunBudget(BudgetExhausted):
+    """A run-level budget (max_tool_calls, max_tokens, max_wall_s) ran out inside a tool call: the run ends."""
+
+    def __init__(self, budget: str, *, attempts_sent: int) -> None:
+        super().__init__(budget)
+        self.attempts_sent = attempts_sent
+
+
 class _Unavailable(Exception):
     """RETRYABLE_UNAVAILABLE survived every retry: an infrastructure failure, never a denial or an outcome."""
 
@@ -89,7 +97,12 @@ class _Run:
 
     def call(self, tool: str, args: dict[str, Any]) -> ToolResult:
         for attempt in range(TOOL_RETRIES + 1):
-            check_run(self.b, self.counters, self.clock() - self.started)
+            try:
+                check_run(self.b, self.counters, self.clock() - self.started)
+            except BudgetExhausted as e:
+                # A run-level budget ends the run (review #123). `attempts_sent` tells a caller whether this request
+                # already went out, i.e. whether a write may have committed before its response was lost.
+                raise _RunBudget(e.budget, attempts_sent=attempt) from e
             r = self.tools.call(tool, args)
             self.counters = spend(self.counters, tool_calls=1)
             if self.current is not None:
@@ -159,7 +172,9 @@ class _Break:
     def resolve(self, v: Verdict) -> dict[str, Any]:
         try:
             outcome, final = self._submit(v)
-        except BudgetExhausted as e:
+        except _RunBudget:
+            raise  # the run ends on it; run_rules reports this break with its actions (review #123)
+        except BudgetExhausted as e:  # a per-break limit: this break stops, the run goes on
             return _report(self.f.break_id, "UNRESOLVED_BUDGET", actions=self.actions, v=v, budget=e.budget)
         return _report(self.f.break_id, outcome, actions=self.actions, v=final)
 
@@ -182,10 +197,13 @@ class _Break:
         }
         try:
             r = self.run.call(WRITE_TOOL_BY_TYPE[v.type], action)
-        except (_Unavailable, _Halted) as e:
-            # The write may have committed before the outage: it stays on record with an unknown decision, and the
-            # run ends. Never a denial fallback, so a break can't end with a state change *and* an escalation.
-            code = "RUN_HALTED" if isinstance(e, _Halted) else "RETRYABLE_UNAVAILABLE"
+        except (_Unavailable, _Halted, _RunBudget) as e:
+            # The write may have committed before the outage (or before the budget stopped its retry): it stays on
+            # record with an unknown decision, and the run ends. Never a denial fallback, so a break can't end with
+            # a state change *and* an escalation. A budget hit before the first attempt sent nothing: no entry.
+            if isinstance(e, _RunBudget) and e.attempts_sent == 0:
+                raise
+            code = {_Halted: "RUN_HALTED", _Unavailable: "RETRYABLE_UNAVAILABLE"}.get(type(e), "BUDGET_EXHAUSTED")
             self.actions.append({**entry, "status": None, "decision": None, "error_code": code, "receipt_id": None})
             raise
         self.work["writes"] += 1

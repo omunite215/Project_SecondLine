@@ -250,6 +250,8 @@ def price_rounding(f: Facts) -> Verdict | None:
     if f.of_kind("FX_RATE_NOTICE") or len(f.trades) != len(f.trade_ids):
         return None
     trades = [f.trades[tid] for tid in f.trade_ids]
+    if any(t.currency != f.currency for t in trades):  # review #123: never quantize to another currency's unit
+        return escalate("price_rounding", "ROUNDING_DIFFERENCE", f, "trade currency differs from the break currency")
     confirms: dict[str, Evidence] = {}
     for t in trades:
         c = f.confirm_for(t.trade_id)
@@ -271,7 +273,8 @@ def price_rounding(f: Facts) -> Verdict | None:
         booked_amount = _consideration(t.quantity, t.price, f.currency)
         booked = [b.amount_1300 for b in t.bookings if b.entry_type == "TRADE" and b.amount_1300 is not None]
         gross = c.dec("gross")
-        if len(booked) != 1 or booked[0] != booked_amount or (gross is not None and gross != confirm_amount):
+        # Review #123: a missing confirm gross proves nothing, so it escalates (as before 00da50b).
+        if len(booked) != 1 or booked[0] != booked_amount or gross is None or gross != confirm_amount:
             return escalate(
                 "price_rounding",
                 "ROUNDING_DIFFERENCE",

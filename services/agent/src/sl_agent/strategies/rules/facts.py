@@ -16,7 +16,7 @@ from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from sl_agent.toolclient import ToolClient, ToolResult
+from sl_agent.toolclient import ToolResult
 
 DECIMAL = re.compile(r"^-?(0|[1-9][0-9]*)(\.[0-9]+)?$")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -220,7 +220,9 @@ class Reader:
 
     def _read(self, tool: str, **args: Any) -> ToolResult:
         r: ToolResult = self.call(tool, {"run_id": self.run_id, **args})
-        if r.error_code in ("RUN_HALTED", "RETRYABLE_UNAVAILABLE"):
+        # The engine's `call` already raises on RUN_HALTED and on RETRYABLE_UNAVAILABLE after its retries (review
+        # #123: the unavailable branch here was dead). RUN_HALTED stays as a guard for any other caller.
+        if r.error_code == "RUN_HALTED":
             raise ReadFailed(r)
         return r
 
@@ -327,7 +329,3 @@ class Reader:
                 f.fx_snapshot = dict(r.body)
                 f.fx_snapshot_date = d
                 return
-
-
-def reader(tools: ToolClient, run_id: str) -> Reader:  # convenience for tests
-    return Reader(tools.call, run_id)

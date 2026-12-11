@@ -98,8 +98,10 @@ test-gateway: ## Gateway tests
 	@$(GRADLE) :services:gateway:test
 test-mcp: ## MCP adapter: catalog, tools/list and gateway contract tests (OM-06)
 	@$(UV) run pytest services/mcp-adapter
-test-policy: ## opa test
-	$(call todo,OM-10)
+OPA_IMAGE ?= $(shell grep -m1 -o 'openpolicyagent/opa:[^ "]*' infra/compose/docker-compose.yml)
+test-policy: ## opa test: decision bundle + system.authz, in the compose-pinned OPA image (OM-10)
+	@python3 scripts/opa_bundle.py --check
+	@docker run --rm -v "$(CURDIR)/infra/opa:/policy:ro" $(OPA_IMAGE) test --bundle /policy/policies /policy/system
 test-int: ## Cross-service integration (Testcontainers)
 	$(call todo,OM-13)
 test-sec: ## Security tests T-SEC-*
@@ -158,7 +160,7 @@ replay: ## Replay: make replay RUN=<id> MODE=action|live
 	$(call todo,KG-20)
 verify-chain: ## Verify a receipt chain: make verify-chain FILE=<receipts.json|jsonl> [CHAIN_ONLY=1] (RUN=<id> with KG-15)
 	@test -n "$(FILE)" || { echo "usage: make verify-chain FILE=<receipts.json|jsonl> [CHAIN_ONLY=1]"; exit 2; }
-	$(UV) run sl-verify $(if $(CHAIN_ONLY),--chain-only) "$(FILE)"
+	$(UV) run sl-verify $(if $(filter 1,$(CHAIN_ONLY)),--chain-only) "$(FILE)"
 test-audit: ## Audit-chain verifier tests (KG-12)
 	@$(UV) run pytest packages/audit-verifier/tests
 

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://secondline.invalid/contracts/2/runs/decision_log_entry.schema.json",
   "title": "Gateway decision log entry",
-  "description": "One per tool call, denies included (\u00a78 step 3, ADR-013). stage = where the call was decided; ALLOW at stage routed means the ledger answered. Stored append-only by the ledger.",
+  "description": "One per tool call, denies included (§8 step 3, ADR-013). stage = where the call was decided; ALLOW at stage routed means the ledger answered. Stored append-only by the ledger. break_id/action_type (OM-10) come from the evaluated action when present, so OPA can see the run's recent decisions per break (toxic sequences).",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -26,6 +26,12 @@
     },
     "action_id": {
       "$ref": "../common.schema.json#/$defs/uuid"
+    },
+    "break_id": {
+      "$ref": "../common.schema.json#/$defs/opaque_id"
+    },
+    "action_type": {
+      "$ref": "../actions/proposed_action.schema.json#/properties/type"
     },
     "decision": {
       "enum": [

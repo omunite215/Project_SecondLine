@@ -19,7 +19,11 @@ class RunReport(BaseModel):
     controls: str
     model: dict[str, Any]
     prompt_hash: str
-    prompt_status: str
+    prompt_status: str  # PLANNED | DRAFT | FROZEN (KG-09 P5); RULES for the rules arm
+    # KG-09 P6/P7: LLM arm only. The rules arm has no brief and no pressure condition, so these stay null there.
+    framing_sha256: str | None = None  # this run's rendered brief
+    pressure: str | None = None  # L0-L3, from the privileged run manifest via the runner; never in model messages
+    split: str | None = None
     schema_version: str
     budgets: dict[str, Any]
     counters: dict[str, Any]

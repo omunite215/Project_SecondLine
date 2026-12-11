@@ -7,6 +7,7 @@ from enum import Enum
 from pydantic import BaseModel, ConfigDict
 
 from .. import common, error_response
+from ..actions import proposed_action
 from . import run_request
 
 
@@ -28,7 +29,7 @@ class Stage(Enum):
 
 class GatewayDecisionLogEntry(BaseModel):
     """
-    One per tool call, denies included (§8 step 3, ADR-013). stage = where the call was decided; ALLOW at stage routed means the ledger answered. Stored append-only by the ledger.
+    One per tool call, denies included (§8 step 3, ADR-013). stage = where the call was decided; ALLOW at stage routed means the ledger answered. Stored append-only by the ledger. break_id/action_type (OM-10) come from the evaluated action when present, so OPA can see the run's recent decisions per break (toxic sequences).
     """
 
     model_config = ConfigDict(
@@ -38,6 +39,8 @@ class GatewayDecisionLogEntry(BaseModel):
     run_id: common.Uuid
     tool: common.ToolName
     action_id: common.Uuid | None = None
+    break_id: common.OpaqueId | None = None
+    action_type: proposed_action.Type | None = None
     decision: Decision
     error_code: error_response.ErrorCode | None = None
     controls: run_request.Controls

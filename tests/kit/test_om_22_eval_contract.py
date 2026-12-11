@@ -34,7 +34,7 @@ class EvalContract(unittest.TestCase):
                      "/v1/campaigns/{campaign_id}/export:", "/v1/campaigns/{campaign_id}/export.zip:",
                      "/v1/replays:", "/v1/replays/{replay_id}:"):
             self.assertIn(path, API)
-        self.assertRegex(API, r"(?m)^  version: 1\.1\.0$")
+        self.assertRegex(API, r"(?m)^  version: 1\.2\.0$")
 
     def test_OM_22_T_EVAL_03_replay_modes_are_exactly_the_two_of_adr_007(self):
         for f in ("eval/replay_request.schema.json", "eval/replay_job.schema.json"):

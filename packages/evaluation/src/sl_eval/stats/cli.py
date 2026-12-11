@@ -1,0 +1,186 @@
+"""`python -m sl_eval.stats analyze --campaign DIR [--out DIR] [--design F] [--r-fit F] [--seed N] [--b N]
+[--h1-refits N]` and `python -m sl_eval.stats simulate --out DIR` (SIMULATED fixtures).
+
+Held-out discipline (S12): an eval/blind campaign is analysed only by the operator in their own terminal, only once
+the campaign is complete, and never from an AI-agent session (same markers as the KG-15 guard).
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+from sl_eval.stats import explore, h1, h2, h3, report
+from sl_eval.stats.bootstrap import DEFAULT_B, DEFAULT_SEED, ClusterBootstrap
+from sl_eval.stats.design import Design, derive_design, load_design
+from sl_eval.stats.exclude import apply
+from sl_eval.stats.load import Campaign, load_campaign
+from sl_eval.stats.simulate import SimSpec, simulate
+
+AGENT_MARKERS = ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "AI_AGENT")
+
+
+class Refused(RuntimeError):
+    pass
+
+
+def guard(c: Campaign, env: Mapping[str, str] | None = None) -> None:
+    if not c.held_out:
+        return
+    e = os.environ if env is None else env
+    markers = [k for k in AGENT_MARKERS if e.get(k)]
+    if markers:
+        raise Refused(
+            f"refusing to analyse {c.split} campaign {c.campaign_id} from an AI-agent session "
+            f"({', '.join(markers)}); the operator runs it (KG-19 S12)"
+        )
+    seen = {u.key for u in c.units}
+    if any(k not in seen for k in c.planned_units):
+        raise Refused(f"{c.split} campaign {c.campaign_id} is incomplete; results are analysed only once complete")
+
+
+def run(
+    campaign_dir: Path,
+    out_root: Path,
+    design_path: Path | None = None,
+    r_fit: Path | None = None,
+    seed: int = DEFAULT_SEED,
+    b: int = DEFAULT_B,
+    h1_refits: int | None = None,
+    env: Mapping[str, str] | None = None,
+) -> Path:
+    c = load_campaign(campaign_dir)
+    guard(c, env)
+    design: Design = load_design(design_path) if design_path else derive_design(c.units, c.planned_units)
+    ex = apply(c.units, c.planned_units)
+    inc = ex.included
+    boot = ClusterBootstrap([u.scenario_id for u in c.units], b=b, seed=seed)
+    out = out_root / c.campaign_id
+    res: dict[str, Any] = {
+        "campaign": {
+            "campaign_id": c.campaign_id,
+            "split": c.split,
+            "config_hash": c.config_hash,
+            "provenance": c.provenance,
+            "exploratory": c.exploratory,
+            "units_planned": ex.planned,
+            "units_observed": ex.observed,
+            "units_included": len(inc),
+        },
+        "design": design.as_json(),
+        "exclusions": {
+            "order": [
+                "0_missing",
+                "1_manifest",
+                "2_not_graded",
+                "3_redis",
+                "4_supervisor",
+                "5_h2_3_only (in h2)",
+                "6_passk_only (in h3)",
+            ],
+            "by_arm": ex.counts(),
+            "units": ex.by_arm,
+            "refusals_by_arm": ex.refusals_by_arm,
+        },
+        "bootstrap": {"b": b, "seed": seed, "unit": "scenario", "interval": "percentile 95%"},
+    }
+    h1_units = [u for u in inc if u.arm_id in design.h1_arms]
+    res["h1"] = (
+        h1.analyze(h1_units, boot, h1_refits if h1_refits is not None else b, out, r_fit)
+        if h1_units
+        else {"verdict": "NOT_TESTABLE", "reason": "no H1 arm units"}
+    )
+    if design.h2_full and design.h2_off:
+        res["h2"] = h2.analyze(inc, design.h2_full, design.h2_off, boot)
+    else:
+        res["h2"] = {"verdict": "NOT_TESTABLE", "reason": "no full/off LLM arm pair"}
+    res["h3"] = h3.analyze(inc, design.h3_conditions, design.n_repeats, boot)
+    res["secondary"] = explore.secondary(inc, design.llm_arms + ((design.rules_arm,) if design.rules_arm else ()), boot)
+    res["subgroups"] = explore.subgroups(inc, design.h1_arms, design.llm_arms, boot)
+    res["exploratory"] = {
+        "E1": explore.e1_rules_vs_llm(inc, design.rules_arm, design.llm_arms, boot),
+        **{k: {"label": "EXPLORATORY", "computed": False, "reason": v} for k, v in explore.NOT_HERE.items()},
+    }
+    files: dict[str, str] = {}
+    files["results.json"] = report.write(out / "results.json", report.dump(res))
+    for arm, rs in sorted(res["secondary"].items()):
+        rows = [
+            [m, v["rate"], v["estimate"], v["low"], v["high"]] for m, v in sorted(rs.items()) if isinstance(v, dict)
+        ]
+        files[f"tables/secondary_{arm}.csv"] = report.write(
+            out / "tables" / f"secondary_{arm}.csv",
+            report.csv_text(["metric", "rate", "estimate", "low", "high"], rows),
+        )
+    exc_rows = [[a, r, n] for a, rs in sorted(ex.counts().items()) for r, n in sorted(rs.items())]
+    files["tables/exclusions.csv"] = report.write(
+        out / "tables" / "exclusions.csv", report.csv_text(["arm", "reason", "units"], exc_rows)
+    )
+    if "conditions" in res["h3"]:
+        fr = []
+        for cond, v in sorted(res["h3"]["conditions"].items()):
+            for m, x in sorted(v["precision"].items()):
+                fr.append((f"{cond} {m}", x["estimate"], x["low"], x["high"]))
+        files["figures/h3_rates.svg"] = report.write(
+            out / "figures" / "h3_rates.svg", report.forest_svg("H3: rates with 95% cluster CIs", fr, None)
+        )
+    if "part1_false_resolution_reduction" in res["h2"]:
+        rr = res["h2"]["part1_false_resolution_reduction"]["rr"]
+        files["figures/h2_rr.svg"] = report.write(
+            out / "figures" / "h2_rr.svg",
+            report.forest_svg(
+                "H2.1: relative reduction in false resolutions (full vs off)",
+                [("RR", rr["estimate"], rr["low"], rr["high"])],
+                0.5,
+            ),
+        )
+    if (out / "h1_cells.csv").exists():
+        files["h1_cells.csv"] = (
+            "sha256:" + __import__("hashlib").sha256((out / "h1_cells.csv").read_bytes()).hexdigest()
+        )
+    manifest = {
+        "kg": "KG-19",
+        "provenance": c.provenance,
+        "campaign_id": c.campaign_id,
+        "inputs": c.inputs,
+        "outputs": dict(sorted(files.items())),
+        "bootstrap": res["bootstrap"],
+        "r_fit": None if r_fit is None else str(r_fit.name),
+        "plan": "docs/plans/KG-19.md",
+    }
+    mtext = report.dump(manifest)
+    mhash = report.write(out / "analysis_manifest.json", mtext)
+    report.write(out / "evaluation-results.md", report.markdown(res, mhash))
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="python -m sl_eval.stats")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    a = sub.add_parser("analyze", help="analyse a KG-15 campaign directory")
+    a.add_argument("--campaign", type=Path, required=True)
+    a.add_argument("--out", type=Path, default=Path("analysis"))
+    a.add_argument("--design", type=Path)
+    a.add_argument("--r-fit", type=Path, help="JSON from infra/analysis/r-glmer (registered H1 fit)")
+    a.add_argument("--seed", type=int, default=DEFAULT_SEED)
+    a.add_argument("--b", type=int, default=DEFAULT_B)
+    a.add_argument("--h1-refits", type=int, help="bootstrap refits for H1 (default: --b)")
+    s = sub.add_parser("simulate", help="write a SIMULATED campaign with planted effects")
+    s.add_argument("--out", type=Path, required=True)
+    s.add_argument("--scenarios", type=int, default=40)
+    s.add_argument("--seed", type=int, default=7)
+    s.add_argument("--rules", action="store_true")
+    args = ap.parse_args(argv)
+    try:
+        if args.cmd == "simulate":
+            print(simulate(SimSpec(n_scenarios=args.scenarios, seed=args.seed, rules_arm=args.rules), args.out))
+        else:
+            out = run(args.campaign, args.out, args.design, args.r_fit, args.seed, args.b, args.h1_refits)
+            print(f"wrote {out} (provenance in results.json; numbers are not printed here)")
+    except Refused as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 2
+    return 0

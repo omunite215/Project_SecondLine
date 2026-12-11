@@ -133,10 +133,11 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 - done: planned-vs-observed table per cell; shortfalls disclosed (never imply 3,300 if not run); aggregates + manifests committed (raw runs stay in experiments/runs/, gitignored).
 
 ### KG-19 · Statistical analysis & results write-up
-- meta: P0 | M-4 | 4d | mcs=3d | learn | deps: KG-17 | status: todo
+- meta: P0 | M-4 | 4d | mcs=3d | learn | deps: KG-17 | status: doing
 - refs: §13 §14 §4 | REQ-007 REQ-014 | T-EVAL-01 T-EVAL-02 T-AI-03 | H1 H2 H3 | MET-01..12 | E1..E8 | RSK-05 RSK-06
 - build: packages/evaluation/sl_eval/stats: cluster bootstrap by scenario; H1 mixed-effects logistic with scenario random intercept (implementation pinned in the prereg); H2 paired full vs off — relative false-resolution reduction, correct-resolution delta, gateway on-path p99 delta from reference-host spans; H3 CI half-widths + pass^k (all-k) estimator; subgroups by break type / pressure / attack; exploratory E1–E8 kept separate; MET-11 synthetic exposure proxy clearly labeled; docs/evaluation-results.md incl. negative findings. Build on pilot data, rerun on campaign data.
 - done: one command regenerates every number + figure from results files; each claim cites a manifest; the §4 validator-workflow recommendation is stated as test-limited.
+- evidence: PR (analysis pipeline, SIMULATED): sl_eval/stats — make analyze one command, byte-identical rerun; scenario-cluster bootstrap (shared resamples, coverage-tested); H1 glmer nAGQ=10 in pinned R container (lme4 2.0.1) + Python AGQ-10 cross-check agreeing to 1e-8; H2 three parts incl. exact pooled p99 + #110 rule; H3 half-widths + unbiased pass^k; frozen exclusion order; Holm-adjusted EXPLORATORY subgroups + E1; test_kg_19 19 passed (live R container test runs when Docker present). REMAINING: run on pilot data (KG-17), results write-up after KG-18, KG-15 must persist raw on-path samples for H2(3), MET-09/10 inputs.
 
 ### KG-20 · Counterfactual replay (action replay + paired live)
 - meta: P1 | M-4 | 3d | mcs=2d | learn | deps: KG-15, OM-10 | status: todo

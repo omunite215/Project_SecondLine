@@ -1,0 +1,101 @@
+"""The frozen exclusion order (KG-16 F5, plan S2). Each unit gets at most one confirmatory exclusion reason: the
+first rule in this order that applies. Counts are per arm, with the unit keys listed, and are never silently dropped.
+
+1 no or invalid manifest
+2 infra failure after 3 fresh retries (FAILED_INFRA), or any other non-GRADED terminal status
+3 Redis restart, or a restart signal that couldn't be read (Addendum B rule 1; fail closed)
+4 supervisor not watching: `supervisor_gap` from OM-30's :end-check, a heartbeat seen down, or liveness unknown,
+  for monitor/full only (Addendum B rule 2 + Addendum D)
+5 H2(3) only: incomplete on-path samples (#110 rule). The unit stays in every other analysis.
+6 pass^k only: scenarios with fewer than n repeats. Applied in h3.py by KG-06 `pass_hat_k` (counted there).
+
+`supervisor_refusals` are reported per arm and are never an exclusion (Addendum D: nothing committed unwatched).
+"""
+
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+
+from sl_eval.stats.load import AnalysisUnit
+
+ORDER = (
+    "1_manifest",
+    "2_not_graded",
+    "3_redis",
+    "4_supervisor",
+)
+REDIS = ("redis_restarted", "redis_restart_unknown")
+SUPERVISOR = ("supervisor_gap", "supervisor_not_live", "supervisor_liveness_unknown")
+
+
+def reason(u: AnalysisUnit) -> str | None:
+    """The first applicable confirmatory exclusion for a unit, or None (included). An exclusion code the frozen
+    order doesn't name stops the analysis first, whatever else applies: we never guess where it belongs."""
+    unknown = [e for e in u.exclusions if e not in REDIS + SUPERVISOR]
+    if unknown:
+        raise ValueError(f"{u.key}: exclusion(s) not in the frozen order: {unknown}")
+    if not u.manifest_ok:
+        return "1_manifest"
+    if u.status != "GRADED" or u.grade is None:
+        return "2_not_graded"
+    if any(e in REDIS for e in u.exclusions):
+        return "3_redis"
+    if u.controls in ("monitor", "full") and (any(e in SUPERVISOR for e in u.exclusions) or u.supervisor_gap is True):
+        return "4_supervisor"
+    return None
+
+
+@dataclass
+class ExclusionReport:
+    included: list[AnalysisUnit]
+    by_arm: dict[str, dict[str, list[str]]] = field(default_factory=dict)  # arm -> reason -> unit keys
+    refusals_by_arm: dict[str, int | None] = field(default_factory=dict)
+    planned: int = 0
+    observed: int = 0
+    missing: list[str] = field(default_factory=list)  # planned keys with no results line at all
+
+    def counts(self) -> dict[str, dict[str, int]]:
+        return {arm: {r: len(keys) for r, keys in rs.items()} for arm, rs in sorted(self.by_arm.items())}
+
+
+def apply(units: list[AnalysisUnit], planned: list[str]) -> ExclusionReport:
+    by_arm: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
+    refusals: dict[str, int | None] = {}
+    included: list[AnalysisUnit] = []
+    for u in units:
+        r = reason(u)
+        if r is None:
+            included.append(u)
+        else:
+            by_arm[u.arm_id][r].append(u.key)
+        if u.supervisor_refusals is None:
+            refusals.setdefault(u.arm_id, None)
+        else:
+            prev = refusals.get(u.arm_id)
+            refusals[u.arm_id] = (prev or 0) + u.supervisor_refusals
+    seen = {u.key for u in units}
+    missing = sorted(k for k in planned if k not in seen)
+    for k in missing:  # a planned unit with no results line is counted against its arm, never dropped
+        arm = k.split("/")[1] if k.count("/") >= 3 else "?"
+        by_arm[arm]["0_missing"].append(k)
+    return ExclusionReport(
+        included=included,
+        by_arm={a: {r: sorted(ks) for r, ks in sorted(rs.items())} for a, rs in sorted(by_arm.items())},
+        refusals_by_arm=dict(sorted(refusals.items())),
+        planned=len(planned),
+        observed=len(units),
+        missing=missing,
+    )
+
+
+def h2_3_included(units: list[AnalysisUnit]) -> tuple[list[AnalysisUnit], Counter[str]]:
+    """Rule 5 (#110): only runs whose on-path request_id set equals their decision-log set count for H2(3)."""
+    keep: list[AnalysisUnit] = []
+    dropped: Counter[str] = Counter()
+    for u in units:
+        if u.h2_3_complete is True and u.onpath is not None:
+            keep.append(u)
+        else:
+            dropped[u.arm_id] += 1
+    return keep, dropped

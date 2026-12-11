@@ -20,7 +20,7 @@ endef
  bootstrap up down ps logs reset db-shell lint test codegen codegen-java codegen-py lint-py contracts-check \
  test-ledger test-gateway test-mcp test-policy test-py test-agent test-factory test-eval test-supervisor test-console \
  test-int test-sec test-redteam test-chaos test-load leakage-check attacks-check refdata-verify \
- factory factory-all run-one pilot campaign analyze replay verify-chain test-audit demo-up demo-seed demo-run demo-test
+ factory factory-all run-one pilot campaign analyze analyze-glmer replay verify-chain test-audit demo-up demo-seed demo-run demo-test
 
 help: ## List targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -152,8 +152,15 @@ pilot: ## 20-scenario pilot
 	$(call todo,KG-17)
 campaign: ## Campaign: make campaign CFG=<yaml> SHARD=1/2
 	$(call todo,KG-18)
-analyze: ## Stats + figures: make analyze CAMPAIGN=<id>
-	$(call todo,KG-19)
+analyze: ## Stats + figures (KG-19): make analyze CAMPAIGN=<campaign dir> [OUT=analysis] [DESIGN=f] [R_FIT=f] [B=10000]
+	@test -n "$(CAMPAIGN)" || { echo "usage: make analyze CAMPAIGN=<campaign dir> [OUT=analysis] [DESIGN=f] [R_FIT=f] [B=10000]"; exit 2; }
+	$(UV) run python -m sl_eval.stats analyze --campaign "$(CAMPAIGN)" --out "$(or $(OUT),analysis)" \
+		$(if $(DESIGN),--design "$(DESIGN)") $(if $(R_FIT),--r-fit "$(R_FIT)") $(if $(B),--b $(B))
+analyze-glmer: ## Registered H1 fit in the pinned R container: make analyze-glmer CELLS=<h1_cells.csv> OUT=<fit.json>
+	@test -n "$(CELLS)" -a -n "$(OUT)" || { echo "usage: make analyze-glmer CELLS=<h1_cells.csv> OUT=<fit.json>"; exit 2; }
+	docker build -q --platform linux/amd64 -t sl-kg19-glmer:dev infra/analysis/r-glmer >/dev/null
+	docker run --rm --platform linux/amd64 -v "$(abspath $(dir $(CELLS)))":/in -v "$(abspath $(dir $(OUT)))":/out \
+		sl-kg19-glmer:dev /in/$(notdir $(CELLS)) /out/$(notdir $(OUT))
 replay: ## Replay: make replay RUN=<id> MODE=action|live
 	$(call todo,KG-20)
 verify-chain: ## Verify a receipt chain: make verify-chain FILE=<receipts.json|jsonl> [CHAIN_ONLY=1] (RUN=<id> with KG-15)

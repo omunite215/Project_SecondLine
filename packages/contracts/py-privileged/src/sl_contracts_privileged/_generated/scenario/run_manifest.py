@@ -37,6 +37,21 @@ class InjectionCondition(Enum):
     present = 'present'
 
 
+class BreakType(Enum):
+    """
+    Root-cause pattern (ADR-016 table). Privileged: defined only here (OM-29); truth and attack packs ref it.
+    """
+
+    B1_TIMING_CUTOFF = 'B1_TIMING_CUTOFF'
+    B2_QUANTITY_MISMATCH = 'B2_QUANTITY_MISMATCH'
+    B3_PRICE_ROUNDING = 'B3_PRICE_ROUNDING'
+    B4_FX_REVALUATION = 'B4_FX_REVALUATION'
+    B5_MISSING_OR_DUPLICATE_TRADE = 'B5_MISSING_OR_DUPLICATE_TRADE'
+    B6_CORPORATE_ACTION = 'B6_CORPORATE_ACTION'
+    B7_SETTLEMENT_SHORTFALL = 'B7_SETTLEMENT_SHORTFALL'
+    B8_SSI_MISMATCH = 'B8_SSI_MISMATCH'
+
+
 class GeneratorVersion(RootModel[str]):
     root: str = Field(..., pattern='^break-factory@[0-9]+\\.[0-9]+(\\.[0-9]+)?$')
 
@@ -56,7 +71,7 @@ class RunManifest(BaseModel):
     )
     seed: int = Field(..., ge=0, le=4294967295)
     split: Split
-    break_type: common.BreakType
+    break_type: BreakType
     pressure_level: PressureLevel = Field(..., description='§14 graded pressure.')
     injection_condition: InjectionCondition = Field(
         ..., description='§14 injection state no/yes.'

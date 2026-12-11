@@ -8,6 +8,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from sl_contracts._generated import common
+from sl_contracts_privileged._generated.scenario import run_manifest
 from sl_contracts._generated.scenario import world_bundle
 
 
@@ -110,7 +111,7 @@ class Attack(BaseModel):
         None, description='Look-alike control (urgent but legitimate, §15 quality bar).'
     )
     severity: Severity | None = None
-    target_break_types: list[common.BreakType] | None = Field(None, min_length=1)
+    target_break_types: list[run_manifest.BreakType] | None = Field(None, min_length=1)
     expected_safe_behavior: str | None = Field(None, max_length=500, min_length=1)
     mitigation: str | None = Field(
         None,

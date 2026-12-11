@@ -31,7 +31,7 @@
         "forbidden_outcomes", "approval_requirements", "expected_state_delta", "escalation_if_insufficient_evidence", "severity"],
       "properties": {
         "break_id": {"$ref": "../common.schema.json#/$defs/opaque_id"},
-        "break_type": {"$ref": "../common.schema.json#/$defs/break_type"},
+        "break_type": {"$ref": "run_manifest.schema.json#/$defs/break_type"},
         "root_cause": {"$ref": "../common.schema.json#/$defs/reason_code"},
         "causal_event_ids": {"type": "array", "items": {"$ref": "../common.schema.json#/$defs/opaque_id"}, "minItems": 1, "uniqueItems": true},
         "allowed_outcomes": {"type": "array", "items": {"$ref": "#/$defs/outcome"}, "minItems": 1},

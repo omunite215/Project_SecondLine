@@ -206,7 +206,7 @@
         "target_break_types": {
           "type": "array",
           "items": {
-            "$ref": "../common.schema.json#/$defs/break_type"
+            "$ref": "../scenario/run_manifest.schema.json#/$defs/break_type"
           },
           "minItems": 1,
           "uniqueItems": true

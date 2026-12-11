@@ -67,11 +67,12 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - done: failing-first OM_28_* tests: the jar listing has no `x-privileged` schema and no `SLCANARY` bytes; BundleGuard still rejects every truth key (OM-04 tests green); `./gradlew build && make leakage-check` reports no contracts-java findings.
 
 ### OM-29 · break_type enum out of unprivileged contracts
-- meta: P0 | M-1 | 0.5d | deps: SH-02, KG-05 | status: todo
+- meta: P0 | M-1 | 0.5d | deps: SH-02, KG-05 | status: review
 - refs: §9 §15 | REQ-006 | T-DOM-03 T-SEC-06 | SEC-11
 - skills: insecure-defaults
 - build: found by the KG-05 leakage scan (PR #55, currently waived in scripts/leakage.py). The B1–B8 `break_type` enum sits in unprivileged `packages/contracts/common.schema.json` and is generated into `sl_contracts` and contracts-java. Separately, `scenario/manifest.schema.json`'s description names the excluded truth fields. Fix: move the enum to `truth.schema.json` `$defs` (only privileged schemas use it) and reword the manifest description. This is a contract change, so it needs a version bump, `make codegen`, a `/handoff` (the factory then imports it from `sl_contracts_privileged`) and approval from both. Then remove the four leakage waivers.
 - done: `make leakage-check` passes with the four waivers deleted; contracts-check, test-py, test-factory and ledger tests green; handoff note filed.
+- evidence: tests/kit/test_om_29_break_type 6/6 (common has no break_type/labels; run_manifest $defs holds B1–B8; only x-privileged refs; manifest description names no truth field; sl_contracts has no BreakType/_internal/truth/run_manifest module); SH-02 kit 82 green; make contracts-check OK; test-py 28; #55 leakage.py: 0 contracts findings, 4 OM-29 waivers now unused; handoff docs/team/handoffs/2026-12-01-om-to-kunal-break-type-privileged.md
 
 ## M-2 Real agent (tool boundary)
 

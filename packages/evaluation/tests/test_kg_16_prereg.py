@@ -117,7 +117,8 @@ def test_KG_16_final_inputs_collect_with_no_problems(tree: Path) -> None:
     assert inputs["factory"]["generator_version"] == "break-factory@9.9.9"
     assert set(inputs["factory"]["manifests"]) == {"eval", "blind"}
     assert inputs["policy"] == {"bundle_sha256": SHA, "contracts_version": "2.18.0"}
-    assert inputs["analysis"]["stats_commit"] and inputs["analysis"]["glmm_container_digest"] == SHA
+    assert inputs["analysis"]["stats_sha256"] == fz.tree_content_hash(tree / fz.STATS_DIR)
+    assert "stats_commit" not in inputs["analysis"] and inputs["analysis"]["glmm_container_digest"] == SHA
     assert inputs["bootstrap"] == {"seed": 20261211, "resamples": 10000}
     assert [s["heading"] for s in inputs["signoffs"]] == ["Decision record", "Addendum D"]
 
@@ -328,6 +329,102 @@ def test_KG_16_expected_prompt_hash_comes_from_the_freeze(tree: Path) -> None:
         fz.expected_prompt_hash(tree)
     do_freeze(tree)
     assert fz.expected_prompt_hash(tree) == fz.prompt_bundle_hash(tree / fz.PROMPTS)
+
+
+# ---- review #137 (Om): content pins, chain rules, atomic writes ----------------------------------------------------
+
+
+def test_KG_16_analysis_is_pinned_by_content_not_by_commit(
+    tree: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    first = fz.collect(tree, agent=False, plan_digest=plan_digest)[0]["analysis"]["stats_sha256"]
+    # same content, unrelated history (what a squash merge produces): same pin
+    other = make_tree(tmp_path_factory.mktemp("squashed"))
+    assert fz.collect(other, agent=False, plan_digest=plan_digest)[0]["analysis"]["stats_sha256"] == first
+    _w(tree, f"{fz.STATS_DIR}/h1.py", "X = 1\n")
+    assert fz.collect(tree, agent=False, plan_digest=plan_digest)[0]["analysis"]["stats_sha256"] != first
+
+
+def test_KG_16_verify_live_reports_analysis_and_prereg_drift(tree: Path) -> None:
+    do_freeze(tree)
+    _w(tree, f"{fz.STATS_DIR}/h1.py", "X = 1\n")
+    assert any(d.startswith("analysis.stats_sha256") for d in fz.verify_live(tree, plan_digest=plan_digest))
+    (tree / fz.STATS_DIR / "h1.py").unlink()
+    assert fz.verify_live(tree, plan_digest=plan_digest) == []
+    _w(tree, fz.PREREG, (tree / fz.PREREG).read_text() + "\nH1 changed quietly.\n")
+    assert any(d.startswith("prereg_text.sha256") for d in fz.verify_live(tree, plan_digest=plan_digest))
+
+
+def test_KG_16_reused_amendment_id_is_refused(tree: Path) -> None:
+    do_freeze(tree)
+    do_freeze(tree, on="2026-12-20", amendment="AMENDMENT-2")
+    with pytest.raises(fz.FreezeRefused, match="already used"):
+        do_freeze(tree, on="2026-12-28", amendment="AMENDMENT-2")
+
+
+def test_KG_16_impossible_calendar_date_is_a_refusal(tree: Path) -> None:
+    with pytest.raises(fz.FreezeRefused, match="not a calendar date"):
+        fz.freeze(tree, on="2026-02-30", env={}, stdin=TTY(), ask=lambda _: "2026-02-30", plan_digest=plan_digest)
+
+
+def test_KG_16_toml_datetimes_in_a_profile_hash_stably(tree: Path) -> None:
+    _w(
+        tree,
+        fz.PROFILES,
+        f'[profiles.p1]\nstatus = "FROZEN"\nmodel = "m"\ndigest = "{SHA}"\nfrozen_at = 2026-12-11T00:00:00Z\n',
+    )
+    a = fz.collect(tree, agent=False, plan_digest=plan_digest)[0]["model_profiles"]["p1"]
+    assert a == fz.collect(tree, agent=False, plan_digest=plan_digest)[0]["model_profiles"]["p1"]
+    assert do_freeze(tree).is_dir()
+
+
+def test_KG_16_frozen_text_is_the_bytes_that_were_hashed(tree: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    orig = fz._Collector.signoffs  # the last input collected: change the prereg after every read of it
+
+    def read_then_change(self: fz._Collector, cfg: dict[str, object]) -> list[dict[str, str]]:
+        out = orig(self, cfg)
+        _w(self.root, fz.PREREG, "# changed between hashing and writing\n")
+        return out
+
+    monkeypatch.setattr(fz._Collector, "signoffs", read_then_change)
+    target = do_freeze(tree)
+    doc = json.loads((target / "FREEZE.json").read_text())
+    assert fz.sha256_ref((target / "preregistration.md").read_bytes()) == doc["inputs"]["prereg_text"]["sha256"]
+
+
+def test_KG_16_a_failed_write_leaves_no_half_frozen_dir(tree: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def boom(_: Path) -> str:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(fz, "sha256sums", boom)
+    with pytest.raises(OSError, match="disk full"):
+        do_freeze(tree)
+    assert not (tree / fz.FROZEN / "2026-12-15").exists()
+    assert not list((tree / fz.FROZEN).glob(".tmp-*"))
+    assert fz.latest(tree) is None
+    monkeypatch.undo()
+    assert do_freeze(tree).is_dir()  # nothing blocks the retry
+
+
+def test_KG_16_kit_amendment_rule_matches_core(tree: Path) -> None:
+    """tests/kit re-implements _amendment_ok (stdlib-only CI job); the two must agree."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "kg16_kit", Path(__file__).resolve().parents[3] / "tests/kit/test_kg_16_frozen.py"
+    )
+    assert spec is not None and spec.loader is not None
+    kit = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(kit)
+    _w(
+        tree,
+        fz.AMENDMENTS,
+        "# A\n\n## AMENDMENT-2 · ok\n- Type: AMENDMENT\n- om ☑ kunal ☑\n\n"
+        "## AMENDMENT-3 · half\n- Type: AMENDMENT\n- om ☑ kunal ☐\n\n"
+        "## EXPLORATORY-1 · e\n- Type: EXPLORATORY\n- om ☑ kunal ☑\n",
+    )
+    for amend in ("AMENDMENT-2", "AMENDMENT-3", "EXPLORATORY-1", "AMENDMENT-9"):
+        assert kit.amendment_problem(tree, amend) == fz._amendment_ok(tree, amend), amend
 
 
 # ---- parity + the real repo -------------------------------------------------------------------------------------

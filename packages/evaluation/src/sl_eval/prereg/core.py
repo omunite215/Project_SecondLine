@@ -7,12 +7,14 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tomllib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date as Date
+from datetime import datetime, time
 from pathlib import Path
 from typing import IO, Any
 
@@ -67,8 +69,27 @@ def sha256_ref(data: bytes) -> str:
     return "sha256:" + hashlib.sha256(data).hexdigest()
 
 
+def _json_default(value: Any) -> str:
+    # TOML gives datetime/date/time objects (e.g. a profile's frozen_at); hash them by their ISO form.
+    if isinstance(value, (datetime, Date, time)):
+        return value.isoformat()
+    raise TypeError(f"not JSON-serialisable in a freeze input: {type(value).__name__}")
+
+
 def canonical(doc: Any) -> bytes:
-    return json.dumps(doc, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+    return json.dumps(doc, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=_json_default).encode()
+
+
+def tree_content_hash(folder: Path) -> str:
+    """sha256 over (relative path, bytes) of every file under `folder`, sorted. Pins content, not a commit, so it
+    survives squash merges and doesn't need git history (Om #137 must-fix 3)."""
+    h = hashlib.sha256()
+    for p in sorted(
+        (q for q in folder.rglob("*") if q.is_file() and "__pycache__" not in q.parts and q.suffix != ".pyc"),
+        key=lambda q: q.relative_to(folder).as_posix(),
+    ):
+        h.update(p.relative_to(folder).as_posix().encode() + b"\0" + p.read_bytes() + b"\0")
+    return "sha256:" + h.hexdigest()
 
 
 def agent_session(env: Mapping[str, str] | None = None) -> list[str]:
@@ -171,6 +192,7 @@ class _Collector:
         self.agent = agent
         self.plan_digest = plan_digest
         self.problems: list[Problem] = []
+        self.prereg_bytes: bytes | None = None  # the exact bytes hashed in prereg_text(), written by freeze()
 
     def problem(self, name: str, reason: str) -> None:
         self.problems.append(Problem(name, reason))
@@ -200,6 +222,7 @@ class _Collector:
         if raw is None:
             self.problem("prereg_text", f"{PREREG} is missing")
             return {}
+        self.prereg_bytes = raw
         text = raw.decode()
         first = text.splitlines()[0] if text else ""
         if "DRAFT" in first:
@@ -317,18 +340,14 @@ class _Collector:
         if not stats.is_dir() or not any(stats.rglob("*.py")):
             self.problem("analysis", f"{STATS_DIR} doesn't exist yet (KG-19)")
         else:
+            doc["stats_sha256"] = tree_content_hash(stats)
             try:
                 dirty = _git(self.root, "status", "--porcelain", "--", STATS_DIR)
-                commit = _git(self.root, "log", "-1", "--format=%H", "--", STATS_DIR)
             except RuntimeError as exc:
                 self.problem("analysis", f"git: {exc}")
             else:
                 if dirty:
                     self.problem("analysis", f"{STATS_DIR} has uncommitted changes")
-                if not commit:
-                    self.problem("analysis", f"{STATS_DIR} is not committed")
-                else:
-                    doc["stats_commit"] = commit
         lock = self.read(UV_LOCK)
         if lock is None:
             self.problem("analysis", f"{UV_LOCK} is missing")
@@ -407,6 +426,11 @@ def collect(
     plan_digest: PlanDigest = default_plan_digest,
 ) -> tuple[dict[str, Any], list[Problem]]:
     """Every F2 input, hashed, plus every reason it isn't final. Reads nothing under sealed paths when `agent`."""
+    inputs, c = _collect(root, agent=agent, plan_digest=plan_digest)
+    return inputs, c.problems
+
+
+def _collect(root: Path, *, agent: bool | None, plan_digest: PlanDigest) -> tuple[dict[str, Any], _Collector]:
     c = _Collector(root, agent=bool(agent_session()) if agent is None else agent, plan_digest=plan_digest)
     cfg = c.inputs()
     inputs = {
@@ -421,7 +445,7 @@ def collect(
         "bootstrap": c.bootstrap(cfg),
         "signoffs": c.signoffs(cfg),
     }
-    return inputs, c.problems
+    return inputs, c
 
 
 # ---- frozen dirs ---------------------------------------------------------------------------------------------
@@ -435,6 +459,22 @@ def latest(root: Path = REPO) -> str | None:
 def sha256sums(folder: Path) -> str:
     names = sorted(p.name for p in folder.iterdir() if p.is_file() and p.name != "SHA256SUMS")
     return "".join(f"{hashlib.sha256((folder / n).read_bytes()).hexdigest()}  {n}\n" for n in names)
+
+
+def frozen_dirs(root: Path) -> list[str]:
+    base = root / FROZEN
+    return sorted(p.name for p in base.iterdir() if p.is_dir() and DATE_RE.match(p.name)) if base.is_dir() else []
+
+
+def used_amendments(root: Path) -> set[str]:
+    out: set[str] = set()
+    for name in frozen_dirs(root):
+        f = root / FROZEN / name / "FREEZE.json"
+        if f.is_file():
+            amend = json.loads(f.read_text(encoding="utf-8")).get("amendment")
+            if amend:
+                out.add(amend)
+    return out
 
 
 def _amendment_ok(root: Path, amendment: str) -> str | None:
@@ -471,12 +511,19 @@ def freeze(
         raise FreezeRefused("the freeze needs an interactive terminal (operator confirmation)")
     if not DATE_RE.match(on):
         raise FreezeRefused(f"DATE must be YYYY-MM-DD, got {on!r}")
-    Date.fromisoformat(on)
+    try:
+        Date.fromisoformat(on)
+    except ValueError as exc:
+        raise FreezeRefused(f"DATE {on!r} is not a calendar date ({exc})") from exc
     if ask(f"Freeze the preregistration as {FROZEN}/{on}? Type the date to confirm: ").strip() != on:
         raise FreezeRefused("confirmation did not match the date")
-    inputs, problems = collect(root, agent=False, plan_digest=plan_digest)
+    inputs, collector = _collect(root, agent=False, plan_digest=plan_digest)
+    problems = collector.problems
     if problems:
         raise FreezeRefused(f"refusing to freeze: {len(problems)} input(s) not final", problems)
+    prereg = collector.prereg_bytes  # write exactly the bytes that were hashed, never a re-read
+    if prereg is None or sha256_ref(prereg) != inputs["prereg_text"].get("sha256"):
+        raise FreezeRefused("internal: the prereg bytes do not match their recorded hash")
     frozen = root / FROZEN
     target = frozen / on
     if target.exists():
@@ -488,6 +535,8 @@ def freeze(
             raise FreezeRefused(f"a freeze already exists ({parent}); a new one needs --amendment AMENDMENT-N (F8)")
         if on <= parent:
             raise FreezeRefused(f"LATEST only moves forward: {on} is not after {parent}")
+        if amendment in used_amendments(root):
+            raise FreezeRefused(f"{amendment} was already used by an earlier freeze; amendment ids are single-use")
         bad = _amendment_ok(root, amendment)
         if bad:
             raise FreezeRefused(bad)
@@ -502,12 +551,24 @@ def freeze(
         "amendment": amendment,
         "inputs": inputs,
     }
-    target.mkdir(parents=True)
-    (target / "preregistration.md").write_bytes((root / PREREG).read_bytes())
-    (target / "FREEZE.json").write_text(
-        json.dumps(doc, indent=1, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
-    (target / "SHA256SUMS").write_text(sha256sums(target), encoding="utf-8")
+    # Write into a temp dir and rename it into place, so a crash never leaves a half-written frozen dir that would
+    # block every later freeze (`target.exists()` above).
+    frozen.mkdir(parents=True, exist_ok=True)
+    tmp = frozen / f".tmp-{on}-{os.getpid()}"
+    if tmp.exists():
+        shutil.rmtree(tmp)
+    tmp.mkdir()
+    try:
+        (tmp / "preregistration.md").write_bytes(prereg)
+        (tmp / "FREEZE.json").write_text(
+            json.dumps(doc, indent=1, sort_keys=True, ensure_ascii=False, default=_json_default) + "\n",
+            encoding="utf-8",
+        )
+        (tmp / "SHA256SUMS").write_text(sha256sums(tmp), encoding="utf-8")
+        os.rename(tmp, target)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
     (frozen / "LATEST").write_text(on + "\n", encoding="utf-8")
     return target
 
@@ -517,6 +578,8 @@ def freeze(
 # Inputs a held-out campaign must match live at start. Sealed MANIFEST hashes are excluded: the runner checks the
 # loaded bundles' state hashes itself (KG-15 E5), and an agent session must not open them.
 LIVE_KEYS: tuple[tuple[str, ...], ...] = (
+    ("prereg_text", "sha256"),
+    ("analysis", "stats_sha256"),
     ("prompt_bundle", "sha256"),
     ("model_profiles",),
     ("factory", "generator_version"),

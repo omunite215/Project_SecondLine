@@ -68,6 +68,7 @@ def test_KG_21_Q3_analyzed_held_out_campaign_is_served_whole(results: Callable[.
 
 # ---- Q4: operator bearer token on every route, fail closed ----
 
+
 def _b64(doc: dict[str, str]) -> str:
     return base64.urlsafe_b64encode(json.dumps(doc).encode()).rstrip(b"=").decode()
 

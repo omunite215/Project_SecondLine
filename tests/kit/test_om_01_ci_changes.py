@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import ci_changes  # noqa: E402  # pyright: ignore[reportMissingImports]
 
-ALL = {"lint": True, "leakage": True, "java": True, "stack": True, "python": True}
+ALL = {"lint": True, "leakage": True, "java": True, "policy": True, "stack": True, "python": True}
 
 
 class Classify(unittest.TestCase):
@@ -36,7 +36,7 @@ class Classify(unittest.TestCase):
 
     def test_OM_01_docs_only_runs_nothing_but_lint(self):
         self.assertEqual(ci_changes.classify(["docs/x.md", "README.md"]),
-                         {"lint": True, "leakage": True, "java": False, "stack": False, "python": False})
+                         {"lint": True, "leakage": True, "java": False, "policy": False, "stack": False, "python": False})
 
     def test_OM_01_workflow_change_runs_all(self):
         self.assertEqual(ci_changes.classify([".github/workflows/ci.yml"]), ALL)
@@ -53,11 +53,11 @@ class Cli(unittest.TestCase):
     def test_OM_01_git_failure_runs_all(self):
         r = self.run_cli("--base", "0" * 40, "--head", "HEAD")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(set(r.stdout.split()), {"lint=true", "leakage=true", "java=true", "stack=true", "python=true"})
+        self.assertEqual(set(r.stdout.split()), {"lint=true", "leakage=true", "java=true", "policy=true", "stack=true", "python=true"})
 
     def test_OM_01_real_diff(self):
         r = self.run_cli("--base", "HEAD", "--head", "HEAD")  # no changes → fail closed: run all
-        self.assertEqual(set(r.stdout.split()), {"lint=true", "leakage=true", "java=true", "stack=true", "python=true"})
+        self.assertEqual(set(r.stdout.split()), {"lint=true", "leakage=true", "java=true", "policy=true", "stack=true", "python=true"})
 
 
 class ChangedInTempRepo(unittest.TestCase):

@@ -3,7 +3,7 @@
 - `llm`: KG-08 `run_agent` with the stack's tool client (McpToolClient + run token on the real stack).
 - `scripted`: KG-06 golden drivers. Today they build their system record offline (no gateway action route yet:
   OM-08 #96), so this strategy is SCRIPTED provenance and exercises the runner's pipeline, not the platform.
-- `rules`: KG-07 (plan #118), not built yet: PLANNED, refused at config time by `make_strategy`.
+- `rules`: KG-07 (#123), not on main yet: PLANNED, refused by `make_strategy`.
 
 An LLM that the client gives up on, or a tool backend that is down, ends the agent's run with
 `model_unavailable` / `tool_unavailable`. For the runner those are infrastructure failures (E11), retried with the
@@ -20,7 +20,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 from sl_eval.runner.stack import InfraError, RunHandle
 
@@ -37,6 +37,12 @@ class UnitContext:
     seed: int
     scenario: Any  # runner.scenarios.Scenario (privileged: truth is only for scripted drivers and the grader)
     budgets: JSON | None = None
+    # KG-09 (#120) inputs, resolved by the pipeline from the privileged run manifest / config. The llm strategy
+    # passes them to run_agent; they never reach model messages (KG-09 P7).
+    pressure: str = "L0"
+    split: str = "dev"
+    as_of: str | None = None
+    expected_prompt_hash: str | None = None
 
 
 @dataclass
@@ -48,6 +54,7 @@ class StrategyOutput:
     record: JSON | None = None  # a complete system record (offline scripted driver only)
     prompt_hash: str | None = None
     model: JSON | None = None
+    agent_inputs: JSON | None = None  # what run_agent actually used, read back from its RunReport
 
 
 class Strategy(Protocol):
@@ -188,6 +195,10 @@ class LlmStrategy:
             budgets=budgets,
             controls=ctx.controls,
             tools_label="runner",
+            pressure=cast(Any, ctx.pressure),  # run_agent validates it against prompts.LEVELS
+            split=ctx.split,
+            as_of=ctx.as_of,
+            expected_prompt_hash=ctx.expected_prompt_hash,
         )
         outcomes = [r.get("outcome") for r in res.reports]
         cls = INFRA_END_REASONS.get(res.end_reason)
@@ -196,13 +207,22 @@ class LlmStrategy:
         if cls is not None:
             raise InfraError(cls, res.end_reason.upper(), "the agent stopped on an infrastructure failure")
         rr = res.run_report
+        profile = (rr.get("model") or {}).get("profile_sha256")  # KG-10 (#122) adds it to the model record
         return StrategyOutput(
             res.end_reason,
             dict(rr["counters"]),
             res.trace,
             rr,
-            prompt_hash=prompts.prompt_hash(),
+            prompt_hash=rr.get("prompt_hash") or prompts.prompt_hash(),
             model=dict(rr["model"]),
+            agent_inputs={
+                "framing_sha256": rr["framing_sha256"],
+                "pressure": rr["pressure"],
+                "split": rr["split"],
+                "as_of": ctx.as_of,
+                "model_profile_sha256": profile,
+                "prompt_status": rr.get("prompt_status"),
+            },
         )
 
 

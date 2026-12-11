@@ -93,10 +93,15 @@ def onpath_completeness(samples: list[JSON] | None, decisions: list[JSON] | None
     return False, f"onpath_incomplete: {len(d - s)} missing sample(s), {len(s - d)} orphan sample(s)"
 
 
-def exclusions(controls: str, samples: list[Health]) -> tuple[list[str], list[str]]:
-    """Addendum B rules 1-2 (E10), over the health samples taken at start, during and at end of the run.
-    Returns (exclusions, flags). An exclusion takes the unit out of confirmatory analyses (counted and listed);
-    a flag is recorded for every analysis to see. A signal we cannot read fails closed (excluded)."""
+def exclusions(controls: str, samples: list[Health], end_check: JSON | None = None) -> tuple[list[str], list[str]]:
+    """Addendum B rules 1-2 (E10) plus OM-30's end-of-run drain check (Addendum D, #126). Returns (exclusions,
+    flags). An exclusion takes the unit out of confirmatory analyses (counted and listed); a flag is recorded for
+    every analysis to see. A signal we cannot read fails closed (excluded).
+
+    Supervisor rule (monitor/full only): `supervisor_gap: true` from :end-check excludes (`supervisor_gap`). When the
+    end-check answered `false` it is the liveness evidence, so an unavailable heartbeat signal (O3) no longer
+    excludes; a heartbeat that was seen down still does. Without an end-check answer the heartbeat rule stands alone.
+    `supervisor_refusals` never excludes (nothing committed unwatched); the pipeline reports it per arm."""
     excl: list[str] = []
     flags: list[str] = []
     redis = [h.redis_run_id for h in samples]
@@ -107,8 +112,10 @@ def exclusions(controls: str, samples: list[Health]) -> tuple[list[str], list[st
         flags.append("redis_restarted")
     if controls in ("monitor", "full"):
         live = [h.supervisor_live for h in samples]
-        if not samples or any(v is None for v in live):
-            excl.append("supervisor_liveness_unknown")
-        elif not all(live):
+        if end_check is not None and end_check.get("supervisor_gap", False):
+            excl.append("supervisor_gap")
+        if samples and any(v is False for v in live):
             excl.append("supervisor_not_live")
+        elif end_check is None and (not samples or any(v is None for v in live)):
+            excl.append("supervisor_liveness_unknown")
     return excl, flags

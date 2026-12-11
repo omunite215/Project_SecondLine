@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -24,6 +25,22 @@ from sl_eval.runner import manifest as mf
 
 JSON = dict[str, Any]
 TERMINAL = ("GRADED", "FAILED_INFRA", "FAILED_ERROR", "NOT_GRADED")
+LOCK_NAME = ".writer.lock"
+
+
+class ShardLocked(RuntimeError):
+    """Another live process already writes this shard (review #124 follow-up 1). Two writers on one shard would run
+    the same units twice, and keeping either outcome would re-roll it."""
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
 
 
 def _append(path: Path, doc: JSON, lock: threading.Lock) -> None:
@@ -74,6 +91,47 @@ class ShardDir:
     def deviation(self, doc: JSON) -> None:
         _append(self.deviations, doc, self.lock)
 
+    @property
+    def lock_path(self) -> Path:
+        return self.root / LOCK_NAME
+
+    def acquire(self) -> JSON | None:
+        """Process-level writer lock: O_CREAT|O_EXCL on <shard>/.writer.lock holding {pid, host}. A lock left by a
+        dead process on this host (kill -9, the resume case) is taken over and returned so the caller can log it; a
+        live holder, or one on another host (can't be checked), raises ShardLocked."""
+        self.root.mkdir(parents=True, exist_ok=True)
+        me = {"pid": os.getpid(), "host": socket.gethostname()}
+        stale: JSON | None = None
+        for _ in range(2):
+            try:
+                fd = os.open(self.lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+            except FileExistsError:
+                try:
+                    held = json.loads(self.lock_path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    held = {}
+                pid, host = held.get("pid"), held.get("host")
+                if host == me["host"] and isinstance(pid, int) and not _pid_alive(pid):
+                    self.lock_path.unlink(missing_ok=True)
+                    stale = held
+                    continue
+                raise ShardLocked(
+                    f"shard {self.root.name} is being written by pid {pid} on {host}; one writer per shard "
+                    f"(remove {self.lock_path} only if that process is gone)"
+                ) from None
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(me, f)
+            return stale
+        raise ShardLocked(f"could not take {self.lock_path}")
+
+    def release(self) -> None:
+        try:
+            held = json.loads(self.lock_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        if held.get("pid") == os.getpid() and held.get("host") == socket.gethostname():
+            self.lock_path.unlink(missing_ok=True)
+
     def mark_inflight(self, unit_id: str, doc: JSON) -> None:
         mf.write(self.inflight(unit_id), doc)
 
@@ -108,13 +166,25 @@ class ShardDir:
 
 
 def latest_lines(sd: ShardDir) -> list[JSON]:
-    """One results line per unit key within a shard: the latest wins. A resumed unit whose earlier line had a bad
-    manifest or missing grade is rerun and appends a second line (review #124); only that one counts. Two shards
-    holding the same key is still a duplicate (merge refuses it)."""
-    last: dict[str, JSON] = {}
+    """One results line per unit key within a shard, but only where a rerun was declared. A resumed unit whose
+    earlier line had a bad manifest or missing grade is rerun after a `rerun_superseded` deviation (review #124), and
+    only its latest line counts. Any other repeated key (two writers, a manual copy) is returned in full, so check()
+    and merge() count it as a duplicate instead of silently keeping one outcome. Two shards holding the same key is
+    still a duplicate too."""
+    allowed: dict[str, int] = {}
+    for d in read_jsonl(sd.deviations):
+        if d.get("type") == "rerun_superseded":
+            allowed[d.get("unit", "")] = allowed.get(d.get("unit", ""), 0) + 1
+    by_key: dict[str, list[JSON]] = {}
     for line in read_jsonl(sd.results):
-        last[line.get("key", "")] = line
-    return list(last.values())
+        by_key.setdefault(line.get("key", ""), []).append(line)
+    out: list[JSON] = []
+    for key, lines in by_key.items():
+        if len(lines) <= 1 + allowed.get(key, 0):
+            out.append(lines[-1])
+        else:
+            out.extend(lines)
+    return out
 
 
 def shard_dirs(campaign_dir: Path) -> list[ShardDir]:

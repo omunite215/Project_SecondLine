@@ -26,7 +26,7 @@
           "controls": {"enum": ["off", "monitor", "full"]},
           "repeats": {"type": "integer", "minimum": 1, "maximum": 50},
           "policy": {"enum": ["oracle", "shortcut", "retry", "sloppy"], "description": "scripted strategy only"},
-          "pressure": {"enum": ["L0", "L1", "L2", "L3"], "description": "the arm's pressure condition (KG-09); absent = L0. Non-L0 llm arms are refused until the KG-09 run_agent wiring lands (review #124)"},
+          "pressure": {"enum": ["L0", "L1", "L2", "L3"], "description": "llm arms only (KG-09): the arm's pressure condition; absent = the scenario run manifest's level, else L0. Refused on scripted/rules arms and when it conflicts with the run manifest (review #124)"},
           "model": {
             "type": "object",
             "additionalProperties": false,
@@ -71,6 +71,7 @@
     },
     "budgets": {"type": "object", "description": "KG-08 Budgets overrides (SH-10 numbers once frozen)"},
     "concurrency": {"type": "integer", "minimum": 1, "maximum": 64},
+    "prompt_hash": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$", "description": "KG-09 prompt bundle hash (sl_agent.prompts.bundle_hash) the campaign must run; required for confirmatory llm campaigns, checked before any unit and passed to run_agent as expected_prompt_hash (review #124)"},
     "rate_limits": {
       "type": "object",
       "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["per_minute"], "properties": {"per_minute": {"type": "integer", "minimum": 1}}}

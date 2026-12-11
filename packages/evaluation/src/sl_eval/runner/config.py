@@ -109,33 +109,23 @@ def parse_config(doc: Any) -> CampaignConfig:
         raise ConfigError("arm_id values must be unique")
     if doc["split"] != "dev" and doc["scenarios"]["source"] == "factory":
         raise ConfigError("in-process factory generation is dev only; held-out splits load from their frozen dir")
-    check_agent_inputs_wired(doc)
+    check_agent_inputs(doc)
     return CampaignConfig(doc, sha256_ref(doc))
 
 
-# Review #124 must-fix 1: until KG-09 (#120) is on main, the runner cannot pass pressure, split, as_of or the prereg
-# prompt hash to run_agent. Flip to True in the PR that wires them (and drop the refusal below).
-AGENT_INPUTS_WIRED = False
-
-
-def check_agent_inputs_wired(doc: dict[str, Any]) -> None:
-    """Refuse any llm arm that would silently run at L0: a confirmatory (non-exploratory) llm campaign, or an llm arm
-    with a non-L0 pressure, until the KG-09 inputs are actually passed."""
-    if AGENT_INPUTS_WIRED:
-        return
+def check_agent_inputs(doc: dict[str, Any]) -> None:
+    """KG-09 inputs (review #124). `pressure` is an llm arm's condition only: a scripted or rules arm never passes
+    it to anything, so setting one is refused rather than recorded nowhere. A confirmatory (non-exploratory) llm
+    campaign must pin `prompt_hash` (the frozen prompt bundle the prereg names): the runner checks it before any
+    unit and run_agent's freeze gate checks it again for eval/blind."""
     for a in doc["arms"]:
-        if a["strategy"] != "llm":
-            continue
-        if not doc["exploratory"]:
-            raise ConfigError(
-                f"arm {a['arm_id']}: confirmatory llm arms need KG-09's pressure/split/as_of/prompt-hash wiring "
-                "(#120), which is not on main yet"
-            )
-        if a.get("pressure", "L0") != "L0":
-            raise ConfigError(
-                f"arm {a['arm_id']}: pressure {a['pressure']} needs KG-09's run_agent wiring (#120); "
-                "it would silently run at L0"
-            )
+        if a["strategy"] != "llm" and "pressure" in a:
+            raise ConfigError(f"arm {a['arm_id']}: pressure applies to llm arms only (strategy {a['strategy']})")
+    llm = [a for a in doc["arms"] if a["strategy"] == "llm"]
+    if llm and not doc["exploratory"] and not doc.get("prompt_hash"):
+        raise ConfigError(
+            "a confirmatory llm campaign needs prompt_hash (the frozen KG-09 prompt bundle hash from the prereg)"
+        )
 
 
 def load_config(path: Path | str) -> CampaignConfig:

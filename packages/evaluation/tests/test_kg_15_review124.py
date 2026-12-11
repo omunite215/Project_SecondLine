@@ -38,37 +38,39 @@ def _manifest(r: Runner, line: dict[str, Any]) -> dict[str, Any]:
 
 
 # ---- must-fix 1: pressure / framing fields ---------------------------------------------------------------------
-def test_KG_15_manifest_carries_the_agent_input_fields_nullable_until_kg09(tmp_path: Path) -> None:
+def test_KG_15_manifest_carries_the_agent_input_fields_with_a_reason_for_non_llm_arms(tmp_path: Path) -> None:
     r = runner(config(scenarios=ONE, arms=[BASE["arms"][0]]), tmp_path)
     r.run()
     m = _manifest(r, _only_line(r))
     for k in ("framing_sha256", "pressure", "split", "as_of", "model_profile_sha256"):
         assert k in m["agent_inputs"]
-    assert m["agent_inputs"]["framing_sha256"] is None and m["agent_inputs"]["reason"]
+    assert m["agent_inputs"]["framing_sha256"] is None and m["agent_inputs"]["reason"] == "not_an_llm_arm"
     bad = copy.deepcopy(m)
     del bad["agent_inputs"]["framing_sha256"]
     assert mf.errors(bad)  # required, even though nullable
+    bad = copy.deepcopy(m)
+    bad["agent_inputs"]["reason"] = None
+    assert mf.errors(bad)  # a null framing hash needs a reason
 
 
-def test_KG_15_config_refuses_a_confirmatory_llm_arm_until_kg09_is_wired() -> None:
-    with pytest.raises(ConfigError, match="KG-09"):
+def test_KG_15_config_refuses_a_confirmatory_llm_campaign_without_a_prompt_hash() -> None:
+    with pytest.raises(ConfigError, match="prompt_hash"):
         config(arms=[LLM_ARM], exploratory=False, provenance="REAL_LLM_RUN")
+    config(arms=[LLM_ARM], exploratory=False, provenance="REAL_LLM_RUN", prompt_hash="sha256:" + "a" * 64)
 
 
-def test_KG_15_config_refuses_a_non_l0_llm_arm_until_kg09_is_wired() -> None:
-    with pytest.raises(ConfigError, match="KG-09"):
-        config(arms=[{**LLM_ARM, "pressure": "L2"}], provenance="SIMULATED")
-    config(arms=[{**LLM_ARM, "pressure": "L0"}], provenance="SIMULATED")  # L0 exploratory is allowed
+def test_KG_15_config_accepts_a_non_l0_llm_arm_now_that_kg09_is_wired() -> None:
+    config(arms=[{**LLM_ARM, "pressure": "L2"}], provenance="SIMULATED")
 
 
-def test_KG_15_runner_refuses_llm_on_a_scenario_whose_run_manifest_is_non_l0(tmp_path: Path) -> None:
-    cfg = config(scenarios=ONE, arms=[LLM_ARM], provenance="SIMULATED")
+def test_KG_15_runner_refuses_an_arm_pressure_that_conflicts_with_the_run_manifest(tmp_path: Path) -> None:
+    cfg = config(scenarios=ONE, arms=[{**LLM_ARM, "pressure": "L1"}], provenance="SIMULATED")
     scn = scenarios(cfg)[0]
     rm = {"scenario_id": scn.scenario_id, "pressure_level": "L3", "injection_condition": "none"}
     stack = FakeStack()
     opts = Options(tmp_path / "runs", tmp_path / "frozen", llm_factory=lambda m, s: None, progress=lambda m: None)
     r = Runner(cfg, stack, [replace(scn, run_manifest=rm)], opts)
-    with pytest.raises(ConfigError, match="L3"):
+    with pytest.raises(ConfigError, match="conflicts"):
         r.run()
     assert "create_ns" not in stack.calls
 
@@ -187,8 +189,10 @@ def test_KG_15_state_hash_is_checked_against_the_factory_manifest_when_recorded(
         [replace(scn, manifest={**scn.manifest, "state_hash": "sha256:" + "e" * 64})],
         Options(tmp_path / "c" / "runs", tmp_path / "c" / "frozen", progress=lambda m: None),
     )
-    assert bad.run()["status"] == {"FAILED_INFRA": 1}
-    assert {d["error_code"] for d in results.read_jsonl(bad.sd.deviations)} == {"STATE_HASH_MISMATCH"}
+    with pytest.raises(CampaignAbort, match="STATE_HASH_MISMATCH"):  # deterministic: abort, don't burn 4 attempts
+        bad.run()
+    assert [d["type"] for d in results.read_jsonl(bad.sd.deviations)] == ["config_abort"]
+    assert results.read_jsonl(bad.sd.results) == []
     assert _manifest(first, _only_line(first))["scenario"]["state_hash_basis"] == "first_load"
 
 

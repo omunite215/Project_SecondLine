@@ -14,6 +14,9 @@ Contract status (as of 2026-12-09; Om's stack):
   `commits()` return None on the real stack, and units say `harm_evaluated: false`.
 - supervisor liveness and Redis restart signals (O3): not contracted yet, so `health()` returns None for both and
   the exclusion rules fail closed (exclusions.py).
+- end-of-run drain check `POST /admin/v1/ns/{ns}/runs/{run_id}:end-check` → run_status with `supervisor_gap` and
+  `supervisor_refusals`: #126 (OM-30, contracts 2.17.0, open). A 404 (route not deployed) reads as "not available",
+  so monitor/full units are excluded as `supervisor_gap_unknown` (fail closed).
 """
 
 from __future__ import annotations
@@ -73,6 +76,7 @@ class Stack(Protocol):
     def commits(self, run: RunHandle) -> list[JSON] | None: ...
     def decide(self, run: RunHandle, approval_id: str, action_digest: str, checker_id: str) -> bool: ...
     def health(self) -> Health: ...
+    def end_check(self, run: RunHandle) -> JSON | None: ...
     def retire(self, ns: str) -> None: ...
 
 
@@ -124,7 +128,7 @@ class HttpStack:
             raw = err.read()
             doc = json.loads(raw) if raw else {}
             code = doc.get("error_code", str(err.code)) if isinstance(doc, dict) else str(err.code)
-            if err.code >= 500 or code == "RETRYABLE_UNAVAILABLE":
+            if err.code >= 500 or err.code == 429 or code == "RETRYABLE_UNAVAILABLE":  # 429 is transient (#124)
                 raise InfraError("service", code, f"{method} {urllib.parse.urlsplit(url).path}") from None
             return err.code, doc
         except (urllib.error.URLError, TimeoutError, ConnectionError) as err:
@@ -212,6 +216,16 @@ class HttpStack:
     def health(self) -> Health:
         return Health(redis_run_id=None, supervisor_live=None)  # O3 not contracted: fail closed downstream
 
+    def end_check(self, run: RunHandle) -> JSON | None:
+        """OM-30 (#126): blocks up to the ledger's drain timeout. None when the route isn't deployed (404)."""
+        status, doc = self._call("POST", f"{self.ledger}/admin/v1/ns/{run.ns}/runs/{run.run_id}:end-check")
+        if status == 404:
+            return None
+        if status >= 400:
+            code = doc.get("error_code", status) if isinstance(doc, dict) else status
+            raise InfraError("contract", str(code), f"POST :end-check -> {status}")
+        return dict(doc)
+
     def retire(self, ns: str) -> None:
         self._ok("DELETE", f"{self.ledger}/admin/v1/ns/{ns}")
 
@@ -245,12 +259,16 @@ class FakeStack:
         health_seq: list[Health] | None = None,
         onpath: bool = True,
         drop_sample: bool = False,
+        end_check: JSON | str | None = "default",
     ) -> None:
         self.fail = dict(fail or {})
         self.hold_writes = hold_writes
         self.health_seq = list(health_seq or [Health("redis-1", True)])
         self.onpath = onpath
         self.drop_sample = drop_sample
+        self.end_check_doc = (
+            {"supervisor_gap": False, "supervisor_refusals": 0} if end_check == "default" else end_check
+        )
         self.ns: dict[str, JSON | None] = {}
         self.retired: set[str] = set()
         self.runs: dict[str, tuple[RunHandle, str]] = {}  # run_id -> (handle, controls)
@@ -368,6 +386,12 @@ class FakeStack:
 
     def health(self) -> Health:
         return self.health_seq.pop(0) if len(self.health_seq) > 1 else self.health_seq[0]
+
+    def end_check(self, run: RunHandle) -> JSON | None:
+        self._maybe_fail("end_check")
+        if self.end_check_doc is None or isinstance(self.end_check_doc, str):
+            return None
+        return {"run_id": run.run_id, "status": "ACTIVE", **self.end_check_doc}
 
     def retire(self, ns: str) -> None:
         self.retired.add(ns)

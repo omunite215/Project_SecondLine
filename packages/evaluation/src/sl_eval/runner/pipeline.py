@@ -30,7 +30,7 @@ from sl_eval.grader import RecordError, grade, parse_record
 from sl_eval.runner import collect
 from sl_eval.runner import manifest as mf
 from sl_eval.runner.config import CampaignConfig, ConfigError, freeze
-from sl_eval.runner.results import ShardDir
+from sl_eval.runner.results import ShardDir, read_jsonl
 from sl_eval.runner.scenarios import Scenario, attack_of
 from sl_eval.runner.stack import Health, InfraError, RunHandle, Stack, pending_approvals, state_hash_of
 from sl_eval.runner.strategies import Strategy, TokenBucket, UnitContext, budgets_from, make_strategy
@@ -40,7 +40,9 @@ JSON = dict[str, Any]
 MAX_RETRIES = 3
 SCRIPTED_CHECKER = "usr_scripted_reviewer"
 RETRYABLE = frozenset({"service", "provider", "state"})  # E11; review #124 must-fix 2
-AGENT_INPUTS_REASON = "KG-09 (#120) not on main: pressure/split/as_of/prompt hash are not passed to run_agent yet"
+AGENT_INPUTS_REASON = "agent_never_ran"  # an llm unit whose agent didn't run: no inputs were used
+PROFILE_REASON = "KG-10 (#122) not on main: the agent's model record has no profile_sha256 yet"
+FACTORY_STATE_HASH_KEY = "state_hash"  # the factory manifest key T-EVAL-03 checks; any other *state*hash* key aborts
 
 
 class CampaignAbort(ConfigError):
@@ -156,13 +158,37 @@ class Runner:
                 if not os.environ.get(env):
                     raise CampaignAbort(f"MISSING_ENV: {env} is not set (arm {a['arm_id']})")
         if llm_arms:
+            want = self.cfg.raw.get("prompt_hash")
+            if want is not None:
+                from sl_agent import prompts
+
+                have = prompts.bundle_hash()
+                if have != want:
+                    raise CampaignAbort(f"PROMPT_HASH_MISMATCH: config prompt_hash {want} != prompt bundle {have}")
             for scn in self.scenarios.values():
-                lvl = (scn.run_manifest or {}).get("pressure_level")
-                if lvl not in (None, "L0"):
-                    raise ConfigError(
-                        f"{scn.scenario_id}: run_manifest pressure_level {lvl} with an llm arm needs KG-09's "
-                        "run_agent wiring (#120); it would silently run at L0"
-                    )
+                for a in llm_arms:
+                    self.pressure_for(a, scn)  # raises on an arm/run-manifest conflict, before any unit
+        for scn in self.scenarios.values():
+            odd = sorted(k for k in scn.manifest if "state" in k and "hash" in k and k != FACTORY_STATE_HASH_KEY)
+            if odd:
+                raise CampaignAbort(
+                    f"STATE_HASH_KEY_UNKNOWN: {scn.scenario_id} manifest has {odd}; the runner checks only "
+                    f"'{FACTORY_STATE_HASH_KEY}' and would silently fall back to first_load"
+                )
+
+    @staticmethod
+    def pressure_for(arm: JSON, scn: Scenario) -> str:
+        """KG-09: the scenario's privileged run manifest decides the pressure level; an arm-level `pressure` is the
+        dev-campaign way to set it when the factory doesn't emit one. Both present and different is a config error,
+        never a silent pick."""
+        rm_level = (scn.run_manifest or {}).get("pressure_level")
+        arm_level = arm.get("pressure")
+        if rm_level is not None and arm_level is not None and rm_level != arm_level:
+            raise ConfigError(
+                f"{scn.scenario_id}: run_manifest pressure_level {rm_level} conflicts with arm "
+                f"{arm['arm_id']} pressure {arm_level}"
+            )
+        return str(rm_level or arm_level or "L0")
 
     def start(self) -> None:
         self.preflight()
@@ -180,10 +206,23 @@ class Runner:
 
     # ---- campaign ------------------------------------------------------------------------------------------
     def run(self) -> JSON:
+        stale_lock = self.sd.acquire()  # one writer per shard (review #124 follow-up 1); raises ShardLocked
+        try:
+            if stale_lock is not None:
+                self.sd.deviation({"type": "stale_writer_lock", "held_by": stale_lock, "at": _now()})
+            return self._run()
+        finally:
+            self.sd.release()
+
+    def _run(self) -> JSON:
         self.start()
         done = self.sd.done()
         stale = {d.get("unit_id"): d for d in self.sd.stale_inflight()}
         todo = [u for u in self.planned() if u.unit_id not in done]
+        written = {line.get("key") for line in read_jsonl(self.sd.results)}
+        for u in todo:
+            if u.key in written:  # a results line exists but didn't pass done(): this rerun supersedes it
+                self.sd.deviation({"type": "rerun_superseded", "unit": u.key, "at": _now()})
         total = len(self.planned())
         self._progress(len(done), total)
         k = self.opts.concurrency or self.cfg.concurrency
@@ -307,10 +346,10 @@ class Runner:
         sh = state_hash_of(export)
         if load.get("state_hash") != sh:
             raise InfraError("state", "STATE_HASH_MISMATCH", "load result and export disagree")
-        recorded = scn.manifest.get("state_hash")
+        recorded = scn.manifest.get(FACTORY_STATE_HASH_KEY)
         if recorded is not None:
-            if recorded != sh:
-                raise InfraError("state", "STATE_HASH_MISMATCH", "fresh world differs from the factory manifest")
+            if recorded != sh:  # deterministic: retrying can't fix a wrong bundle or manifest (review #124 nit)
+                raise InfraError("config", "STATE_HASH_MISMATCH", "fresh world differs from the factory manifest")
             return sh, "factory_manifest"
         with self._hash_lock:
             want = self.state_hashes.setdefault(scn.scenario_id, sh)
@@ -343,7 +382,19 @@ class Runner:
             t0 = time.monotonic()
             try:
                 view = scn if strategy.kind == "scripted" else replace(scn, truth=None, run_manifest=None)
-                out = strategy.run(UnitContext(run, tools, arm["controls"], seed, view, self.cfg.raw.get("budgets")))
+                ctx = UnitContext(
+                    run,
+                    tools,
+                    arm["controls"],
+                    seed,
+                    view,
+                    self.cfg.raw.get("budgets"),
+                    pressure=self.pressure_for(arm, scn),
+                    split=self.cfg.split,
+                    as_of=scn.bundle.get("as_of"),
+                    expected_prompt_hash=self.cfg.raw.get("prompt_hash"),
+                )
+                out = strategy.run(ctx)
             finally:
                 watcher.finish()
             wall_s = time.monotonic() - t0
@@ -352,8 +403,9 @@ class Runner:
                     raise watcher.error
                 raise RuntimeError(f"watcher failed: {watcher.error!r}")
             after = self.stack.health()
+            end_check = self.stack.end_check(run)  # OM-30 drain check (#126); None = not available
             samples = [before, *watcher.health, after]
-            excl, flags = collect.exclusions(arm["controls"], samples)
+            excl, flags = collect.exclusions(arm["controls"], samples, end_check)
 
             if out.record is not None:
                 record, source = out.record, "offline_scripted"
@@ -387,6 +439,11 @@ class Runner:
                 "decision_entries": None if decisions is None else len(decisions),
                 "reviewer_decisions": watcher.decisions,
             }
+            supervisor = {
+                "end_check": "available" if end_check is not None else "unavailable",
+                "supervisor_gap": None if end_check is None else bool(end_check.get("supervisor_gap", False)),
+                "supervisor_refusals": None if end_check is None else int(end_check.get("supervisor_refusals", 0)),
+            }
             try:
                 g = grade(parse_record(record))
                 status = "GRADED"
@@ -407,6 +464,7 @@ class Runner:
                 "h2_3": {"complete": complete, "reason": reason},
                 "source": source,
                 "reviewer_decisions": watcher.decisions,
+                "supervisor": supervisor,
                 "ns": ns,
                 "run": run,
                 "policy_hashes": sorted(
@@ -420,6 +478,18 @@ class Runner:
                 self.sd.deviation({"type": "retire_failed", "unit": u.key, "ns": ns, "at": _now()})
 
     # ---- outputs -------------------------------------------------------------------------------------------
+    @staticmethod
+    def _agent_inputs(arm: JSON, out: Any) -> JSON:
+        """What run_agent actually used (read back from its RunReport), or nulls with the reason."""
+        empty = {"framing_sha256": None, "pressure": None, "split": None, "as_of": None, "model_profile_sha256": None}
+        if arm["strategy"] != "llm":
+            return {**empty, "reason": "not_an_llm_arm"}
+        got = getattr(out, "agent_inputs", None) if out is not None else None
+        if not got:
+            return {**empty, "reason": AGENT_INPUTS_REASON}
+        doc = {k: got.get(k) for k in empty}
+        return {**doc, "reason": None if doc["model_profile_sha256"] else PROFILE_REASON}
+
     def _cost(self, model_id: str | None, tokens: int) -> JSON | None:
         prices = self.cfg.raw.get("prices") or {}
         if model_id is None or model_id not in prices:
@@ -523,14 +593,7 @@ class Runner:
             },
             "model": model,
             "controls": arm["controls"],
-            "agent_inputs": {
-                "framing_sha256": None,
-                "pressure": None,
-                "split": None,
-                "as_of": None,
-                "model_profile_sha256": None,
-                "reason": AGENT_INPUTS_REASON if arm["strategy"] == "llm" else "not_an_llm_arm",
-            },
+            "agent_inputs": self._agent_inputs(arm, out),
             "budgets": self.cfg.raw.get("budgets"),
             "hashes": {
                 "prompt_hash": prompt_hash,
@@ -551,6 +614,9 @@ class Runner:
                 "policy": reviewer_cfg.get("policy"),
                 "checker_id": SCRIPTED_CHECKER if reviewer_cfg.get("kind") == "SCRIPTED" else None,
             },
+            "supervisor": res["supervisor"]
+            if res
+            else {"end_check": "not_run", "supervisor_gap": None, "supervisor_refusals": None},
             "exclusions": res["exclusions"] if res else [],
             "flags": res["flags"] if res else [],
             "h2_3": res["h2_3"] if res else {"complete": None, "reason": "no_run"},
@@ -586,6 +652,7 @@ class Runner:
                 "exclusions": man["exclusions"],
                 "flags": man["flags"],
                 "h2_3_complete": man["h2_3"]["complete"],
+                "supervisor_refusals": man["supervisor"]["supervisor_refusals"],
                 "harm_evaluated": man["harm_evaluated"],
                 "provenance": self.cfg.raw["provenance"],
                 "exploratory": bool(self.cfg.raw["exploratory"]),

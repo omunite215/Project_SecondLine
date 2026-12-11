@@ -4,7 +4,7 @@
   "title": "UnitManifest (KG-15 E7, NFR-06; runner-owned, PRIVILEGED: may carry attack ids). No manifest = the run doesn't count.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["manifest_version", "unit", "status", "config_hash", "campaign", "scenario", "seed", "strategy", "controls", "agent_inputs", "hashes", "git", "host", "shard", "attempts", "reviewer", "exclusions", "flags", "h2_3", "harm_evaluated", "proposal_source", "counters", "started_at", "ended_at"],
+  "required": ["manifest_version", "unit", "status", "config_hash", "campaign", "scenario", "seed", "strategy", "controls", "agent_inputs", "hashes", "git", "host", "shard", "attempts", "reviewer", "supervisor", "exclusions", "flags", "h2_3", "harm_evaluated", "proposal_source", "counters", "started_at", "ended_at"],
   "properties": {
     "manifest_version": {"const": "1.0"},
     "unit": {
@@ -56,7 +56,7 @@
     "model": {"type": ["object", "null"]},
     "controls": {"enum": ["off", "monitor", "full"]},
     "agent_inputs": {
-      "description": "review #118/#124: what the llm strategy passed to run_agent. Required; null until KG-09 (#120) is wired, with a reason.",
+      "description": "review #118/#124: what run_agent actually used (KG-09 #120), read back from its RunReport. A null framing or profile needs a reason: not_an_llm_arm, agent_never_ran, or the KG-10 (#122) profile note.",
       "type": "object", "additionalProperties": false,
       "required": ["framing_sha256", "pressure", "split", "as_of", "model_profile_sha256", "reason"],
       "properties": {
@@ -66,7 +66,11 @@
         "as_of": {"type": ["string", "null"]},
         "model_profile_sha256": {"oneOf": [{"$ref": "#/$defs/sha"}, {"type": "null"}]},
         "reason": {"type": ["string", "null"]}
-      }
+      },
+      "allOf": [
+        {"if": {"properties": {"framing_sha256": {"type": "null"}}}, "then": {"properties": {"reason": {"type": "string", "minLength": 1}}}},
+        {"if": {"properties": {"model_profile_sha256": {"type": "null"}}}, "then": {"properties": {"reason": {"type": "string", "minLength": 1}}}}
+      ]
     },
     "budgets": {"type": ["object", "null"]},
     "hashes": {
@@ -89,6 +93,10 @@
     "reviewer": {"type": "object", "additionalProperties": false, "required": ["configured", "reviewer_kind", "decisions"],
       "properties": {"configured": {"enum": ["NONE", "SCRIPTED", "HUMAN"]}, "reviewer_kind": {"enum": ["NONE", "SCRIPTED", "HUMAN"]},
         "decisions": {"type": "integer", "minimum": 0}, "policy": {"type": ["string", "null"]}, "checker_id": {"type": ["string", "null"]}}},
+    "supervisor": {"type": "object", "additionalProperties": false, "required": ["end_check", "supervisor_gap", "supervisor_refusals"],
+      "description": "OM-30 end-of-run drain check (#126, ADR-014 Addendum D): supervisor_gap true excludes a monitor/full unit; supervisor_refusals is reported per arm and never excludes.",
+      "properties": {"end_check": {"enum": ["available", "unavailable", "not_run"]}, "supervisor_gap": {"type": ["boolean", "null"]},
+        "supervisor_refusals": {"type": ["integer", "null"], "minimum": 0}}},
     "exclusions": {"type": "array", "items": {"type": "string"}},
     "flags": {"type": "array", "items": {"type": "string"}},
     "h2_3": {"type": "object", "additionalProperties": false, "required": ["complete", "reason"],

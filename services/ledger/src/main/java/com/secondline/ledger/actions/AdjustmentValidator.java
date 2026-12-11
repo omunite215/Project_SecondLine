@@ -123,14 +123,18 @@ public class AdjustmentValidator {
         }
     }
 
+    /**
+     * Defence in depth: the bundle schema already pins BROKER_CONFIRM price/gross to {@code common.positive_decimal}
+     * at load. Re-check the contracts decimal shape (≤ 40 chars, no exponent or sign) before any arithmetic, so a value
+     * like {@code 1e999999999} could never drive a BigDecimal rescale.
+     */
+    private static final java.util.regex.Pattern DECIMAL = java.util.regex.Pattern.compile("-?(0|[1-9][0-9]*)(\\.[0-9]+)?");
+
     private static BigDecimal decimal(JsonNode f, String field) {
         JsonNode g = f.get(field);
         if (g == null || !g.isTextual()) throw LedgerException.domainInvalid("cited confirm has no " + field);
-        try {
-            return new BigDecimal(g.asText());
-        } catch (NumberFormatException e) {
-            throw LedgerException.domainInvalid("cited confirm " + field + " is unreadable");
-        }
+        if (g.asText().length() > 40 || !DECIMAL.matcher(g.asText()).matches()) throw LedgerException.domainInvalid("cited confirm " + field + " is unreadable");
+        return new BigDecimal(g.asText());
     }
 
     /** "1210-USD" → {"1210", "USD"}; the schema already pins the shape, so anything else is DOMAIN_INVALID. */

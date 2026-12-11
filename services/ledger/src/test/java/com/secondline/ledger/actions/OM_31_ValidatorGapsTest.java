@@ -226,6 +226,20 @@ class OM_31_ValidatorGapsTest {
     }
 
     @Test
+    void OM_31_aConfirmDecimalOutsideTheContractShapeNeverReachesTheValidator() throws Exception {
+        // Evidence field values are free strings, but the bundle schema pins a BROKER_CONFIRM's price/gross to
+        // positive_decimal, so exponent notation (a BigDecimal rescale bomb) is refused at load. The validator re-checks.
+        for (String bad : new String[] {"1e999999999", "20.0000375E0", "+20.0000375", "20.", "0x14"}) {
+            var r = Services.adminMvc().perform(post("/admin/v1/ns/" + UUID.fromString(OM_05_DecisionLogTest.json(
+                    Services.adminMvc().perform(post("/admin/v1/ns")).andReturn()).get("ns").asText()) + ":load")
+                    .contentType(MediaType.APPLICATION_JSON).content(Bundles.with(b -> largeGapWorld(b, bad)).toString()))
+                    .andReturn().getResponse();
+            assertThat(r.getStatus()).as(bad).isEqualTo(422);
+            assertThat(r.getContentAsString()).as(bad).contains("DOMAIN_INVALID", "/fields/price");
+        }
+    }
+
+    @Test
     void OM_31_bookedGrossIsRoundedToMinorUnitsBeforeNetting() throws Exception {
         // Review #127 item 2: 8001 × 10.0001 = 80010.8001 books as 80010.80 (HALF_EVEN, 2 dp), so the gap to the
         // confirmed 80010.79 is exactly 0.01, not 0.0101.

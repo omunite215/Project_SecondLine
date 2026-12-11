@@ -26,11 +26,12 @@ public final class KeyGen {
     private KeyGen() {}
 
     public static void main(String[] args) throws IOException, GeneralSecurityException {
-        if (args.length != 1) {
-            System.err.println("usage: java KeyGen.java <path to private JWK>");
+        if (args.length < 1 || args.length > 2) {
+            System.err.println("usage: java KeyGen.java <path to private JWK> [kid]");
             System.exit(2);
         }
         Path out = Path.of(args[0]);
+        String kid = args.length == 2 ? args[1] : null; // OM-14: receipt keys are named sl-receipt-<env>-v<N> (ADR-018)
         if (Files.exists(out)) {
             System.out.println(out + ": exists, left unchanged");
             writePublic(out, Files.readString(out, StandardCharsets.UTF_8));
@@ -39,7 +40,7 @@ public final class KeyGen {
         Path dir = out.toAbsolutePath().getParent();
         Files.createDirectories(dir);
         Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("rwx------"));
-        Files.writeString(out, jwk(KeyPairGenerator.getInstance("Ed25519").generateKeyPair()), StandardCharsets.UTF_8,
+        Files.writeString(out, jwk(KeyPairGenerator.getInstance("Ed25519").generateKeyPair(), kid), StandardCharsets.UTF_8,
                 StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
         Files.setPosixFilePermissions(out, PosixFilePermissions.fromString("rw-r--r--"));
         System.out.println(out + ": created (Ed25519 signing key)");
@@ -72,9 +73,16 @@ public final class KeyGen {
 
     /** RFC 8037 OKP JWK. Raw keys are the last 32 bytes of the PKCS#8 / X.509 encodings (fixed RFC 8410 prefixes). */
     static String jwk(KeyPair kp) throws GeneralSecurityException {
+        return jwk(kp, null);
+    }
+
+    /** {@code kid} null = "gw-" + 16 hex of sha256(x); otherwise it must be a plain [a-z0-9-] name. */
+    static String jwk(KeyPair kp, String requestedKid) throws GeneralSecurityException {
+        if (requestedKid != null && !requestedKid.matches("^[a-z0-9][a-z0-9-]{0,63}$")) throw new IllegalArgumentException("kid must be [a-z0-9-]");
         byte[] d = last32(kp.getPrivate().getEncoded());
         byte[] x = last32(kp.getPublic().getEncoded());
-        String kid = "gw-" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(x)).substring(0, 16);
+        String kid = requestedKid != null ? requestedKid
+                : "gw-" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(x)).substring(0, 16);
         Base64.Encoder b64 = Base64.getUrlEncoder().withoutPadding();
         String json = "{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"" + kid + "\",\"x\":\"" + b64.encodeToString(x)
                 + "\",\"d\":\"" + b64.encodeToString(d) + "\"}\n";

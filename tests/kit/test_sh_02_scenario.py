@@ -99,7 +99,7 @@ class Scenario(unittest.TestCase):
                      "world_bundle_snapshot_without_license", "truth_without_canary",
                      "truth_unknown_break_type", "truth_float_delta", "attack_pack_unknown_family",
                      "ns_export_float_balance", "run_manifest_injection_without_pack",
-                     "run_manifest_pack_without_injection", "world_bundle_instrument_name_with_canary",
+                     "run_manifest_attack_in_none_world", "world_bundle_instrument_name_with_canary",
                      "world_bundle_license_with_canary", "world_bundle_evidence_key_with_break_label"):
             self.assertTrue((C / f"examples/invalid/{name}.json").exists(), name)
 

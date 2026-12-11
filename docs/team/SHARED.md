@@ -69,11 +69,11 @@ The driver owns the outcome and schedules the session; the other person contribu
 ## M-3 Audit
 
 ### SH-08 · Receipt canonicalization test vectors
-- meta: P1 | M-3 | om=0.5d kg=0.25d | driver: om | deps: SH-02 | status: doing
+- meta: P1 | M-3 | om=0.5d kg=0.25d | driver: om | deps: SH-02 | status: review
 - refs: §9 §12 | REQ-009 | T-SEC-05 | SEC-09 | ADR-012
 - build: packages/contracts/test-vectors/receipts: RFC 8785 inputs/outputs, sha256 digests, a test-only Ed25519 keypair, signatures, a 5-receipt chain incl. one DENY.
 - done: Java (OM-14) and Python (KG-12) both pass the same vectors in CI.
-- evidence: part 1 PR: x-receipt-hash + test-vectors/receipts/{jcs,chain}.json; 14 kit test_SH_08_* (vectors current, RFC 8785 expectations pinned, 9 hand-written tamper verdicts, schema-valid chain incl. DENY, guard); Java CanonicalJson (#32) 14/14 + 10/10 rejects POC-REPORTED; part 2 (Ed25519 + checkpoint vectors) waits for ADR-018 (SH-09)
+- evidence: part 1: x-receipt-hash + jcs/chain vectors, 14 kit test_SH_08_*, Java CanonicalJson 14/14 + 10/10 rejects. part 2 (#100 + this): signatures.json = test-only Ed25519 key, 5 receipt signatures, signed checkpoint, 7 checkpoint tamper + 9 per-receipt tamper vectors (incl. padded / non-alphabet / non-canonical trailing-bit spellings); Python reference (scripts/signature_vectors.py, strict unb64u) tests/kit/test_sh_08_signature_vectors.py 16 OK with test_om_14_receipt_scripts; Java OM_14_SignatureVectorsTest byte-for-byte + T_SEC_05_javaAgreesWithEveryReceiptSignatureTamperVerdict (OM_14_* 32/32). VERIFY: KG-12's own verifier (#91) on the same vectors
 
 ### SH-09 · ADR-018 audit threat model
 - meta: P1 | M-3 | om=0.5d kg=0.25d | driver: om | deps: SH-02 | status: review

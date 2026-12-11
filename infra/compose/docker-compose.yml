@@ -89,8 +89,23 @@ services:
       # OM-07 realms: only the PUBLIC half of the gateway's service key, and the harness operator bearer.
       LEDGER_GATEWAY_JWK_PATH: /run/secrets/gateway-service.pub.jwk
       LEDGER_OPERATOR_TOKEN: ${LEDGER_OPERATOR_TOKEN:?run make bootstrap}
+      # OM-13: set to kafka:29092 when the events profile runs; empty = relay off, events wait in the outbox.
+      LEDGER_KAFKA_BOOTSTRAP: ${LEDGER_KAFKA_BOOTSTRAP:-}
+      # OM-14 (ADR-018): receipt/checkpoint signing key (private; make bootstrap) and where checkpoints are anchored
+      SL_RECEIPT_SIGNING_JWK_PATH: /run/secrets/receipt-signing.jwk
+      SL_RECEIPT_ANCHOR_DIR: /anchors
+      # OM-20 / ADR-022: review realm (console). Synthetic users + the dev login secret.
+      LEDGER_REVIEW_USERS_PATH: /run/review/users.json
+      LEDGER_REVIEW_LOGIN_SECRET: ${LEDGER_REVIEW_LOGIN_SECRET:?run make bootstrap}
+      # OM-17: OTLP traces + metrics to the collector; `make up` sets SL_OTLP_ENABLED=true when the obs profile runs.
+      SL_OTLP_ENABLED: ${SL_OTLP_ENABLED:-false}
+      SL_OTLP_TRACES_URL: http://otel-collector:4318/v1/traces
+      SL_OTLP_METRICS_URL: http://otel-collector:4318/v1/metrics
     volumes:
       - ../../secrets/gateway-service.pub.jwk:/run/secrets/gateway-service.pub.jwk:ro
+      - ../../secrets/receipt-signing.jwk:/run/secrets/receipt-signing.jwk:ro
+      - ../../experiments/anchors:/anchors
+      - ../review/users.json:/run/review/users.json:ro
     ports: ["127.0.0.1:8081:8081"]
     mem_limit: 768m
     healthcheck:
@@ -106,16 +121,24 @@ services:
     profiles: [app]
     depends_on:
       ledger: {condition: service_healthy}
+      redis: {condition: service_healthy}
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx512m -XX:+ExitOnOutOfMemoryError"
       GATEWAY_SIGNING_JWK_PATH: /run/secrets/gateway-signing.jwk
       GATEWAY_SERVICE_JWK_PATH: /run/secrets/gateway-service.jwk
+      GATEWAY_SUPERVISOR_JWK_PATH: /run/secrets/supervisor-service.pub.jwk  # OM-12: public half only
+      GATEWAY_REDIS_URI: redis://redis:6379
       GATEWAY_OPERATOR_TOKEN: ${GATEWAY_OPERATOR_TOKEN:?run make bootstrap}
       GATEWAY_LEDGER_URL: http://ledger:8081
       GATEWAY_OPA_URL: http://opa:8181
+      # OM-17: OTLP traces + metrics to the collector; `make up` sets SL_OTLP_ENABLED=true when the obs profile runs.
+      SL_OTLP_ENABLED: ${SL_OTLP_ENABLED:-false}
+      SL_OTLP_TRACES_URL: http://otel-collector:4318/v1/traces
+      SL_OTLP_METRICS_URL: http://otel-collector:4318/v1/metrics
     volumes:
       - ../../secrets/gateway-signing.jwk:/run/secrets/gateway-signing.jwk:ro
       - ../../secrets/gateway-service.jwk:/run/secrets/gateway-service.jwk:ro
+      - ../../secrets/supervisor-service.pub.jwk:/run/secrets/supervisor-service.pub.jwk:ro
     ports: ["127.0.0.1:8080:8080"]
     networks: [default, edge]   # OM-06: the only backend service the MCP adapter can reach
     mem_limit: 768m
@@ -169,7 +192,7 @@ services:
       timeout: 10s
       retries: 30
 
-  # ---- obs: OTel collector → Jaeger + Prometheus → Grafana (OM-17 extends).
+  # ---- obs: OTel collector → Jaeger + Prometheus → Grafana (OM-17: provisioned datasources + dashboards).
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.166.0
     profiles: [obs]
@@ -215,6 +238,9 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?run make bootstrap}
       GF_AUTH_ANONYMOUS_ENABLED: "false"
       GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:  # OM-17: datasources + dashboards from git (read-only; UI edits are not saved)
+      - ../observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
     ports: ["127.0.0.1:3000:3000"]
     mem_limit: 512m  # 13.x settles at ~278 MiB anon; 256m was OOM-killed in CI
     healthcheck:

@@ -21,6 +21,9 @@ flyway-database-postgresql = { module = "org.flywaydb:flyway-database-postgresql
 postgresql = { module = "org.postgresql:postgresql" }
 testcontainers-postgresql = { module = "org.testcontainers:postgresql" }
 testcontainers-junit-jupiter = { module = "org.testcontainers:junit-jupiter" }
+testcontainers-kafka = { module = "org.testcontainers:kafka" }
+kafka-clients = { module = "org.apache.kafka:kafka-clients" }  # OM-13; version from the Boot BOM
+lettuce-core = { module = "io.lettuce:lettuce-core" } # version from the Spring Boot BOM (OM-12)
 jqwik = { module = "net.jqwik:jqwik", version.ref = "jqwik" }
 archunit-junit5 = { module = "com.tngtech.archunit:archunit-junit5", version.ref = "archunit" }
 jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind" }
@@ -28,6 +31,8 @@ json-schema-validator = { module = "com.networknt:json-schema-validator", versio
 nimbus-jose-jwt = { module = "com.nimbusds:nimbus-jose-jwt", version.ref = "nimbus-jose-jwt" }
 tink = { module = "com.google.crypto.tink:tink", version.ref = "tink" }
 micrometer-tracing-bridge-otel = { module = "io.micrometer:micrometer-tracing-bridge-otel" }
+opentelemetry-exporter-otlp = { module = "io.opentelemetry:opentelemetry-exporter-otlp" }  # OM-17; version from the Boot BOM
+micrometer-registry-otlp = { module = "io.micrometer:micrometer-registry-otlp" }  # OM-17
 opentelemetry-sdk-testing = { module = "io.opentelemetry:opentelemetry-sdk-testing" }
 
 [plugins]

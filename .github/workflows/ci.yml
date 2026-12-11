@@ -19,6 +19,7 @@ jobs:
       policy: ${{ steps.c.outputs.policy }}
       stack: ${{ steps.c.outputs.stack }}
       python: ${{ steps.c.outputs.python }}
+      console: ${{ steps.c.outputs.console }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -82,7 +83,41 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Reference-verifier venv (OM-14 review #100, the Java/Python receipt cross-check must run in CI, not skip)
+        run: python3 -m venv .venv && .venv/bin/pip install --quiet cryptography==46.0.3
       - run: ./gradlew test --no-daemon
+
+  console:  # OM-21 T-UI-01: generated API types match the contract; typecheck, vitest, Playwright vs the contract mock
+    needs: changes
+    if: needs.changes.outputs.console == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/console
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - run: corepack enable  # pnpm at the version package.json's packageManager pins
+      - id: pnpm-store  # OM-25: cache the content-addressed store; the lockfile still decides what's installed
+        run: echo "dir=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm-store.outputs.dir }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('apps/console/pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
+      - uses: actions/cache@v6  # Playwright browsers; system deps still come from `install --with-deps`
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('apps/console/pnpm-lock.yaml') }}
+      - run: pnpm install --frozen-lockfile
+      - name: Generated API types match packages/contracts
+        run: pnpm gen && git diff --exit-code lib/api
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: make test-console
+        working-directory: .
 
   stack:
     needs: changes

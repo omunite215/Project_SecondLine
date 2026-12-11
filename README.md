@@ -230,7 +230,7 @@ Every check above is a required status check on `main` (`.github/settings.json`)
 | M-4 | prereg frozen before any eval run; campaigns done; H1–H3 analyzed with confidence intervals; replay verified |
 | M-5 | review console, chaos + load results, datasheet + model cards, demo from a clean clone, report |
 
-Current card status: `make board-next`, or [`docs/team/TRACEABILITY.md`](docs/team/TRACEABILITY.md) for the requirement-to-card map.
+Current card status: `make board-next`, or `make trace` → `docs/team/TRACEABILITY.md` (generated, not committed) for the requirement-to-card map.
 
 ## Documentation map
 

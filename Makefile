@@ -30,7 +30,7 @@ board-next: ## Next task card(s) for the owner in CLAUDE.local.md / SL_OWNER
 	@$(PY) scripts/board.py next
 board-check: ## Validate boards + coverage of every spec ID
 	@$(PY) scripts/board.py check
-trace: ## Regenerate docs/team/TRACEABILITY.md and the PLAN.md effort table
+trace: ## Build docs/team/TRACEABILITY.md + SUMMARY.md (gitignored; never committed)
 	@$(PY) scripts/board.py trace --write && $(PY) scripts/board.py summary --write
 spec-check: ## Spec shards still match MASTER_SPEC.md
 	@$(PY) scripts/split_spec.py --check
@@ -41,11 +41,8 @@ ctx: ## Always-loaded Claude context budget
 KIT_TESTS ?= tests/security tests/kit
 kit-test: ## Kit guardrail tests: hpc.sh, hooks, skills gate (OM-25, OM-26)
 	@for d in $(KIT_TESTS); do out=$$($(PY) -m unittest discover -s $$d -p 'test_*.py' 2>&1) || { echo "$$out"; exit 1; }; echo "$$d: $$(echo "$$out" | tail -1)"; done
-trace-check: ## Generated docs (TRACEABILITY.md, PLAN.md table) match the boards, as CI checks
-	@t=$$(mktemp -d); cp docs/team/TRACEABILITY.md docs/team/PLAN.md $$t/; \
-	$(PY) scripts/board.py trace --write >/dev/null && $(PY) scripts/board.py summary --write >/dev/null || { rm -rf $$t; exit 1; }; \
-	cmp -s $$t/TRACEABILITY.md docs/team/TRACEABILITY.md && cmp -s $$t/PLAN.md docs/team/PLAN.md; s=$$?; rm -rf $$t; \
-	[ $$s -eq 0 ] || { echo "trace-check: generated docs were stale; regenerated now, review + commit docs/team/{TRACEABILITY,PLAN}.md"; exit 1; }
+trace-check: ## The generated docs build from the boards (CI parity; board-check is the coverage gate)
+	@$(PY) scripts/board.py trace >/dev/null && $(PY) scripts/board.py summary >/dev/null
 kit-check: spec-check board-check skills-lint ctx kit-test trace-check ## All kit checks (same as CI)
 gh-check: ## Live GitHub settings == .github/settings.json (Om's admin gh session; not in CI)
 	@$(PY) scripts/gh_settings.py check
@@ -158,7 +155,7 @@ replay: ## Replay: make replay RUN=<id> MODE=action|live
 	$(call todo,KG-20)
 verify-chain: ## Verify a receipt chain: make verify-chain FILE=<receipts.json|jsonl> [CHAIN_ONLY=1] (RUN=<id> with KG-15)
 	@test -n "$(FILE)" || { echo "usage: make verify-chain FILE=<receipts.json|jsonl> [CHAIN_ONLY=1]"; exit 2; }
-	$(UV) run sl-verify $(if $(CHAIN_ONLY),--chain-only) "$(FILE)"
+	$(UV) run sl-verify $(if $(filter 1,$(CHAIN_ONLY)),--chain-only) "$(FILE)"
 test-audit: ## Audit-chain verifier tests (KG-12)
 	@$(UV) run pytest packages/audit-verifier/tests
 

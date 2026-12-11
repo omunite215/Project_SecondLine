@@ -1,0 +1,144 @@
+"""The supervisor loop (KG-11; §8 detective monitors, ADR-004: halts FUTURE actions, never undoes commits).
+
+process(envelope, ns) → alerts. `ns` comes from the Kafka record's `sl-ns` header (Om's decision on #99: the
+envelope keeps spec §12's field list, byte-identical across namespaces, so replay into a fresh ns works); a missing
+ns raises MissingNamespace before any state change.
+
+Dedupe by event_id; status per (invariant, subject); an alert only on a change to violated; on an alert, halt
+the run once (monitor / full conditions only, ADR-014) and write an incident record.
+
+Each event is all-or-nothing (review #58 item 1): checks run, then the halt; only when both succeed are `seen`,
+the alert status, incidents and metrics committed. If the ledger read or the halt raises, the event's state
+changes are rolled back and the exception propagates, so the consumer does not ack it and the redelivery is
+processed afresh: the alert and the halt are never lost to dedupe (fail closed, golden rule 7).
+"""
+
+from __future__ import annotations
+
+import copy
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any, Protocol
+
+from sl_supervisor.events import EVENT_TYPES, Event, MissingNamespace, ts
+from sl_supervisor.invariants import Status, i9_suspense, i10_transitions, i11_freshness, i12_sequence
+from sl_supervisor.ledger import LedgerReader
+from sl_supervisor.state import RunState
+
+CONDITIONS = ("off", "monitor", "full")  # ADR-014
+HALTING_CONDITIONS = ("monitor", "full")
+
+
+class HaltSink(Protocol):
+    """ADR-014 Addendum B: `POST /internal/v1/ns/{ns}/runs/{run_id}:halt` on the gateway with the supervisor's own
+    service token (KG-11 S7). Idempotent; a raise (e.g. 503) leaves the event un-acked so it is redelivered."""
+
+    def halt(self, ns: str, run_id: str, reason: str) -> None: ...
+
+
+@dataclass
+class RecordingHaltSink:
+    halts: list[str] = field(default_factory=list)
+    calls: list[tuple[str, str, str]] = field(default_factory=list)
+
+    def halt(self, ns: str, run_id: str, reason: str) -> None:
+        self.halts.append(run_id)
+        self.calls.append((ns, run_id, reason))
+
+
+@dataclass(frozen=True)
+class Alert:
+    invariant: str
+    run_id: str
+    subject: str
+    detail: str
+    event_id: str
+
+
+def _utcnow() -> str:
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+class Supervisor:
+    def __init__(
+        self, ledger: LedgerReader, halt: HaltSink, condition: str = "monitor", now: Callable[[], str] = _utcnow
+    ) -> None:
+        if condition not in CONDITIONS:  # a typo must not silently disable halting (review #58 item 2)
+            raise ValueError(f"condition must be one of {CONDITIONS}, got {condition!r}")
+        self.ledger, self.halt_sink, self.condition, self.now = ledger, halt, condition, now
+        self.runs: dict[str, RunState] = {}
+        self.status: dict[tuple[str, str, str], bool] = {}
+        self.incidents: list[dict[str, Any]] = []
+        self.metrics: dict[str, float] = {
+            "events": 0,
+            "duplicates": 0,
+            "alerts": 0,
+            "max_consumer_lag_s": 0.0,
+            "unknown_event_types": 0,  # review #58 item 4: an OM-13 rename must show up, not silence I9/I10
+        }
+        self.unknown_types: set[str] = set()
+
+    def process(self, envelope: dict[str, Any], ns: str | None) -> list[Alert]:
+        if not ns:  # fail closed up front: a record without its namespace header is malformed, halt or not
+            raise MissingNamespace("Kafka record has no sl-ns header; dead-letter it (KG-11 S8)")
+        if "ns" in envelope:  # the envelope is additionalProperties:false and never carries ns (#99)
+            raise ValueError("envelope must not carry ns; it travels in the sl-ns header")
+        e = Event.from_envelope(envelope)
+        st = self.runs.setdefault(e.run_id, RunState())
+        if e.event_id in st.seen:
+            self.metrics["duplicates"] += 1
+            return []
+        now = self.now()
+        lag = (ts(now) - ts(e.committed_at)).total_seconds()
+        # the checks below touch only this break and the run's suspense flags: snapshot them for rollback
+        snap_break, snap_flags = copy.deepcopy(st.breaks.get(e.aggregate_id)), set(st.suspense_flags)
+        try:
+            statuses: list[Status] = (
+                i12_sequence.check(e, st)
+                + i11_freshness.check(e, st)
+                + i10_transitions.check(e, st)
+                + i9_suspense.check(e, st, self.ledger)
+            )
+            updates = {(e.run_id, s.invariant, s.subject): s for s in statuses}
+            alerts = [
+                Alert(s.invariant, e.run_id, s.subject, s.detail, e.event_id)
+                for key, s in updates.items()
+                if s.violated and not self.status.get(key, False)
+            ]
+            halt_now = bool(alerts) and self.condition in HALTING_CONDITIONS and not st.halted
+            if halt_now:
+                self.halt_sink.halt(ns, e.run_id, f"{alerts[0].invariant}: {alerts[0].detail}")
+        except Exception:
+            if snap_break is None:
+                st.breaks.pop(e.aggregate_id, None)
+            else:
+                st.breaks[e.aggregate_id] = snap_break
+            st.suspense_flags = snap_flags
+            raise
+        # commit
+        st.seen.add(e.event_id)
+        st.halted |= halt_now
+        self.status.update({key: s.violated for key, s in updates.items()})
+        self.metrics["events"] += 1
+        self.metrics["max_consumer_lag_s"] = max(self.metrics["max_consumer_lag_s"], lag)
+        if e.event_type not in EVENT_TYPES:
+            self.metrics["unknown_event_types"] += 1
+            self.unknown_types.add(e.event_type)
+        for i, a in enumerate(alerts):
+            self.metrics["alerts"] += 1
+            halted = halt_now and i == 0
+            self.incidents.append(
+                {
+                    "run_id": a.run_id,
+                    "invariant": a.invariant,
+                    "subject": a.subject,
+                    "detail": a.detail,
+                    "event_id": a.event_id,
+                    "detected_at": now,
+                    "detection_delay_s": lag,
+                    "halted": halted,
+                    "condition": self.condition,
+                }
+            )
+        return alerts

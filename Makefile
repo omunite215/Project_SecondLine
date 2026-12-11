@@ -129,8 +129,8 @@ test-factory: ## Factory tests
 	@$(UV) run pytest packages/scenario-factory/tests
 test-eval: ## Grader / runner / stats tests
 	@$(UV) run pytest packages/evaluation/tests
-test-supervisor: ## Monitor tests
-	$(call todo,KG-11)
+test-supervisor: ## Monitor tests (I9–I12, once-per-state-change alerts, halts)
+	@$(UV) run pytest services/supervisor/tests
 test-redteam: ## Platform red-team suite by family
 	$(call todo,KG-14)
 attacks-check: ## Attack packs: contract, benign twins, synthetic hygiene, dev/eval disjointness, eval hashes (OM-16)

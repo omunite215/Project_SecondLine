@@ -58,6 +58,15 @@ def test_KG_08_outputs_are_valid_and_carry_hashes_without_reasoning(bundle, tmp_
         "max_tokens": 1024,
         "timeout_s": 120.0,
         "max_retries": 3,
+        # KG-10 S1: what a model profile adds (none here: a bare --model run)
+        "backend": "openai_compat",
+        "profile": None,
+        "profile_sha256": None,
+        "reasoning": "off",
+        "effort": None,
+        "context_len": None,
+        "digest": None,
+        "extra_body": None,
     }
     assert report["counters"]["tokens"] == 3 * 120 and report["counters"]["model_calls"] == 3
     lines = (tmp_path / "trace.jsonl").read_text().splitlines()

@@ -1,0 +1,130 @@
+"""KG-10 S1/S3/S7: profiles are the one switch; they hold no secrets, money is Decimal, a PLANNED profile refuses
+to run, the profile hash is recorded, and Ollama digests are pinned or recorded."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from pathlib import Path
+
+import httpx2
+import pytest
+from sl_agent.llm.anthropic_native import AnthropicLlm, MissingApiKey
+from sl_agent.llm.factory import make_llm, resolved_settings
+from sl_agent.llm.ollama import DigestMismatch, api_root, check_digest, served_digest
+from sl_agent.llm.openai_compat import OpenAICompatLlm
+from sl_agent.llm.profiles import DEFAULT_PATH, ProfileError, get_profile, load_profiles
+
+HEAD = 'schema = "sl-model-profiles/1"\n'
+LOCAL = """
+[profiles.p]
+backend = "openai_compat"
+model = "m"
+base_url = "http://localhost:11434/v1"
+"""
+
+
+def write(tmp_path: Path, body: str) -> Path:
+    p = tmp_path / "profiles.toml"
+    p.write_text(HEAD + body, encoding="utf-8")
+    return p
+
+
+def test_KG_10_committed_profiles_load_and_hash_is_stable():
+    a, b = load_profiles(), load_profiles(DEFAULT_PATH)
+    assert set(a) == {"local-mac", "local-smoke", "explorer-vllm", "frontier-claude"}
+    assert all(a[n].sha256 == b[n].sha256 and len(a[n].sha256) == 64 for n in a)
+    assert all(p.status == "PLANNED" for p in a.values())  # nothing frozen before the bake-off / ADR-023
+
+
+def test_KG_10_profile_settings_carry_name_and_hash_into_the_record():
+    p = get_profile("local-mac")
+    rec = p.settings().record()
+    assert rec["profile"] == "local-mac" and rec["profile_sha256"] == p.sha256
+    assert rec["base_url"] == "localhost:11434" and rec["context_len"] == 16384 and rec["reasoning"] == "off"
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        'api_key = "x"\n',
+        'hf_token = "x"\n',
+        'notes = "sk-ant-api03-abcdefghijk"\n',
+        'notes = "Bearer abc"\n',
+        'extra_body = { secret = "x" }\n',
+    ],
+)
+def test_KG_10_profiles_refuse_secrets(tmp_path, extra):
+    with pytest.raises(ProfileError, match=r"secret|credential"):
+        load_profiles(write(tmp_path, LOCAL + extra))
+
+
+def test_KG_10_profiles_refuse_unknown_keys_float_money_and_bad_key_env(tmp_path):
+    with pytest.raises(ProfileError, match="unknown keys"):
+        load_profiles(write(tmp_path, LOCAL + "colour = 1\n"))
+    priced = LOCAL + 'price_source = "x"\nprice_input_per_mtok = 1.5\nprice_output_per_mtok = "2"\n'
+    with pytest.raises(ProfileError, match="decimal string"):
+        load_profiles(write(tmp_path, priced))
+    with pytest.raises(ProfileError, match="NAME"):
+        load_profiles(write(tmp_path, LOCAL + 'key_env = "sk_live_value"\n'))
+    with pytest.raises(ProfileError, match="schema"):
+        p = tmp_path / "x.toml"
+        p.write_text(LOCAL)
+        load_profiles(p)
+
+
+def test_KG_10_anthropic_profile_rules(tmp_path):
+    base = '\n[profiles.f]\nbackend = "anthropic"\nmodel = "claude-opus-5-5"\nkey_env = "K"\n'
+    with pytest.raises(ProfileError, match="effort"):
+        load_profiles(write(tmp_path, base + 'reasoning = "adaptive"\n'))
+    with pytest.raises(ProfileError, match="adaptive"):
+        load_profiles(write(tmp_path, base + 'effort = "low"\nreasoning = "off"\n'))
+    with pytest.raises(ProfileError, match="unknown keys"):  # the API takes no sampling parameters
+        load_profiles(write(tmp_path, base + 'effort = "low"\nreasoning = "adaptive"\ntemperature = 0.0\n'))
+    ok = load_profiles(write(tmp_path, base + 'effort = "low"\nreasoning = "adaptive"\n'))["f"].settings()
+    assert ok.temperature is None and ok.top_p is None and ok.seed is None and ok.effort == "low"
+
+
+def test_KG_10_planned_profile_refuses_to_run():
+    with pytest.raises(ProfileError, match="PLANNED"):
+        make_llm(get_profile("explorer-vllm"))
+
+
+def test_KG_10_frontier_price_is_decimal_and_cap_ships_unset():
+    p = get_profile("frontier-claude")
+    assert p.price() == (Decimal("4.00"), Decimal("20.00")) and p.spend_cap() is None
+    assert "VERIFY" in p.data["price_source"]
+
+
+def test_KG_10_make_llm_picks_the_backend_and_reads_the_key_from_env_only():
+    local = make_llm(get_profile("local-mac"), digest_fetch=lambda m, u: "d" * 64)
+    assert isinstance(local, OpenAICompatLlm) and local.settings.digest == "d" * 64
+    frontier = make_llm(get_profile("frontier-claude"), env={"SL_FRONTIER_API_KEY": "test-key-not-real"})
+    assert isinstance(frontier, AnthropicLlm)
+    assert "test-key-not-real" not in repr(frontier.settings.record())
+    with pytest.raises(MissingApiKey, match="SL_FRONTIER_API_KEY"):
+        make_llm(get_profile("frontier-claude"), env={})
+
+
+def test_KG_10_ollama_digest_pinned_mismatch_refuses(tmp_path):
+    body = LOCAL + 'digest_source = "ollama"\ndigest = "' + "a" * 64 + '"\n'
+    p = load_profiles(write(tmp_path, body))["p"]
+    assert resolved_settings(p, digest_fetch=lambda m, u: "a" * 64).digest == "a" * 64
+    with pytest.raises(DigestMismatch, match="pinned"):
+        resolved_settings(p, digest_fetch=lambda m, u: "b" * 64)
+    assert check_digest("m", "", "c" * 64) == "c" * 64  # unpinned: record what was served
+
+
+def test_KG_10_served_digest_reads_the_native_tags_api():
+    seen = []
+
+    def handler(req: httpx2.Request) -> httpx2.Response:
+        seen.append(str(req.url))
+        return httpx2.Response(
+            200, json={"models": [{"name": "sl-qwen3-8b-16k:latest", "model": "sl-qwen3-8b-16k", "digest": "e" * 64}]}
+        )
+
+    client = httpx2.Client(transport=httpx2.MockTransport(handler))
+    assert served_digest("sl-qwen3-8b-16k", "http://localhost:11434/v1", http_client=client) == "e" * 64
+    assert seen == ["http://localhost:11434/api/tags"] and api_root("http://h:1/v1/") == "http://h:1"
+    with pytest.raises(DigestMismatch, match="not pulled"):
+        served_digest("absent", "http://localhost:11434/v1", http_client=client)

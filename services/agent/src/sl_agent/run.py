@@ -51,6 +51,13 @@ class RunReport(BaseModel):
     cost: dict[str, Any]  # KG-13: tokens, retries, Decimal-string USD or null with the reason, usage status
     breaks: list[BreakReport]
     tools: str
+    # KG-10 S6: a model or tunnel outage is an infrastructure failure, not an outcome. The runner (KG-15 E11) gives
+    # it a fresh retry (new ns, same seed, at most 3 attempts), then FAILED_INFRA, excluded and counted. It is never
+    # resumed from the checkpoint (the wall-clock budget counts from run creation) and never graded.
+    infra_failure: bool = False
+    infra_failure_reason: str | None = None
+    # KG-10 S7: tokens and list-price cost for this run (decimal strings), when the client is metered.
+    usage_cost: dict[str, Any] | None = None
 
 
 @dataclass
@@ -169,6 +176,9 @@ def _run(
     final = graph.invoke(inp, config, durability="sync" if checkpointer is not None else None)
     interrupted = final.get("__interrupt__")
     end_reason = "interrupted" if interrupted else final["end_reason"]
+    breaks = [BreakReport.model_validate(r) for r in final["reports"]]
+    infra = end_reason == "model_unavailable" or any(b.outcome == "UNRESOLVED_MODEL_UNAVAILABLE" for b in breaks)
+    meter = getattr(llm, "meter", None)
     report = RunReport(
         run_id=run_id,
         agent_version=AGENT_VERSION,
@@ -184,8 +194,11 @@ def _run(
         counters=final["counters"],
         end_reason=end_reason,
         cost=cost.record(),
-        breaks=[BreakReport.model_validate(r) for r in final["reports"]],
+        breaks=breaks,
         tools=tools_label,
+        infra_failure=infra,
+        infra_failure_reason="model_unavailable" if infra else None,
+        usage_cost=meter.record() if meter is not None else None,
     )
     return RunResult(end_reason, final["reports"], final["trace"], report.model_dump(), interrupted)
 

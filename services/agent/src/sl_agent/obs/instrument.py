@@ -38,6 +38,9 @@ class InstrumentedLlm:
     ) -> None:
         self.inner = inner
         self.settings = inner.settings
+        # KG-10 S7 (review #122): pass the spend meter through, so run_agent still finds `meter` on the wrapped
+        # client and records `usage_cost`; the wrapper adds no usage of its own.
+        self.meter = getattr(inner, "meter", None)
         self._tel, self._cost, self._parent, self._clock = tel, cost, parent, clock
         self._run_id, self._controls = run_id, controls
 

@@ -1,0 +1,4 @@
+# KG-10 S3: local-mac profile. `ollama create sl-qwen3-8b-16k -f experiments/models/Modelfile.qwen3-8b-16k`
+# then pin the digest from `ollama list` in profiles.toml. VERIFY that num_ctx applies on the installed Ollama.
+FROM qwen3:8b
+PARAMETER num_ctx 16384

@@ -1,0 +1,1 @@
+Returns projected positions for a security from the internal ledger, plus the ledger state version they were read at. Optional as_of_version reads an earlier state version. Quantities are decimal strings. Read-only.

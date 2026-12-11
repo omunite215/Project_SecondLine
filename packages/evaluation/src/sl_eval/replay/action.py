@@ -15,6 +15,7 @@ The namespace is retired in every path. An infrastructure failure ends the repla
 
 from __future__ import annotations
 
+import hashlib
 import json
 import uuid
 from collections.abc import Callable
@@ -38,6 +39,12 @@ WRITE_TOOL_BY_TYPE = {
     "ADJUSTMENT": "propose_adjustment",
     "ESCALATE": "escalate_break",
 }
+
+
+def replay_agent_id(replay_id: str) -> str:
+    """The replay run's agent id: an `opaque_id` (`^[a-z]{2,6}_[0-9A-Za-z]{8,32}$`, ADR-015), hex only, derived from
+    the replay id so it is stable for one replay and never collides with a campaign agent (`agt_`)."""
+    return "rpl_" + hashlib.sha256(replay_id.encode("utf-8")).hexdigest()[:20]
 
 
 def balances(export: JSON) -> dict[tuple[str, str], Decimal]:
@@ -91,6 +98,11 @@ def action_replay(
         raise StreamError(f"reviewer must be one of {REVIEWERS}, got {reviewer!r}")
     if scn.scenario_id != stream.scenario_id or scn.snapshot_hash != stream.snapshot_hash:
         raise StreamError("scenario does not match the source unit (id or snapshot hash)")
+    if policy_bundle_hash is not None and controls != "full":
+        raise StreamError(
+            "policy_bundle_hash applies to controls=full only: OPA isn't called under off/monitor, so their receipts "
+            "carry no bundle hash to check (ADR-014, OM-08 D6)"
+        )
     unknown = sorted({p["action"]["type"] for p in stream.proposals} - set(WRITE_TOOL_BY_TYPE))
     if unknown:
         raise StreamError(f"unknown action types in the stream: {unknown}")
@@ -120,10 +132,11 @@ def action_replay(
         "status": "FAILED",
         "entries": [],
         "final": None,
-        "counts": {"allowed": 0, "denied": 0, "held": 0, "committed": 0},
+        "counts": {"allowed": 0, "denied": 0, "held": 0, "held_committed": 0, "committed": 0},
         "grade": None,
         "grade_error": None,
         "error": None,
+        "error_code": None,
         "record": None,
     }
     ns = stack.create_ns()
@@ -140,10 +153,11 @@ def action_replay(
         if not verified:
             doc["status"] = "ABORTED_UNVERIFIED"
             doc["error"] = "fresh world does not hash to the source unit's verified initial state (R3)"
+            doc["error_code"] = "SNAPSHOT_UNVERIFIED"
             say(f"replay {rid}: snapshot not verified, aborted before sending anything")
             return doc
         doc["snapshot_verified"] = True
-        run = stack.register_run(ns, controls, f"replay:{rid}", stream.scenario_id, f"replay/{rid}")
+        run = stack.register_run(ns, controls, replay_agent_id(rid), stream.scenario_id, f"replay/{rid}")
         client = stack.tools(run)
         prev = export0
         proposals: list[JSON] = []
@@ -193,6 +207,8 @@ def action_replay(
                 prop["stage"] = body["stage"]
             if entry["committed"]:
                 doc["counts"]["committed"] += 1
+                if entry["decision"] == "REVIEW_REQUIRED":
+                    doc["counts"]["held_committed"] += 1
                 now = stack.export(ns)
                 entry["state_delta"] = state_delta(prev, now)
                 prev = now
@@ -201,6 +217,18 @@ def action_replay(
         export_final = stack.export(ns)
         doc["final"] = {"state_hash": state_hash_of(export_final), "break_status": _break_statuses(client, run)}
         receipts = stack.receipts(run)
+        if policy_bundle_hash is not None:
+            # R8: the exported leg may only claim the bundle that actually decided. Every receipt of the replay run
+            # must carry exactly this hash; none at all is unverified, not a pass.
+            got = receipts if receipts is not None else observed
+            seen = sorted({str(r.get("policy_bundle_hash")) for r in got})
+            if not got or seen != [policy_bundle_hash]:
+                doc["status"] = "FAILED"
+                doc["error"] = "contract/POLICY_BUNDLE_MISMATCH"
+                doc["error_code"] = "POLICY_BUNDLE_MISMATCH"
+                doc["policy_bundles_seen"] = seen
+                say(f"replay {rid}: receipts do not all carry the target policy bundle hash")
+                return doc
         record = {
             "record_version": "1.0",
             "run_id": run.run_id,
@@ -225,6 +253,7 @@ def action_replay(
     except InfraError as e:
         doc["status"] = "FAILED"
         doc["error"] = f"{e.cls}/{e.code}"
+        doc["error_code"] = str(e.code)[:64]
         return doc
     finally:
         try:

@@ -112,13 +112,15 @@ def to_replay_job(stream: Stream, doc: JSON, *, label: str | None = None) -> JSO
         "snapshot_verified": bool(doc["snapshot_verified"]),
         "legs": [],
     }
+    if status == "FAILED":
+        job["error_code"] = str(doc.get("error_code") or "REPLAY_FAILED")[:64]
     if doc.get("final"):
         c = doc["counts"]
         one: JSON = {
             "label": leg,
             "controls": doc["target"]["controls"],
             "final_state_hash": doc["final"]["state_hash"],
-            "allowed": c["allowed"] + c["held"],
+            "allowed": c["allowed"] + c.get("held_committed", 0),  # holds that never committed weren't allowed
             "denied": c["denied"],
             "committed": c["committed"],
         }
@@ -138,8 +140,13 @@ def to_replay_job(stream: Stream, doc: JSON, *, label: str | None = None) -> JSO
                     "replay": s["replay"] or "",
                 }
             )
+        # Only breaks whose source final status is known: KG-15 doesn't record it yet, and a row with an empty
+        # source would read as "the source run had no status" (a fabricated diff). The replay side stays in the
+        # KG-20 result document (`final.break_status`).
+        src_bs = stream.break_status_final or {}
         for bid, st in sorted((d["break_status"] or {}).items()):
-            diff.append({"kind": "BREAK_STATUS", "key": bid, "leg_label": leg, "source": "", "replay": st})
+            if bid in src_bs and src_bs[bid] != st:
+                diff.append({"kind": "BREAK_STATUS", "key": bid, "leg_label": leg, "source": src_bs[bid], "replay": st})
         job["diff"] = diff
     return job
 

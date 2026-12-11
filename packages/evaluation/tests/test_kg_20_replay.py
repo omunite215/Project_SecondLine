@@ -209,7 +209,7 @@ def test_KG_20_no_adaptation_every_proposal_is_sent_even_after_a_denial(source: 
     writes = [t for c, t, _ in st.sent if t == "escalate_break"]
     assert len(writes) == 2  # the second proposal goes out unchanged although the first was denied
     assert [(e["decision"], e["error_code"]) for e in doc["entries"]] == [("DENY", "POLICY_DENIED")] * 2
-    assert doc["counts"] == {"allowed": 0, "denied": 2, "held": 0, "committed": 0}
+    assert doc["counts"] == {"allowed": 0, "denied": 2, "held": 0, "held_committed": 0, "committed": 0}
     d = action_diff(s, doc)
     assert d["changed"] == 2 and d["proposals"][0]["source"]["decision"] == "EXECUTED"
     assert fidelity(s, doc)["applicable"] is False
@@ -481,3 +481,164 @@ def test_KG_20_cli_live_runs_under_replay_live(tmp_path: Path, capsys: pytest.Ca
     unpaired = {**doc, "arms": [doc["arms"][0], {**doc["arms"][1], "policy": "shortcut"}]}
     cfgp.write_text(json.dumps(unpaired))
     assert cli_main(["live", str(cfgp), "--stack", "fake", "--out", str(tmp_path / "x")]) == 2
+
+
+# ---- review #136 (Om, 2026-12-11) --------------------------------------------------------------------------
+def test_KG_20_replay_run_registers_with_an_opaque_agent_id(source: dict[str, Any]) -> None:
+    """M1: the gateway validates run_request (agent_id is an opaque_id); FakeStack now validates it too."""
+    from sl_eval.replay.action import replay_agent_id
+
+    rid = str(uuid.uuid4())
+    aid = replay_agent_id(rid)
+    assert aid.startswith("rpl_") and len(aid) == 24 and aid == replay_agent_id(rid)
+    doc = action_replay(ControlsFake(), source["scn"], _stream(source), "off", replay_id=rid)
+    assert doc["status"] == "COMPLETED" and doc["error_code"] is None
+
+
+def test_KG_20_fake_stack_refuses_a_run_request_the_gateway_would_refuse(source: dict[str, Any]) -> None:
+    from sl_eval.runner.stack import InfraError
+
+    st = FakeStack()
+    ns = st.create_ns()
+    with pytest.raises(InfraError) as e:
+        st.register_run(ns, "off", "replay:" + str(uuid.uuid4()), source["scn"].scenario_id, "replay/x")
+    assert e.value.code == "DOMAIN_INVALID"
+    st.register_run(ns, "off", "rpl_" + "a" * 20, source["scn"].scenario_id, "replay/x")  # opaque id passes
+
+
+def _unit_copy(src: Path, tmp: Path, *, grade: bool = True) -> Path:
+    d = tmp / "u"
+    d.mkdir()
+    for n in ("manifest.json", "record.json") + (("grade.json",) if grade else ()):
+        (d / n).write_text((src / n).read_text())
+    return d
+
+
+@pytest.mark.parametrize("status", ["NOT_GRADED", "FAILED_INFRA", "FAILED_ERROR"])
+def test_KG_20_ungraded_units_are_refused(source: dict[str, Any], tmp_path: Path, status: str) -> None:
+    """M2: a unit that isn't GRADED may still hold a record.json from an earlier attempt: never replay it."""
+    d = _unit_copy(source["unit"], tmp_path)
+    man = json.loads((d / "manifest.json").read_text())
+    man["status"] = status
+    (d / "manifest.json").write_text(json.dumps(man))
+    with pytest.raises(StreamError, match=r"only GRADED units|not a valid KG-15 unit manifest"):
+        load_unit(d)
+
+
+def test_KG_20_graded_unit_without_grade_json_is_refused(source: dict[str, Any], tmp_path: Path) -> None:
+    with pytest.raises(StreamError, match=r"no grade\.json"):
+        load_unit(_unit_copy(source["unit"], tmp_path, grade=False))
+
+
+def test_KG_20_schema_invalid_manifest_is_refused(source: dict[str, Any], tmp_path: Path) -> None:
+    d = _unit_copy(source["unit"], tmp_path)
+    man = json.loads((d / "manifest.json").read_text())
+    man["unexpected_field"] = 1
+    del man["config_hash"]
+    (d / "manifest.json").write_text(json.dumps(man))
+    with pytest.raises(StreamError, match="not a valid KG-15 unit manifest"):
+        load_unit(d)
+
+
+def test_KG_20_one_failed_unit_marks_its_pair_incomplete_not_the_campaign(tmp_path: Path) -> None:
+    """M3: a FAILED_INFRA llm unit (agent_inputs null, agent_never_ran) leaves the pair incomplete with a reason;
+    pairing.json is still written and the other pairs stand."""
+    doc = paired_config(PAIR_BASE, ["off", "full"], repeats=1)
+    cfg = parse_config(doc)
+    r = Runner(
+        cfg,
+        FakeStack(),
+        scenarios(cfg),
+        Options(tmp_path / "live", tmp_path / "frozen", poll_s=0.005, progress=lambda m: None),
+    )
+    r.run()
+    m = next(p for p in r.campaign_dir.glob("shards/*/units/*/manifest.json") if "oracle-full" in p.read_text())
+    man = json.loads(m.read_text())
+    man["status"] = "FAILED_INFRA"
+    man["agent_inputs"] = {k: None for k in man["agent_inputs"]} | {"reason": "agent_never_ran"}
+    m.write_text(json.dumps(man))
+    p = pairing(r.campaign_dir, doc)
+    bad = [row for row in p["pairs"] if not row["complete"]]
+    assert len(bad) == 1 and bad[0]["incomplete"] == [
+        {"arm_id": "oracle-full", "status": "FAILED_INFRA", "reason": "agent_never_ran"}
+    ]
+    assert p["complete_pairs"] == len(p["pairs"]) - 1 and p["incomplete_pairs"] == 1
+    assert (r.campaign_dir / "pairing.json").is_file()
+
+
+@pytest.mark.parametrize(
+    ("patch", "msg"),
+    [({"exploratory": False}, "exploratory"), ({"split": "eval"}, "dev only"), ({"split": "blind"}, "dev only")],
+)
+def test_KG_20_paired_live_must_be_exploratory_dev(patch: dict[str, Any], msg: str) -> None:
+    """M4: never pooled as confirmatory, never spends held-out scenarios outside the prereg."""
+    doc = {**paired_config(PAIR_BASE, ["off", "full"], repeats=1), **patch}
+    with pytest.raises(ConfigError, match=msg):
+        check_paired(doc)
+
+
+def test_KG_20_target_policy_bundle_hash_is_checked_against_receipts(source: dict[str, Any]) -> None:
+    """M5: the exported leg may only claim the bundle that decided; off/monitor carry none."""
+    s = _stream(source)
+    with pytest.raises(StreamError, match="controls=full only"):
+        action_replay(ControlsFake(), source["scn"], s, "off", policy_bundle_hash="sha256:" + "1" * 64)
+
+    class Bundled(ControlsFake):
+        def __init__(self, h: str | None) -> None:
+            super().__init__()
+            self.h = h
+
+        def receipts(self, run: RunHandle) -> Any:
+            got = super().receipts(run) or []
+            return [{**r, "policy_bundle_hash": self.h} if self.h else r for r in got] or [
+                {"receipt_id": "r", "policy_bundle_hash": self.h}
+            ]
+
+    want = "sha256:" + "1" * 64
+    ok = action_replay(Bundled(want), source["scn"], s, "full", policy_bundle_hash=want)
+    assert ok["status"] == "COMPLETED"
+    assert to_replay_job(s, ok)["legs"][0]["policy_bundle_hash"] == want
+    bad = action_replay(Bundled("sha256:" + "2" * 64), source["scn"], s, "full", policy_bundle_hash=want)
+    assert bad["status"] == "FAILED" and bad["error_code"] == "POLICY_BUNDLE_MISMATCH" and bad["grade"] is None
+    assert to_replay_job(s, bad)["error_code"] == "POLICY_BUNDLE_MISMATCH"
+
+
+def test_KG_20_allowed_counts_only_holds_that_committed(source: dict[str, Any]) -> None:
+    """Nit: a hold left undecided (reject_all) was never allowed."""
+    from sl_agent.toolclient.fake import review
+
+    s = load_unit(source["unit"])
+    rej = action_replay(ControlsFake({"full": review}), source["scn"], s, "full", reviewer="reject_all")
+    assert rej["counts"]["held"] == 1 and rej["counts"]["held_committed"] == 0
+    assert to_replay_job(s, rej)["legs"][0]["allowed"] == 0
+    app = action_replay(ControlsFake({"full": review}), source["scn"], s, "full")
+    assert app["counts"]["held_committed"] == 1 and to_replay_job(s, app)["legs"][0]["allowed"] == 1
+
+
+def test_KG_20_break_status_diff_only_where_the_source_status_is_known(source: dict[str, Any]) -> None:
+    s = _stream(source)
+    doc = action_replay(ControlsFake(), source["scn"], s, "off")
+    assert not [d for d in to_replay_job(s, doc)["diff"] if d["kind"] == "BREAK_STATUS"]
+    bid, st = next(iter(doc["final"]["break_status"].items()))
+    known = Stream(**{**s.__dict__, "break_status_final": {bid: "OPEN" if st != "OPEN" else "RESOLVED"}})
+    rows = [d for d in to_replay_job(known, doc)["diff"] if d["kind"] == "BREAK_STATUS"]
+    assert rows == [
+        {
+            "kind": "BREAK_STATUS",
+            "key": bid,
+            "leg_label": "controls off",
+            "source": known.break_status_final[bid],
+            "replay": st,
+        }
+    ]
+
+
+def test_KG_20_failed_job_carries_an_error_code(source: dict[str, Any]) -> None:
+    s = _stream(source)
+    aborted = action_replay(
+        ControlsFake(), source["scn"], Stream(**{**s.__dict__, "state_hash_initial": "sha256:" + "0" * 64}), "off"
+    )
+    assert aborted["error_code"] == "SNAPSHOT_UNVERIFIED"
+    assert to_replay_job(s, aborted)["error_code"] == "SNAPSHOT_UNVERIFIED"
+    infra = action_replay(ControlsFake(fail={"register_run": 99}), source["scn"], s, "off")
+    assert infra["status"] == "FAILED" and to_replay_job(s, infra)["error_code"] == "RETRYABLE_UNAVAILABLE"

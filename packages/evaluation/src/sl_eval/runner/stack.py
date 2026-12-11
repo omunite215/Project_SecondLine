@@ -29,9 +29,25 @@ import urllib.parse
 import urllib.request
 import uuid
 from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
 from typing import Any, Protocol
 
 JSON = dict[str, Any]
+CONTRACTS = Path(__file__).resolve().parents[5] / "packages" / "contracts"
+
+
+@lru_cache(maxsize=1)
+def _run_request_validator() -> Any:
+    """`runs/run_request.schema.json` (with its `../common.schema.json` refs), the shape the gateway validates in
+    RunService. FakeStack enforces it too, so a request the real gateway would refuse can't pass the fake."""
+    from jsonschema import Draft202012Validator
+    from referencing import Registry, Resource
+
+    common = json.loads((CONTRACTS / "common.schema.json").read_text(encoding="utf-8"))
+    schema = json.loads((CONTRACTS / "runs" / "run_request.schema.json").read_text(encoding="utf-8"))
+    registry: Registry[Any] = Registry().with_resource(common["$id"], Resource.from_contents(common))
+    return Draft202012Validator(schema, registry=registry)
 
 
 class InfraError(Exception):
@@ -308,6 +324,16 @@ class FakeStack:
 
     def register_run(self, ns: str, controls: str, agent_id: str, scenario_id: str, manifest_ref: str) -> RunHandle:
         self._maybe_fail("register_run")
+        body = {
+            "ns": ns,
+            "controls": controls,
+            "agent_id": agent_id,
+            "scenario_id": scenario_id,
+            "manifest_ref": manifest_ref,
+        }
+        errs = sorted(e.message for e in _run_request_validator().iter_errors(body))
+        if errs:  # what the real gateway answers (RunService validates run_request): 400 DOMAIN_INVALID
+            raise InfraError("contract", "DOMAIN_INVALID", "; ".join(errs)[:300])
         run = RunHandle(str(uuid.uuid4()), ns, "fake-token")
         self.runs[run.run_id] = (run, controls)
         return run

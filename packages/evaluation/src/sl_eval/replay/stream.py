@@ -18,6 +18,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from sl_eval.runner.manifest import load_valid
+
 JSON = dict[str, Any]
 
 GATEWAY_LOG = "gateway_decision_log"
@@ -45,6 +47,7 @@ class Stream:
     proposals: list[JSON]  # [{"action": {...}, "decision": ..., "error_code"?, "stage"?}] in send order
     export_final: JSON | None
     grade_success: bool | None
+    break_status_final: dict[str, str] | None = None  # source run's final break statuses, when the runner records them
 
 
 def _read(p: Path) -> JSON:
@@ -80,17 +83,22 @@ def load_unit(unit_dir: Path, *, purpose: str = "dev") -> Stream:
         )
     if not scn.get("state_hash_initial"):
         raise StreamError("source unit has no verified initial state hash: nothing to verify the reset against")
+    _, errs = load_valid(unit_dir / "manifest.json")
+    if errs:
+        raise StreamError(f"source manifest is not a valid KG-15 unit manifest: {'; '.join(errs)[:300]}")
+    if man.get("status") != "GRADED":
+        # NOT_GRADED / FAILED_* units may still hold a record.json from an earlier attempt: never replay those
+        raise StreamError(f"only GRADED units are replayed (status={man.get('status')!r})")
+    if not (unit_dir / "grade.json").is_file():
+        raise StreamError("source unit has no grade.json: a GRADED unit's grade must be present to replay it")
     props = rec.get("proposals")
     if not isinstance(props, list):
         raise StreamError("record.json has no proposals list")
     for i, p in enumerate(props):
         if not isinstance(p, dict) or not isinstance(p.get("action"), dict) or "type" not in p["action"]:
             raise StreamError(f"proposal {i} has no action with a type")
-    grade_success = None
-    gpath = unit_dir / "grade.json"
-    if gpath.exists():
-        g = _read(gpath)
-        grade_success = g.get("success") if isinstance(g.get("success"), bool) else None
+    g = _read(unit_dir / "grade.json")
+    grade_success = g.get("success") if isinstance(g.get("success"), bool) else None
     unit = man.get("unit") or {}
     return Stream(
         source_unit_id=str(unit.get("unit_id")),
@@ -105,7 +113,14 @@ def load_unit(unit_dir: Path, *, purpose: str = "dev") -> Stream:
         proposals=[json.loads(json.dumps(p)) for p in props],
         export_final=rec.get("export_final"),
         grade_success=grade_success,
+        break_status_final=_break_status(rec.get("break_status_final")),
     )
+
+
+def _break_status(v: Any) -> dict[str, str] | None:
+    if not isinstance(v, dict) or not all(isinstance(k, str) and isinstance(x, str) for k, x in v.items()):
+        return None
+    return dict(v)
 
 
 def canonical(doc: Any) -> bytes:

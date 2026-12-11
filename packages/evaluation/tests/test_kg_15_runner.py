@@ -460,7 +460,9 @@ def test_KG_15_scripted_reviewer_approves_held_actions_and_is_recorded(tmp_path:
 def test_KG_15_scripted_checker_must_be_a_reviewer_id() -> None:
     stack = FakeStack()
     with pytest.raises(InfraError, match="usr_"):
-        stack.decide(stack.register_run("n", "full", "agt_x", "scn_x", "m"), "a", "d", "agt_scripted")
+        # a run_request the gateway accepts (FakeStack validates run_request since KG-20 #136)
+        run = stack.register_run(stack.create_ns(), "full", "agt_" + "x" * 8, "scn_" + "x" * 8, "m")
+        stack.decide(run, "a", "d", "agt_scripted")
 
 
 def test_KG_15_pending_approvals_come_from_the_receipt_chain() -> None:

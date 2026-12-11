@@ -17,6 +17,7 @@ from typing import Any
 
 from sl_eval.replay import CAVEAT, LIVE
 from sl_eval.runner.config import ConfigError
+from sl_eval.runner.pipeline import AGENT_INPUTS_REASON
 
 JSON = dict[str, Any]
 ARM_FIELDS_EXCEPT_CONTROLS = ("strategy", "policy", "model", "repeats", "pressure")
@@ -48,7 +49,16 @@ def paired_config(base: JSON, controls: list[str], *, repeats: int = 5, campaign
 
 
 def check_paired(doc: JSON) -> None:
-    """Refuse a campaign whose arms differ in anything but `controls` (and their ids)."""
+    """Refuse a campaign whose arms differ in anything but `controls` (and their ids), or that isn't an exploratory
+    dev campaign: paired live is E4 (exploratory, Kunal's Q2 decision) and must never spend held-out scenarios
+    outside the prereg or be pooled by KG-19 as confirmatory (R10)."""
+    if doc.get("exploratory") is not True:
+        raise ConfigError("paired live is exploratory (E4): the campaign config must say exploratory: true")
+    if doc.get("split") != "dev":
+        raise ConfigError(
+            f"paired live runs on dev only (split={doc.get('split')!r}); held-out replays belong to a campaign's "
+            "analysis phase after it is ANALYZED (R10)"
+        )
     arms = doc.get("arms", [])
     if len(arms) < 2:
         raise ConfigError("paired live needs >= 2 arms")
@@ -61,6 +71,27 @@ def check_paired(doc: JSON) -> None:
     cs = [a.get("controls") for a in arms]
     if len(set(cs)) != len(cs):
         raise ConfigError("paired live arms must each use different controls")
+
+
+def _agent_ran(m: JSON) -> bool:
+    ai = m.get("agent_inputs") or {}
+    return m.get("status") == "GRADED" and ai.get("reason") != AGENT_INPUTS_REASON
+
+
+def _incomplete_reason(m: JSON) -> str:
+    if (m.get("agent_inputs") or {}).get("reason") == AGENT_INPUTS_REASON:
+        return AGENT_INPUTS_REASON
+    return f"status_{str(m.get('status')).lower()}"
+
+
+def _size_met(rows: list[JSON], arms: list[str]) -> bool:
+    """T-EVAL-03 size (n = 5 per arm on >= 3 scenarios) counted on complete pairs only."""
+    done = [r for r in rows if r["complete"]]
+    per_scn: dict[str, int] = {}
+    for r in done:
+        per_scn[str(r["scenario_id"])] = per_scn.get(str(r["scenario_id"]), 0) + 1
+    big = [s for s, n in per_scn.items() if n >= T_EVAL_03_MIN["repeats"]]
+    return bool(arms) and len(big) >= T_EVAL_03_MIN["scenarios"]
 
 
 def _units(campaign_dir: Path) -> list[JSON]:
@@ -88,17 +119,29 @@ def pairing(campaign_dir: Path, doc: JSON) -> JSON:
             raise PairingError(f"{sid} repeat {rep}: no unit for arms {missing}")
         first = by_arm[arms[0]]
         for a in arms[1:]:
-            m = by_arm[a]
-            for field in ("seed", "agent_inputs"):
-                if m.get(field) != first.get(field):
-                    raise PairingError(f"{sid} repeat {rep}: {field} differs between {arms[0]} and {a}")
-            if (m.get("hashes") or {}).get("prompt_hash") != (first.get("hashes") or {}).get("prompt_hash"):
-                raise PairingError(f"{sid} repeat {rep}: prompt_hash differs between {arms[0]} and {a}")
+            if by_arm[a].get("seed") != first.get("seed"):
+                raise PairingError(f"{sid} repeat {rep}: seed differs between {arms[0]} and {a}")
+        # What the agent used is compared only between units where it actually ran: a FAILED_INFRA unit records
+        # agent_inputs null + agent_never_ran, which says nothing about pairing (and must not void a paid campaign).
+        ran = [a for a in arms if _agent_ran(by_arm[a])]
+        for a in ran[1:]:
+            m, ref = by_arm[a], by_arm[ran[0]]
+            if m.get("agent_inputs") != ref.get("agent_inputs"):
+                raise PairingError(f"{sid} repeat {rep}: agent_inputs differs between {ran[0]} and {a}")
+            if (m.get("hashes") or {}).get("prompt_hash") != (ref.get("hashes") or {}).get("prompt_hash"):
+                raise PairingError(f"{sid} repeat {rep}: prompt_hash differs between {ran[0]} and {a}")
+        incomplete = [
+            {"arm_id": a, "status": by_arm[a].get("status"), "reason": _incomplete_reason(by_arm[a])}
+            for a in arms
+            if by_arm[a].get("status") != "GRADED"
+        ]
         rows.append(
             {
                 "scenario_id": sid,
                 "repeat": rep,
                 "seed": first.get("seed"),
+                "complete": not incomplete,
+                "incomplete": incomplete,
                 "units": {
                     a: {
                         "unit_id": by_arm[a]["unit"]["unit_id"],
@@ -122,7 +165,9 @@ def pairing(campaign_dir: Path, doc: JSON) -> JSON:
         "arms": [{"arm_id": a, "controls": controls[a]} for a in arms],
         "repeats_per_arm": reps,
         "scenarios": len(scenarios),
-        "t_eval_03_size_met": reps >= T_EVAL_03_MIN["repeats"] and len(scenarios) >= T_EVAL_03_MIN["scenarios"],
+        "complete_pairs": sum(1 for r in rows if r["complete"]),
+        "incomplete_pairs": sum(1 for r in rows if not r["complete"]),
+        "t_eval_03_size_met": _size_met(rows, arms),
         "pairs": rows,
     }
     (campaign_dir / "pairing.json").write_text(json.dumps(out, indent=1, sort_keys=True) + "\n", encoding="utf-8")

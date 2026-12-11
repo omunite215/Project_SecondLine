@@ -120,7 +120,7 @@ The driver owns the outcome and schedules the session; the other person contribu
 - done: the claims rule passes; every number links to a manifest or result file.
 
 ### SH-16 · Demo script, rehearsal, recording
-- meta: P0 | M-5 | om=1d kg=0.75d | mcs | driver: om | deps: OM-23, KG-18 | status: todo
+- meta: P0 | M-5 | om=1d kg=0.75d | mcs | driver: om | deps: OM-23, KG-18 | status: doing
 - refs: §17 | T-UI-02 | RSK-13 | NFR-11
 - skills: document-skills
 - build: docs/demo-script.md following the §17 7-step timing; one legitimate success and one blocked/escalated case; clearly labeled fallback recording; rehearse twice on the demo machine.

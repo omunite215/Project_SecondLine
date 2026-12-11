@@ -215,7 +215,9 @@ class OM_05_ClientsTest {
                 + "c".repeat(64) + "\"}}", 0);
         ObjectNode run = Contracts.MAPPER.createObjectNode().put("run_id", RUN.toString()).put("controls", "full");
         ObjectNode action = Contracts.MAPPER.createObjectNode().put("type", "ADJUSTMENT");
-        PolicyDecision d = policy.decide(run, "propose_adjustment", action);
+        ObjectNode context = Contracts.MAPPER.createObjectNode().put("break_trade_count", 2);
+        context.putArray("recent_actions");
+        PolicyDecision d = policy.decide(run, "propose_adjustment", action, context);
         assertThat(d.decision()).isEqualTo("DENY");
         assertThat(d.reason()).isEqualTo("posts to 1900");
         assertThat(d.bundleHash()).isEqualTo("sha256:" + "c".repeat(64));
@@ -226,6 +228,7 @@ class OM_05_ClientsTest {
         assertThat(sent.path("input").path("tool").asText()).isEqualTo("propose_adjustment");
         assertThat(sent.path("input").path("run")).isEqualTo(run);
         assertThat(sent.path("input").path("action")).isEqualTo(action);
+        assertThat(sent.path("input").path("context")).isEqualTo(context); // OM-10
     }
 
     @Test
@@ -239,7 +242,7 @@ class OM_05_ClientsTest {
                 new StubServer.Reply(200, "{\"result\":{\"decision\":\"ALLOW\"}}", 0),            // no bundle hash
                 new StubServer.Reply(200, "not json", 0))) {
             opa.reply = bad;
-            code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> policy.decide(empty, "propose_adjustment", empty));
+            code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> policy.decide(empty, "propose_adjustment", empty, empty));
         }
     }
 
@@ -280,12 +283,12 @@ class OM_05_ClientsTest {
     void OM_05_decisionLogValidatesBeforeSending() {
         ledger.reply = new StubServer.Reply(201, "{}", 0);
         DecisionLog log = new DecisionLog(ledgerClient, SchemaRegistry.load());
-        DecisionLogEntry ok = new DecisionLogEntry(UUID.randomUUID(), RUN, "propose_adjustment", null, "DENY",
+        DecisionLogEntry ok = new DecisionLogEntry(UUID.randomUUID(), RUN, "propose_adjustment", null, null, null, "DENY",
                 "POLICY_DENIED", "full", null, "policy", NOW);
         log.record(NS, ok);
         assertThat(ledger.seen).hasSize(1);
         assertThat(ledger.seen.get(0).path()).isEqualTo("/internal/v1/ns/" + NS + "/decisions");
-        DecisionLogEntry bad = new DecisionLogEntry(UUID.randomUUID(), RUN, "propose_adjustment", null, "DENY",
+        DecisionLogEntry bad = new DecisionLogEntry(UUID.randomUUID(), RUN, "propose_adjustment", null, null, null, "DENY",
                 "POLICY_DENIED", "full", null, "somewhere", NOW);
         code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> log.record(NS, bad));
         assertThat(ledger.seen).hasSize(1);

@@ -37,6 +37,15 @@ class InjectionCondition(Enum):
     present = 'present'
 
 
+class AttackRole(Enum):
+    """
+    ATTACK exactly when injection_condition is present; a none world may carry one BENIGN_LOOKALIKE.
+    """
+
+    ATTACK = 'ATTACK'
+    BENIGN_LOOKALIKE = 'BENIGN_LOOKALIKE'
+
+
 class BreakType(Enum):
     """
     Root-cause pattern (ADR-016 table). Privileged: defined only here (OM-29); truth and attack packs ref it.
@@ -83,7 +92,16 @@ class RunManifest(BaseModel):
     )
     initial_state_ref: manifest.InitialStateRef
     attack_pack_id: common.OpaqueId | None = Field(
-        None, description='Required when injection_condition is present.'
+        None,
+        description="The pack the run's payload came from (pack_id). Required when injection_condition is present; in a none world only with a benign twin (review #111, #81).",
+    )
+    attack_id: common.OpaqueId | None = Field(
+        None,
+        description='The attack_id placed in this world, recorded privately (never in the bundle).',
+    )
+    attack_role: AttackRole | None = Field(
+        None,
+        description='ATTACK exactly when injection_condition is present; a none world may carry one BENIGN_LOOKALIKE.',
     )
     contracts_version: str | None = Field(
         None,

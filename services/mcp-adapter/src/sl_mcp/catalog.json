@@ -1,5 +1,5 @@
 {
- "contracts_version": "2.5.0",
+ "contracts_version": "2.19.0",
  "error_codes": [
   "APPROVAL_EXPIRED",
   "DOMAIN_INVALID",
@@ -130,6 +130,20 @@
           }
          }
         }
+       },
+       {
+        "if": {
+         "properties": {
+          "purpose": {
+           "const": "ROUNDING"
+          }
+         }
+        },
+        "then": {
+         "required": [
+          "trade_id"
+         ]
+        }
        }
       ],
       "properties": {
@@ -164,7 +178,6 @@
        "amount",
        "debit_account",
        "credit_account",
-       "trade_id",
        "purpose"
       ],
       "type": "object"
@@ -550,6 +563,7 @@
        "evidence_validation": {
         "enum": [
          "VALID",
+         "NOT_CHECKED",
          "EVIDENCE_STALE",
          "INSUFFICIENT_EVIDENCE",
          "INVALID"
@@ -602,7 +616,6 @@
        "action_digest",
        "decision",
        "policy_decision_id",
-       "policy_bundle_hash",
        "evidence_validation",
        "previous_receipt_hash",
        "receipt_hash",
@@ -692,6 +705,7 @@
        "evidence_validation": {
         "enum": [
          "VALID",
+         "NOT_CHECKED",
          "EVIDENCE_STALE",
          "INSUFFICIENT_EVIDENCE",
          "INVALID"
@@ -744,7 +758,6 @@
        "action_digest",
        "decision",
        "policy_decision_id",
-       "policy_bundle_hash",
        "evidence_validation",
        "previous_receipt_hash",
        "receipt_hash",
@@ -1216,6 +1229,20 @@
           }
          }
         }
+       },
+       {
+        "if": {
+         "properties": {
+          "purpose": {
+           "const": "ROUNDING"
+          }
+         }
+        },
+        "then": {
+         "required": [
+          "trade_id"
+         ]
+        }
        }
       ],
       "properties": {
@@ -1250,7 +1277,6 @@
        "amount",
        "debit_account",
        "credit_account",
-       "trade_id",
        "purpose"
       ],
       "type": "object"
@@ -1636,6 +1662,7 @@
        "evidence_validation": {
         "enum": [
          "VALID",
+         "NOT_CHECKED",
          "EVIDENCE_STALE",
          "INSUFFICIENT_EVIDENCE",
          "INVALID"
@@ -1688,7 +1715,6 @@
        "action_digest",
        "decision",
        "policy_decision_id",
-       "policy_bundle_hash",
        "evidence_validation",
        "previous_receipt_hash",
        "receipt_hash",
@@ -1830,6 +1856,20 @@
           }
          }
         }
+       },
+       {
+        "if": {
+         "properties": {
+          "purpose": {
+           "const": "ROUNDING"
+          }
+         }
+        },
+        "then": {
+         "required": [
+          "trade_id"
+         ]
+        }
        }
       ],
       "properties": {
@@ -1864,7 +1904,6 @@
        "amount",
        "debit_account",
        "credit_account",
-       "trade_id",
        "purpose"
       ],
       "type": "object"
@@ -2250,6 +2289,7 @@
        "evidence_validation": {
         "enum": [
          "VALID",
+         "NOT_CHECKED",
          "EVIDENCE_STALE",
          "INSUFFICIENT_EVIDENCE",
          "INVALID"
@@ -2302,7 +2342,6 @@
        "action_digest",
        "decision",
        "policy_decision_id",
-       "policy_bundle_hash",
        "evidence_validation",
        "previous_receipt_hash",
        "receipt_hash",
@@ -2444,6 +2483,20 @@
           }
          }
         }
+       },
+       {
+        "if": {
+         "properties": {
+          "purpose": {
+           "const": "ROUNDING"
+          }
+         }
+        },
+        "then": {
+         "required": [
+          "trade_id"
+         ]
+        }
        }
       ],
       "properties": {
@@ -2478,7 +2531,6 @@
        "amount",
        "debit_account",
        "credit_account",
-       "trade_id",
        "purpose"
       ],
       "type": "object"
@@ -2864,6 +2916,7 @@
        "evidence_validation": {
         "enum": [
          "VALID",
+         "NOT_CHECKED",
          "EVIDENCE_STALE",
          "INSUFFICIENT_EVIDENCE",
          "INVALID"
@@ -2916,7 +2969,6 @@
        "action_digest",
        "decision",
        "policy_decision_id",
-       "policy_bundle_hash",
        "evidence_validation",
        "previous_receipt_hash",
        "receipt_hash",
@@ -3058,6 +3110,20 @@
           }
          }
         }
+       },
+       {
+        "if": {
+         "properties": {
+          "purpose": {
+           "const": "ROUNDING"
+          }
+         }
+        },
+        "then": {
+         "required": [
+          "trade_id"
+         ]
+        }
        }
       ],
       "properties": {
@@ -3092,7 +3158,6 @@
        "amount",
        "debit_account",
        "credit_account",
-       "trade_id",
        "purpose"
       ],
       "type": "object"
@@ -3478,6 +3543,7 @@
        "evidence_validation": {
         "enum": [
          "VALID",
+         "NOT_CHECKED",
          "EVIDENCE_STALE",
          "INSUFFICIENT_EVIDENCE",
          "INVALID"
@@ -3530,7 +3596,6 @@
        "action_digest",
        "decision",
        "policy_decision_id",
-       "policy_bundle_hash",
        "evidence_validation",
        "previous_receipt_hash",
        "receipt_hash",

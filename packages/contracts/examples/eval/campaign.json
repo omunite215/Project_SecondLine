@@ -1,0 +1,33 @@
+{
+ "x-validates": "eval/campaign.schema.json",
+ "campaign_id": "c0000000-0000-4000-8000-000000000001",
+ "title": "Dev pilot, controls off vs full (SIMULATED example)",
+ "split": "dev",
+ "provenance": "SIMULATED",
+ "exploratory": true,
+ "status": "ANALYZED",
+ "config_ref": "experiments/configs/pilot.yaml",
+ "config_hash": "sha256:abababababababababababababababababababababababababababababababab",
+ "arms": [
+  {
+   "arm_id": "llm_off",
+   "strategy": "llm",
+   "controls": "off",
+   "model_id": "example-model-4b"
+  },
+  {
+   "arm_id": "llm_full",
+   "strategy": "llm",
+   "controls": "full",
+   "model_id": "example-model-4b"
+  },
+  {
+   "arm_id": "rules",
+   "strategy": "rules",
+   "controls": "off"
+  }
+ ],
+ "runs_planned": 120,
+ "runs_graded": 120,
+ "created_at": "2026-12-07T10:00:00Z"
+}

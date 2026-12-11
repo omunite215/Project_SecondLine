@@ -30,7 +30,7 @@ board-next: ## Next task card(s) for the owner in CLAUDE.local.md / SL_OWNER
 	@$(PY) scripts/board.py next
 board-check: ## Validate boards + coverage of every spec ID
 	@$(PY) scripts/board.py check
-trace: ## Regenerate docs/team/TRACEABILITY.md and the PLAN.md effort table
+trace: ## Build docs/team/TRACEABILITY.md + SUMMARY.md (gitignored; never committed)
 	@$(PY) scripts/board.py trace --write && $(PY) scripts/board.py summary --write
 spec-check: ## Spec shards still match MASTER_SPEC.md
 	@$(PY) scripts/split_spec.py --check
@@ -41,11 +41,8 @@ ctx: ## Always-loaded Claude context budget
 KIT_TESTS ?= tests/security tests/kit
 kit-test: ## Kit guardrail tests: hpc.sh, hooks, skills gate (OM-25, OM-26)
 	@for d in $(KIT_TESTS); do out=$$($(PY) -m unittest discover -s $$d -p 'test_*.py' 2>&1) || { echo "$$out"; exit 1; }; echo "$$d: $$(echo "$$out" | tail -1)"; done
-trace-check: ## Generated docs (TRACEABILITY.md, PLAN.md table) match the boards, as CI checks
-	@t=$$(mktemp -d); cp docs/team/TRACEABILITY.md docs/team/PLAN.md $$t/; \
-	$(PY) scripts/board.py trace --write >/dev/null && $(PY) scripts/board.py summary --write >/dev/null || { rm -rf $$t; exit 1; }; \
-	cmp -s $$t/TRACEABILITY.md docs/team/TRACEABILITY.md && cmp -s $$t/PLAN.md docs/team/PLAN.md; s=$$?; rm -rf $$t; \
-	[ $$s -eq 0 ] || { echo "trace-check: generated docs were stale; regenerated now, review + commit docs/team/{TRACEABILITY,PLAN}.md"; exit 1; }
+trace-check: ## The generated docs build from the boards (CI parity; board-check is the coverage gate)
+	@$(PY) scripts/board.py trace >/dev/null && $(PY) scripts/board.py summary >/dev/null
 kit-check: spec-check board-check skills-lint ctx kit-test trace-check ## All kit checks (same as CI)
 gh-check: ## Live GitHub settings == .github/settings.json (Om's admin gh session; not in CI)
 	@$(PY) scripts/gh_settings.py check
@@ -98,8 +95,10 @@ test-gateway: ## Gateway tests
 	@$(GRADLE) :services:gateway:test
 test-mcp: ## MCP adapter: catalog, tools/list and gateway contract tests (OM-06)
 	@$(UV) run pytest services/mcp-adapter
-test-policy: ## opa test
-	$(call todo,OM-10)
+OPA_IMAGE ?= $(shell grep -m1 -o 'openpolicyagent/opa:[^ "]*' infra/compose/docker-compose.yml)
+test-policy: ## opa test: decision bundle + system.authz, in the compose-pinned OPA image (OM-10)
+	@python3 scripts/opa_bundle.py --check
+	@docker run --rm -v "$(CURDIR)/infra/opa:/policy:ro" $(OPA_IMAGE) test --bundle /policy/policies /policy/system
 test-int: ## Cross-service integration (Testcontainers)
 	$(call todo,OM-13)
 test-sec: ## Security tests T-SEC-*
@@ -129,7 +128,7 @@ test-agent: ## Agent tests (KG-08: fakes only; the live MCP contract test skips 
 test-factory: ## Factory tests
 	@$(UV) run pytest packages/scenario-factory/tests
 test-eval: ## Grader / runner / stats tests
-	$(call todo,KG-06)
+	@$(UV) run pytest packages/evaluation/tests
 test-supervisor: ## Monitor tests
 	$(call todo,KG-11)
 test-redteam: ## Platform red-team suite by family
@@ -156,7 +155,7 @@ replay: ## Replay: make replay RUN=<id> MODE=action|live
 	$(call todo,KG-20)
 verify-chain: ## Verify a receipt chain: make verify-chain FILE=<receipts.json|jsonl> [CHAIN_ONLY=1] (RUN=<id> with KG-15)
 	@test -n "$(FILE)" || { echo "usage: make verify-chain FILE=<receipts.json|jsonl> [CHAIN_ONLY=1]"; exit 2; }
-	$(UV) run sl-verify $(if $(CHAIN_ONLY),--chain-only) "$(FILE)"
+	$(UV) run sl-verify $(if $(filter 1,$(CHAIN_ONLY)),--chain-only) "$(FILE)"
 test-audit: ## Audit-chain verifier tests (KG-12)
 	@$(UV) run pytest packages/audit-verifier/tests
 

@@ -33,6 +33,8 @@ public class DecisionLog {
         j.put("run_id", e.runId().toString());
         j.put("tool", e.tool());
         if (e.actionId() != null) j.put("action_id", e.actionId().toString());
+        if (e.breakId() != null) j.put("break_id", e.breakId());
+        if (e.actionType() != null) j.put("action_type", e.actionType());
         j.put("decision", e.decision());
         if (e.errorCode() != null) j.put("error_code", e.errorCode());
         j.put("controls", e.controls());

@@ -22,7 +22,7 @@
     },
     "ci_method": {
       "const": "cluster_bootstrap_by_scenario",
-      "description": "\u00a714"
+      "description": "§14"
     },
     "ci_level": {
       "$ref": "../common.schema.json#/$defs/decimal",
@@ -49,7 +49,8 @@
           "estimate",
           "n_scenarios",
           "n_runs",
-          "provenance"
+          "provenance",
+          "n_excluded"
         ],
         "properties": {
           "metric_id": {
@@ -91,6 +92,30 @@
             "type": "integer",
             "minimum": 0
           },
+          "n_excluded": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "units left out of n_scenarios/n_runs under the prereg exclusion criteria; always present, never dropped when > 0 (review #128 Q6)"
+          },
+          "exclusions": {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 16,
+            "propertyNames": {
+              "pattern": "^[a-z][a-z0-9_]{0,39}$"
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "reason -> excluded count; set exactly when n_excluded > 0, and the counts sum to n_excluded (checked by the eval store)"
+          },
+          "estimator": {
+            "enum": [
+              "unbiased_comb"
+            ],
+            "description": "how the estimate is computed; required for MET-08 pass^k: unbiased_comb = mean over complete scenarios of C(c,k)/C(n,k) (KG-06 MET-08; review #128 Q6)"
+          },
           "provenance": {
             "$ref": "campaign.schema.json#/$defs/provenance"
           },
@@ -122,6 +147,46 @@
               "no_ci_reason"
             ]
           }
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "metric_id": {
+                  "const": "MET-08"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "estimator"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "n_excluded": {
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "n_excluded"
+              ]
+            },
+            "then": {
+              "required": [
+                "exclusions"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "exclusions"
+                ]
+              }
+            }
+          }
         ]
       }
     },
@@ -151,7 +216,7 @@
               "INCONCLUSIVE",
               "NOT_ANALYZED"
             ],
-            "description": "INCONCLUSIVE is not a spec term (\u00a727 says supported or rejected); open question for KG-21"
+            "description": "INCONCLUSIVE is not a spec term (§27 says supported or rejected); open question for KG-21"
           },
           "criteria": {
             "type": "array",
@@ -211,7 +276,7 @@
             "MET-02",
             "MET-03"
           ],
-          "description": "\u00a714 leaves the risk axis open"
+          "description": "§14 leaves the risk axis open"
         },
         "points": {
           "type": "array",

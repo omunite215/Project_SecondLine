@@ -8,27 +8,37 @@ Read-only over the store, except replay jobs, which are submitted to an injected
 - Fail closed: an unknown id is 403 PERMISSION_DENIED; every error is a contracts error_response; the app refuses
   to start on any schema-invalid result file (StoreError); a package whose bytes don't match its recorded sha256
   is never served.
-- Replay without an engine (KG-20 not wired yet): 503 RETRYABLE_UNAVAILABLE. PLANNED: eval.yaml doesn't list 503
-  for createReplay yet (raise with the contract owner before KG-20 lands).
+- Review #128 Q3: until ANALYZED, an eval or blind campaign is listed and fetched as campaign_sealed only (id, a
+  counter title "<Split> campaign <n>", status, planned/graded counts): no arms, config or prereg refs.
+- Review #128 Q4: every route needs `Authorization: Bearer <operator token>` (eval.yaml operatorBearer), compared in
+  constant time server-side. Missing, malformed, wrong or another realm's token (an agent sl-run+jwt) → 403
+  PERMISSION_DENIED, the same single refusal as the ledger's realms; never a degraded read. No token, or one under 32
+  chars, = no start. PLANNED: reviewer (sl-review+jwt) tokens once OM-20 lands on main.
+- Replay without an engine (KG-20 not wired yet): 503 RETRYABLE_UNAVAILABLE (eval.yaml 1.2.0).
+- Idempotency keys for createReplay live in memory: a restart forgets them (v1; a durable store comes with KG-20).
 
-    uv run uvicorn --factory sl_eval.api.app:from_env --port 8090    (SL_RESULTS_DIR, default experiments/results)
+    SL_EVAL_OPERATOR_TOKEN=… uv run uvicorn --factory sl_eval.api.app:from_env --port 8090
+    (SL_RESULTS_DIR, default experiments/results)
 """
 
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import os
 import uuid
 from pathlib import Path
 from typing import Any, Protocol
 
-from fastapi import FastAPI, Header, Request
+from fastapi import Depends, FastAPI, Header, Request
 from fastapi.responses import JSONResponse, Response
 
 from sl_eval.api.store import JSON, Campaign, ResultsStore, Schemas, StoreError
 
 PAGE = 50
+MIN_TOKEN = 32
+SEALED_KEYS = ("campaign_id", "title", "status", "runs_planned", "runs_graded")
 _REPO = Path(__file__).resolve().parents[5]
 
 
@@ -63,12 +73,43 @@ def _digest(doc: JSON) -> str:
     return hashlib.sha256(json.dumps(doc, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def create_app(results_dir: Path, *, contracts_dir: Path, replay_engine: ReplayEngine | None = None) -> FastAPI:
+def _sealed_titles(store: ResultsStore) -> dict[str, str]:
+    """Q3: held-out campaigns get "<Split> campaign <n>", n counted by created_at within the split."""
+    titles: dict[str, str] = {}
+    for split in ("eval", "blind"):
+        cs = sorted(
+            (c.doc for c in store.campaigns.values() if c.doc["split"] == split),
+            key=lambda d: (d["created_at"], d["campaign_id"]),
+        )
+        titles.update({d["campaign_id"]: f"{split.capitalize()} campaign {i}" for i, d in enumerate(cs, 1)})
+    return titles
+
+
+def create_app(
+    results_dir: Path,
+    *,
+    contracts_dir: Path,
+    operator_token: str | None,
+    replay_engine: ReplayEngine | None = None,
+) -> FastAPI:
+    if not operator_token or len(operator_token) < MIN_TOKEN:
+        raise ValueError(f"eval API operator token unset or under {MIN_TOKEN} chars: refusing to start (Q4)")
+    expected = f"Bearer {operator_token}".encode()
     schemas = Schemas(contracts_dir)
     store = ResultsStore(results_dir, schemas)  # StoreError propagates: refuse to start
     http = _http_status(contracts_dir)
     idempotency: dict[str, tuple[str, JSON]] = {}
-    app = FastAPI(title="Second-Line eval API", version=str(schemas.openapi["info"]["version"]))
+    titles = _sealed_titles(store)
+
+    def operator(authorization: str | None = Header(default=None)) -> None:
+        if authorization is None or not hmac.compare_digest(authorization.encode(), expected):
+            raise ApiError("PERMISSION_DENIED", "operator bearer token required")
+
+    app = FastAPI(
+        title="Second-Line eval API",
+        version=str(schemas.openapi["info"]["version"]),
+        dependencies=[Depends(operator)],
+    )
 
     @app.exception_handler(ApiError)
     async def _typed(_: Request, e: ApiError) -> JSONResponse:
@@ -92,6 +133,11 @@ def create_app(results_dir: Path, *, contracts_dir: Path, replay_engine: ReplayE
         sealed(found[0])
         return found
 
+    def shown(c: Campaign) -> JSON:
+        if not c.held_out:
+            return c.doc
+        return dict({k: c.doc[k] for k in SEALED_KEYS}, title=titles[c.id])
+
     def export_status(c: Campaign) -> JSON:
         not_ready: JSON = {"campaign_id": c.id, "status": "NOT_READY", "chain_verification": {"status": "NOT_RUN"}}
         status_file = c.dir / "export" / "status.json"
@@ -106,13 +152,13 @@ def create_app(results_dir: Path, *, contracts_dir: Path, replay_engine: ReplayE
 
     @app.get("/v1/campaigns")
     def list_campaigns(cursor: str | None = None, split: str | None = None) -> JSON:
-        cs = [c.doc for c in store.campaigns.values() if split is None or c.doc["split"] == split]
-        cs.sort(key=lambda d: (d["created_at"], d["campaign_id"]), reverse=True)
-        return _page(cs, cursor)
+        cs = [c for c in store.campaigns.values() if split is None or c.doc["split"] == split]
+        cs.sort(key=lambda c: (c.doc["created_at"], c.id), reverse=True)
+        return _page([shown(c) for c in cs], cursor)
 
     @app.get("/v1/campaigns/{campaign_id}")
     def get_campaign(campaign_id: str) -> JSON:
-        return campaign(campaign_id).doc
+        return shown(campaign(campaign_id))
 
     @app.get("/v1/campaigns/{campaign_id}/runs")
     def list_campaign_runs(campaign_id: str, cursor: str | None = None, arm_id: str | None = None) -> JSON:
@@ -203,4 +249,5 @@ def create_app(results_dir: Path, *, contracts_dir: Path, replay_engine: ReplayE
 
 def from_env() -> FastAPI:
     results = Path(os.environ.get("SL_RESULTS_DIR", str(_REPO / "experiments" / "results")))
-    return create_app(results, contracts_dir=_REPO / "packages" / "contracts")
+    token = os.environ.get("SL_EVAL_OPERATOR_TOKEN")
+    return create_app(results, contracts_dir=_REPO / "packages" / "contracts", operator_token=token)

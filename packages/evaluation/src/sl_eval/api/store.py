@@ -113,6 +113,9 @@ def load_campaign(d: Path, schemas: Schemas) -> tuple[Campaign, dict[str, JSON]]
     if (d / "metrics_report.json").exists():
         c.metrics = _read_json(d / "metrics_report.json")
         schemas.check("eval/metrics_report.schema.json", c.metrics, f"{d.name}/metrics_report.json")
+        for m in c.metrics["metrics"]:  # Q6: the reasons account for every excluded unit (not expressible in schema)
+            if sum(m.get("exclusions", {}).values()) != m["n_excluded"]:
+                raise StoreError(f"{d.name}/metrics_report.json: {m['metric_id']} exclusions don't sum to n_excluded")
     replays: dict[str, JSON] = {}
     for r in sorted((d / "replays").glob("*.json")):
         job = _read_json(r)

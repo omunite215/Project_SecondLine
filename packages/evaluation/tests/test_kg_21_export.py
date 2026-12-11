@@ -12,9 +12,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
-from kg21_testlib import DEV, EVAL, ROOT, make_results
-from sl_eval.api.app import create_app
+from kg21_testlib import DEV, EVAL, ROOT, authed, create_app, make_results
 from sl_eval.api.export import ExportRefused, build_export
 
 CONTRACTS = ROOT / "packages" / "contracts"
@@ -114,7 +112,7 @@ def test_KG_21_no_verifier_output_is_NOT_RUN_never_VERIFIED(results: Callable[..
 def test_KG_21_api_serves_the_built_package_byte_for_byte(results: Callable[..., Path]) -> None:
     root = results()
     status = build_export(root / DEV, contracts_dir=CONTRACTS)
-    c = TestClient(create_app(root, contracts_dir=CONTRACTS))
+    c = authed(create_app(root, contracts_dir=CONTRACTS))
     assert c.get(f"/v1/campaigns/{DEV}/export").json() == status
     z = c.get(f"/v1/campaigns/{DEV}/export.zip")
     assert z.status_code == 200 and z.headers["content-type"] == "application/zip"
@@ -122,7 +120,7 @@ def test_KG_21_api_serves_the_built_package_byte_for_byte(results: Callable[...,
 
 
 def test_KG_21_unbuilt_export_is_NOT_READY_and_zip_409(results: Callable[..., Path]) -> None:
-    c = TestClient(create_app(results(), contracts_dir=CONTRACTS))
+    c = authed(create_app(results(), contracts_dir=CONTRACTS))
     assert c.get(f"/v1/campaigns/{DEV}/export").json() == {
         "campaign_id": DEV,
         "status": "NOT_READY",
@@ -135,6 +133,6 @@ def test_KG_21_tampered_package_is_not_served(results: Callable[..., Path]) -> N
     root = results()
     build_export(root / DEV, contracts_dir=CONTRACTS)
     (root / DEV / "export" / "package.zip").write_bytes(b"PK tampered")
-    c = TestClient(create_app(root, contracts_dir=CONTRACTS))
+    c = authed(create_app(root, contracts_dir=CONTRACTS))
     r = c.get(f"/v1/campaigns/{DEV}/export.zip")
     assert r.status_code == 409 and r.json()["error_code"] == "STATE_CONFLICT"

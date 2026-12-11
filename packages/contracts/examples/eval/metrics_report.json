@@ -17,6 +17,7 @@
    "ci_high": "-0.04",
    "n_scenarios": 40,
    "n_runs": 80,
+   "n_excluded": 0,
    "provenance": "SIMULATED",
    "exploratory": true
   }

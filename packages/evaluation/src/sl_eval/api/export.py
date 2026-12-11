@@ -33,9 +33,20 @@ TRUTH_KEYS = (
     "expected_state_delta",
     "required_evidence_ids",
 )
-# Bare words, any case, any file type (JSON, YAML, markdown tables, prose): a false positive refuses the export,
-# which is the safe side; a miss would ship truth to the console (golden rule 4).
-_LEAK = re.compile(rb"SLCANARY-|\b(?:" + b"|".join(k.encode() for k in TRUTH_KEYS) + rb")\b", re.IGNORECASE)
+# Any case, any file type (JSON, YAML, markdown tables, prose), and any spelling of a key: snake, kebab or camel case,
+# with a prefix or suffix (`root_cause_label`, `rootCause`, `x-truth-ref`; review #128). Words may be joined by `_`,
+# `-` or nothing, not by spaces, so prose like "root cause analysis" in limitations.md is allowed. A false positive
+# refuses the export, which is the safe side; a miss would ship truth to the console (golden rule 4).
+_LEAK = re.compile(
+    rb"SLCANARY-|" + b"|".join(rb"[_-]?".join(w.encode() for w in k.split("_")) for k in TRUTH_KEYS), re.IGNORECASE
+)
+
+
+def leaks(data: bytes) -> bool:
+    """True when data carries a hidden-truth key (any spelling) or a canary."""
+    return _LEAK.search(data) is not None
+
+
 _EPOCH = (1980, 1, 1, 0, 0, 0)
 OUT = "export"
 CHAIN = "package/receipts/chain_verification.json"
@@ -55,7 +66,7 @@ def _inputs(d: Path) -> list[tuple[str, bytes]]:
     for p in files:
         rel = p.relative_to(d).as_posix()
         data = p.read_bytes()
-        if _LEAK.search(data):
+        if leaks(data):
             raise ExportRefused(f"{rel}: carries a hidden-truth key or canary (golden rule 4)")
         out.append((rel, data))
     return sorted(out)

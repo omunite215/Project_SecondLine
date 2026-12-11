@@ -11,9 +11,8 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator
-from kg21_testlib import DEV, EVAL, ROOT, RUN, example, make_results
+from kg21_testlib import DEV, EVAL, ROOT, RUN, authed, create_app, example, make_results
 from referencing import Registry, Resource
-from sl_eval.api.app import create_app
 from sl_eval.api.store import StoreError
 
 CONTRACTS = ROOT / "packages" / "contracts"
@@ -69,7 +68,7 @@ class Engine:
 
 @pytest.fixture
 def client(results: Callable[..., Path]) -> TestClient:
-    return TestClient(create_app(results(), contracts_dir=CONTRACTS, replay_engine=Engine()))
+    return authed(create_app(results(), contracts_dir=CONTRACTS, replay_engine=Engine()))
 
 
 def test_KG_21_serves_every_eval_yaml_operation_but_createRun_REQ_015(client: TestClient) -> None:
@@ -110,7 +109,7 @@ def test_KG_21_runs_filter_by_arm_and_page_with_cursor(results: Callable[..., Pa
         run = dict(example("campaign_run"), run_id=f"3f2e1d0c-4b5a-4968-8776-{i:012d}", replicate=i)
         lines.append(json.dumps(run) + "\n")
     (root / DEV / "runs.jsonl").write_text("".join(lines))
-    c = TestClient(create_app(root, contracts_dir=CONTRACTS))
+    c = authed(create_app(root, contracts_dir=CONTRACTS))
     first = c.get(f"/v1/campaigns/{DEV}/runs").json()
     assert len(first["items"]) == 50 and first["next_cursor"]
     second = c.get(f"/v1/campaigns/{DEV}/runs", params={"cursor": first["next_cursor"]}).json()
@@ -140,7 +139,7 @@ def test_KG_21_eval_export_NOT_READY_until_ANALYZED_golden_rule_5(client: TestCl
 
 
 def test_KG_21_eval_campaign_served_once_ANALYZED(results: Callable[..., Path]) -> None:
-    c = TestClient(create_app(results(eval_status="ANALYZED"), contracts_dir=CONTRACTS))
+    c = authed(create_app(results(eval_status="ANALYZED"), contracts_dir=CONTRACTS))
     assert c.get(f"/v1/campaigns/{EVAL}/runs").status_code == 200
 
 
@@ -167,7 +166,7 @@ def test_KG_21_dev_metrics_409_until_ANALYZED(results: Callable[..., Path]) -> N
     root = results()
     camp = json.loads((root / DEV / "campaign.json").read_text())
     (root / DEV / "campaign.json").write_text(json.dumps(dict(camp, status="COMPLETE")))
-    c = TestClient(create_app(root, contracts_dir=CONTRACTS))
+    c = authed(create_app(root, contracts_dir=CONTRACTS))
     assert c.get(f"/v1/campaigns/{DEV}/metrics").status_code == 409
     assert c.get(f"/v1/campaigns/{DEV}/runs").status_code == 200  # dev runs are served while not ANALYZED
 
@@ -183,7 +182,7 @@ def test_KG_21_schema_invalid_result_file_refuses_to_start(results: Callable[...
 
 def test_KG_21_replay_post_delegates_to_engine_and_is_idempotent(results: Callable[..., Path]) -> None:
     engine = Engine()
-    c = TestClient(create_app(results(), contracts_dir=CONTRACTS, replay_engine=engine))
+    c = authed(create_app(results(), contracts_dir=CONTRACTS, replay_engine=engine))
     req = example("replay_request_action")
     first = c.post("/v1/replays", json=req, headers={"Idempotency-Key": "key-00001"})
     assert first.status_code == 202, first.text
@@ -203,7 +202,7 @@ def test_KG_21_replay_post_rejects_invalid_request_422(client: TestClient) -> No
 
 
 def test_KG_21_replay_post_without_engine_is_typed_unavailable(results: Callable[..., Path]) -> None:
-    c = TestClient(create_app(results(), contracts_dir=CONTRACTS))  # KG-20 not wired: PLANNED
+    c = authed(create_app(results(), contracts_dir=CONTRACTS))  # KG-20 not wired: PLANNED
     r = c.post("/v1/replays", json=example("replay_request_action"), headers={"Idempotency-Key": "key-00003"})
     assert r.status_code == 503 and r.json()["error_code"] == "RETRYABLE_UNAVAILABLE"
 
@@ -217,5 +216,5 @@ def test_KG_21_replay_stored_under_held_out_campaign_is_sealed_golden_rule_5(res
     )
     (root / EVAL / "replays").mkdir()
     (root / EVAL / "replays" / f"{job['replay_id']}.json").write_text(json.dumps(job))
-    r = TestClient(create_app(root, contracts_dir=CONTRACTS)).get(f"/v1/replays/{job['replay_id']}")
+    r = authed(create_app(root, contracts_dir=CONTRACTS)).get(f"/v1/replays/{job['replay_id']}")
     assert r.status_code == 409 and r.json()["error_code"] == "STATE_CONFLICT", r.text

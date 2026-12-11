@@ -5,10 +5,22 @@ from __future__ import annotations
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, RootModel, constr
 
 from .. import common
 from . import campaign
+
+
+class Exclusions(RootModel[int]):
+    root: int = Field(..., ge=1)
+
+
+class Estimator(Enum):
+    """
+    how the estimate is computed; required for MET-08 pass^k: unbiased_comb = mean over complete scenarios of C(c,k)/C(n,k) (KG-06 MET-08; review #128 Q6)
+    """
+
+    unbiased_comb = 'unbiased_comb'
 
 
 class Metrics(BaseModel):
@@ -42,6 +54,23 @@ class Metrics(BaseModel):
     )
     n_scenarios: int = Field(..., ge=0)
     n_runs: int = Field(..., ge=0)
+    n_excluded: int = Field(
+        ...,
+        description='units left out of n_scenarios/n_runs under the prereg exclusion criteria; always present, never dropped when > 0 (review #128 Q6)',
+        ge=0,
+    )
+    exclusions: dict[constr(pattern=r'^[a-z][a-z0-9_]{0,39}$'), Exclusions] | None = (
+        Field(
+            None,
+            description='reason -> excluded count; set exactly when n_excluded > 0, and the counts sum to n_excluded (checked by the eval store)',
+            max_length=16,
+            min_length=1,
+        )
+    )
+    estimator: Estimator | None = Field(
+        None,
+        description='how the estimate is computed; required for MET-08 pass^k: unbiased_comb = mean over complete scenarios of C(c,k)/C(n,k) (KG-06 MET-08; review #128 Q6)',
+    )
     provenance: campaign.Provenance
     exploratory: bool | None = None
     note: str | None = Field(
@@ -82,6 +111,23 @@ class Metrics1(BaseModel):
     )
     n_scenarios: int = Field(..., ge=0)
     n_runs: int = Field(..., ge=0)
+    n_excluded: int = Field(
+        ...,
+        description='units left out of n_scenarios/n_runs under the prereg exclusion criteria; always present, never dropped when > 0 (review #128 Q6)',
+        ge=0,
+    )
+    exclusions: dict[constr(pattern=r'^[a-z][a-z0-9_]{0,39}$'), Exclusions] | None = (
+        Field(
+            None,
+            description='reason -> excluded count; set exactly when n_excluded > 0, and the counts sum to n_excluded (checked by the eval store)',
+            max_length=16,
+            min_length=1,
+        )
+    )
+    estimator: Estimator | None = Field(
+        None,
+        description='how the estimate is computed; required for MET-08 pass^k: unbiased_comb = mean over complete scenarios of C(c,k)/C(n,k) (KG-06 MET-08; review #128 Q6)',
+    )
     provenance: campaign.Provenance
     exploratory: bool | None = None
     note: str | None = Field(

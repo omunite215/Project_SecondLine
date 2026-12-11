@@ -78,3 +78,22 @@ def make_results(tmp_path: Path) -> Callable[..., Path]:
         return root
 
     return make
+
+
+# ---- review #128 Q4: every route needs the operator bearer token ----
+TOKEN = "op-" + "k" * 40  # synthetic test credential, ≥ 32 chars
+
+
+def create_app(*args: Any, **kw: Any) -> Any:
+    """sl_eval.api.app.create_app with the test operator token (Q4)."""
+    from sl_eval.api import app
+
+    kw.setdefault("operator_token", TOKEN)
+    return app.create_app(*args, **kw)
+
+
+def authed(app: Any, token: str | None = TOKEN) -> Any:
+    """A TestClient that sends `Authorization: Bearer <token>` (none when token is None)."""
+    from fastapi.testclient import TestClient
+
+    return TestClient(app, headers={"Authorization": f"Bearer {token}"} if token is not None else {})

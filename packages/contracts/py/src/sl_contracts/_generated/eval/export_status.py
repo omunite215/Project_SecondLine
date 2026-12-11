@@ -24,7 +24,7 @@ class File(BaseModel):
     sha256: common.Sha256Ref
 
 
-class Status3(Enum):
+class Status4(Enum):
     VERIFIED = 'VERIFIED'
     FAILED = 'FAILED'
     NOT_RUN = 'NOT_RUN'
@@ -34,7 +34,7 @@ class ChainVerification(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    status: Status3
+    status: Status4
     verifier_version: str | None = Field(None, max_length=64)
     checked_at: common.UtcTimestamp | None = None
     runs_verified: int | None = Field(None, ge=0)

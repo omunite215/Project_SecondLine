@@ -1,12 +1,18 @@
 openapi: 3.1.0
 info:
   title: Second-Line eval API
-  version: 1.1.0
+  version: 1.2.0
   description: >-
     Runner/grader side; serves graded outcomes only, after grading (ADR-015). Never returns hidden-oracle
     documents or labels. Error codes from errors.json. 1.0.0 = SH-02 skeleton (runs, grade). 1.1.0 = OM-22 DRAFT
     for KG-21 (§17 §21): campaigns, metrics with CIs + H1-H3 status, replay jobs (ADR-007 two modes) and the
     validation export. Draft until Kunal approves; the console builds against a mock of it meanwhile.
+    1.2.0 = KG-21 review #128 (Kunal's #108 answers): Q3 an eval/blind campaign is served as campaign_sealed until
+    ANALYZED; Q4 every operation needs the operator bearer token (no token, a wrong one or another realm's, e.g. an
+    agent sl-run+jwt, is 403 PERMISSION_DENIED, the single refusal the ledger realms use; reviewer tokens PLANNED);
+    Q6 metrics carry n_excluded (+ exclusions by reason) and MET-08 names its estimator; createReplay lists 503.
+security:
+  - operatorBearer: []
 servers:
   - url: http://localhost:8090
 paths:
@@ -64,6 +70,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Grade'
+        '403':
+          $ref: '#/components/responses/Error'  # PERMISSION_DENIED: no operator token, or unknown run (fail closed)
         '409':
           $ref: '#/components/responses/Error'  # STATE_CONFLICT: not yet GRADED, or eval/blind campaign not ANALYZED
   /v1/campaigns:
@@ -80,7 +88,7 @@ paths:
       operationId: getCampaign
       parameters: [{$ref: '#/components/parameters/CampaignId'}]
       responses:
-        '200': {description: campaign, content: {application/json: {schema: {$ref: '../eval/campaign.schema.json'}}}}
+        '200': {description: 'campaign; an eval/blind one before ANALYZED is sealed (golden rule 5)', content: {application/json: {schema: {oneOf: [{$ref: '../eval/campaign.schema.json'}, {$ref: '../eval/campaign_sealed.schema.json'}]}}}}
         '403': {$ref: '#/components/responses/Error'}  # PERMISSION_DENIED: unknown (fail closed)
   /v1/campaigns/{campaign_id}/runs:
     get:
@@ -142,6 +150,7 @@ paths:
         '403': {$ref: '#/components/responses/Error'}
         '409': {$ref: '#/components/responses/Error'}  # IDEMPOTENCY_CONFLICT, or STATE_CONFLICT: source not GRADED
         '422': {$ref: '#/components/responses/Error'}  # DOMAIN_INVALID
+        '503': {$ref: '#/components/responses/Error'}  # RETRYABLE_UNAVAILABLE: replay engine (KG-20) not configured or returned an invalid job
   /v1/replays/{replay_id}:
     get:
       operationId: getReplay
@@ -183,13 +192,15 @@ components:
         application/json:
           schema:
             $ref: '../error_response.schema.json'  # shared shape (error_code from errors.json); was an inline {code, message}
+  securitySchemes:
+    operatorBearer: {type: http, scheme: bearer}
   schemas:
     CampaignPage:
       type: object
       additionalProperties: false
       required: [items, next_cursor]
       properties:
-        items: {type: array, items: {$ref: '../eval/campaign.schema.json'}}
+        items: {type: array, items: {oneOf: [{$ref: '../eval/campaign.schema.json'}, {$ref: '../eval/campaign_sealed.schema.json'}]}}
         next_cursor: {type: [string, 'null'], pattern: '^[A-Za-z0-9_-]{1,200}$'}
     CampaignRunPage:
       type: object

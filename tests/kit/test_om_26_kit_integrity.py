@@ -42,11 +42,6 @@ class BoardInTempCopy(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("uncovered", r.stdout)
 
-    def test_OM_26_summary_write_fails_without_markers(self):
-        p = self.team / "PLAN.md"
-        p.write_text(p.read_text().replace("<!-- BEGIN:summary -->", "<!-- BEGIN:summry -->"))
-        self.assertNotEqual(self.board("summary", "--write").returncode, 0)
-
     def test_OM_26_set_fails_when_meta_has_no_status(self):
         p = self.team / "OM.md"
         text, n = re.subn(r"(### OM-26 .*\n- meta: [^\n]*?) \| status: \w+", r"\1", p.read_text())

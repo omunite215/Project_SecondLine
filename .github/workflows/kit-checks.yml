@@ -23,11 +23,10 @@ jobs:
         run: python3 scripts/board.py check
       - name: Skills manifest + card skill references
         run: python3 scripts/skills.py lint
-      - name: Generated docs up to date
+      - name: Generated docs build (not committed; board-check is the coverage gate)
         run: |
           python3 scripts/board.py trace --write
           python3 scripts/board.py summary --write
-          git diff --exit-code -- docs/team/TRACEABILITY.md docs/team/PLAN.md || (echo "run: make trace" && exit 1)
       - name: Kit guardrail + integrity tests (OM-25, OM-26)
         run: |
           python3 -m unittest discover -s tests/security -p 'test_*.py'

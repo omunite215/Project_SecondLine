@@ -53,3 +53,4 @@ services/agent/.claude/skills/langgraph-*/
 # Generated board docs: `make trace` (OM-26 follow-up; a committed copy conflicted on every open PR)
 docs/team/TRACEABILITY.md
 docs/team/SUMMARY.md
+/results/

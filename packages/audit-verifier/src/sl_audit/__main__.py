@@ -1,20 +1,36 @@
-"""`sl-verify [--chain-only] <receipts.json | receipts.jsonl>`: prints one JSON verdict.
+"""`sl-verify <receipts.json|.jsonl> [--keys K] [--checkpoints C [--anchor sha256:...]] [--chain-only]
+[--allow-test-key]`: prints one JSON verdict.
 
-Exit 0: the chain is intact (ok, `verified: chain_only`, with the stated limitations). Exit 1: tampering, malformed
-input, or signature fields that this version can't check (UNVERIFIED_SIGNATURES; pass --chain-only to accept a
-chain-only result for a signed chain). The verdict names the first bad index. Exit 2: usage error or unreadable file.
+Exit 0: verified to the level stated in `verified` (`chain_only` or `checkpointed`), with its `limitation(s)`.
+Exit 1: tampering, malformed input, an untrusted key, a bad signature, a checkpoint the chain doesn't reach, an anchor
+mismatch, or signature fields with no key list to check them (UNVERIFIED_SIGNATURES; --chain-only accepts that).
+Exit 2: usage error, unreadable file, or an unusable key list.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
 
-from sl_audit.chain import CLAIM, SIGNATURE_CLAIM, SIGNATURES_NOT_CHECKED, UNVERIFIED_SIGNATURES, verify_chain
+from sl_audit.chain import CLAIM, PATTERNS, SIGNATURE_CLAIM, SIGNATURES_NOT_CHECKED, UNVERIFIED_SIGNATURES
 from sl_audit.jcs import JcsError, parse
+from sl_audit.signed import KeyList, KeyListError, file_digest
+from sl_audit.verify import AFTER_LAST_CHECKPOINT, NOT_ANCHORED, UsageError, verify
+
+CHECKPOINT_CLAIM = (
+    "Tamper-evident up to the last checkpoint ({n} receipts): an edit, removal, reorder or dropped tail before it is "
+    "detected, unless the attacker also holds the signing key."
+)
+ANCHORED_CLAIM = " The checkpoint file matches the externally committed digest, so even a key holder can't rewrite it."
+NOT_ANCHORED_CLAIM = (
+    " No anchor digest was given: someone holding the signing key could have re-signed the checkpoints (ADR-018 A4)."
+)
+AFTER_CLAIM = " Receipts after the last checkpoint are covered only by hashes and links."
+TEST_KEY_CLAIM = " A published TEST key was accepted (--allow-test-key): this verdict carries no real assurance."
 
 
 class LineError(JcsError):
@@ -38,7 +54,20 @@ def _load(path: Path) -> Any:
     return out
 
 
-def main(argv: list[str] | None = None) -> int:
+def _claim(verdict: dict[str, Any], test_key: bool) -> str:
+    if verdict.get("verified") == "checkpointed":
+        text = CHECKPOINT_CLAIM.format(n=verdict["checkpointed_receipts"])
+        text += ANCHORED_CLAIM if verdict["anchored"] else ""
+        text += NOT_ANCHORED_CLAIM if NOT_ANCHORED in verdict["limitations"] else ""
+        text += AFTER_CLAIM if AFTER_LAST_CHECKPOINT in verdict["limitations"] else ""
+    else:
+        text = CLAIM
+        if verdict.get("reason") == UNVERIFIED_SIGNATURES or verdict.get("signatures") == SIGNATURES_NOT_CHECKED:
+            text += SIGNATURE_CLAIM
+    return text + (TEST_KEY_CLAIM if test_key else "")
+
+
+def _parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="sl-verify", description="Verify a Second-Line receipt chain (SH-08, ADR-018).")
     ap.add_argument(
         "receipts",
@@ -47,16 +76,51 @@ def main(argv: list[str] | None = None) -> int:
         "(the format is chosen by suffix only, so JSONL named .json is reported MALFORMED)",
     )
     ap.add_argument(
+        "--keys",
+        type=Path,
+        help="pinned public-key list (receipts/public_keys.schema.json); the only keys trusted for signatures",
+    )
+    ap.add_argument(
+        "--checkpoints",
+        type=Path,
+        help="the run's signed checkpoints (receipts/checkpoint_list.schema.json, e.g. from make export-receipts); "
+        "needs --keys",
+    )
+    ap.add_argument(
+        "--anchor",
+        help="sha256:<hex> of the checkpoint file as committed with the campaign results (ADR-018 anchor)",
+    )
+    ap.add_argument(
         "--chain-only",
         action="store_true",
-        help="accept a signed chain with only hashes and links checked: signatures are not checked in this version "
-        "(SH-08 part 2), so without this flag any signature field gives UNVERIFIED_SIGNATURES and exit 1",
+        help="accept a signed chain without a key list, checking only hashes and links "
+        "(otherwise any signature field without --keys gives UNVERIFIED_SIGNATURES and exit 1)",
     )
-    args = ap.parse_args(argv)
+    ap.add_argument(
+        "--allow-test-key",
+        action="store_true",
+        help="trust key ids containing -test- (the published SH-08 key). For tests and the demo only; the verdict "
+        "then says it carries no real assurance",
+    )
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    if args.anchor is not None and re.fullmatch(PATTERNS["sha256"], args.anchor) is None:
+        print("sl-verify: --anchor must be sha256:<64 hex>", file=sys.stderr)
+        return 2
     try:
         receipts = _load(args.receipts)
+        keys = None
+        if args.keys is not None:
+            keys = KeyList(parse(args.keys.read_text(encoding="utf-8")), allow_test_keys=args.allow_test_key)
+        cp_bytes = args.checkpoints.read_bytes() if args.checkpoints else None
     except OSError as e:
-        print(f"sl-verify: cannot read {args.receipts}: {e.strerror}", file=sys.stderr)
+        print(f"sl-verify: cannot read {e.filename}: {e.strerror}", file=sys.stderr)
+        return 2
+    except KeyListError as e:
+        print(f"sl-verify: unusable key list: {e}", file=sys.stderr)
         return 2
     except (JcsError, UnicodeDecodeError) as e:
         out: dict[str, Any] = {"ok": False, "reason": "MALFORMED", "index": 0, "detail": f"unparseable input: {e}"}
@@ -64,14 +128,36 @@ def main(argv: list[str] | None = None) -> int:
             out.update(index=e.index, line=e.line)
         print(json.dumps({**out, "claim": CLAIM}, indent=1))
         return 1
-    verdict = verify_chain(receipts, chain_only=args.chain_only)
+
+    checkpoints: Any = None
+    digest = None
+    if cp_bytes is not None:
+        digest = file_digest(cp_bytes)
+        try:
+            checkpoints = parse(cp_bytes.decode("utf-8"))
+        except (JcsError, UnicodeDecodeError) as e:
+            out = {"ok": False, "reason": "MALFORMED", "checkpoint_index": 0, "detail": f"unparseable checkpoints: {e}"}
+            print(json.dumps({**out, "claim": CLAIM}, indent=1))
+            return 1
+    try:
+        verdict = verify(
+            receipts,
+            keys=keys,
+            checkpoints=checkpoints,
+            checkpoint_file_digest=digest,
+            anchor=args.anchor,
+            chain_only=args.chain_only,
+        )
+    except UsageError as e:
+        print(f"sl-verify: {e}", file=sys.stderr)
+        return 2
     count = len(receipts) if isinstance(receipts, list) else 0
     out = {**verdict, "receipts": count}
     if verdict["ok"]:
-        out["head_receipt_hash"] = receipts[-1]["receipt_hash"]  # what a part-2 checkpoint is compared against
-    signed = verdict.get("reason") == UNVERIFIED_SIGNATURES or verdict.get("signatures") == SIGNATURES_NOT_CHECKED
-    claim = CLAIM + (SIGNATURE_CLAIM if signed else "")
-    print(json.dumps({**out, "claim": claim}, indent=1))
+        out["head_receipt_hash"] = receipts[-1]["receipt_hash"]
+        if digest is not None:
+            out["checkpoint_file_sha256"] = digest  # what the run manifest records and git commits (the anchor)
+    print(json.dumps({**out, "claim": _claim(verdict, args.allow_test_key)}, indent=1))
     return 0 if verdict["ok"] else 1
 
 

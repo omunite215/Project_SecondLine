@@ -1,0 +1,26 @@
+{
+ "x-validates": "eval/export_status.schema.json",
+ "campaign_id": "c0000000-0000-4000-8000-000000000001",
+ "status": "READY",
+ "package_sha256": "sha256:efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
+ "size_bytes": 48213,
+ "built_at": "2026-12-07T12:30:00Z",
+ "files": [
+  {
+   "path": "manifest.json",
+   "sha256": "sha256:abababababababababababababababababababababababababababababababab"
+  },
+  {
+   "path": "receipts/verifier_output.json",
+   "sha256": "sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+  }
+ ],
+ "chain_verification": {
+  "status": "VERIFIED",
+  "verifier_version": "0.1.0",
+  "checked_at": "2026-12-07T12:29:00Z",
+  "runs_verified": 120,
+  "runs_failed": 0,
+  "checkpoint_anchored": true
+ }
+}

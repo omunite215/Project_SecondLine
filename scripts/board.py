@@ -62,9 +62,12 @@ class Card:
     refs: set = field(default_factory=set)
     skills: list = field(default_factory=list)
     errors: list = field(default_factory=list)
+    owner: str = ""  # `owner: om|kg` meta token: a card reassigned without renumbering it (KG-21, 2026-12-10)
 
     @property
     def owners(self) -> list[str]:
+        if self.owner:
+            return [self.owner]
         return {"OM": ["om"], "KG": ["kg"], "SH": ["om", "kg"]}[self.id[:2]]
 
     def text(self, lines: list[str]) -> str:
@@ -111,10 +114,20 @@ def parse_est(val: str) -> float:
 
 
 def parse_meta(c: Card, meta: str) -> None:
-    for part in [p.strip() for p in meta.split("|")]:
+    parts = [p.strip() for p in meta.split("|")]
+    for part in parts:  # owner first: the estimate below is keyed by it, whatever the token order
+        if part.lower().startswith("owner:"):
+            who = norm_owner(part.split(":", 1)[1].strip())
+            if who in ("om", "kg") and not c.id.startswith("SH"):
+                c.owner = who
+            else:
+                c.errors.append(f"bad owner token '{part}' (om or kg, not on SH cards)")
+    for part in parts:
         if not part:
             continue
         low = part.lower()
+        if low.startswith("owner:"):
+            continue
         if part in PRIORITIES:
             c.priority = part
         elif part in MILESTONES:

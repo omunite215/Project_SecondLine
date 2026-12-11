@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://secondline.invalid/contracts/2/eval/campaign_sealed.schema.json",
+  "title": "EvalCampaignSealed (KG-21, review #128 Q3): an eval or blind campaign as listed before it is ANALYZED",
+  "description": "Golden rule 5: until ANALYZED a held-out campaign shows only its id, a counter title ('Eval campaign <n>' / 'Blind campaign <n>'), status and planned/graded counts. No arms, config, prereg or split-revealing refs.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "campaign_id",
+    "title",
+    "status",
+    "runs_planned",
+    "runs_graded"
+  ],
+  "properties": {
+    "campaign_id": {
+      "$ref": "../common.schema.json#/$defs/uuid"
+    },
+    "title": {
+      "type": "string",
+      "pattern": "^(Eval|Blind) campaign [1-9][0-9]{0,5}$"
+    },
+    "status": {
+      "enum": [
+        "PLANNED",
+        "RUNNING",
+        "COMPLETE",
+        "FAILED"
+      ]
+    },
+    "runs_planned": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "runs_graded": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

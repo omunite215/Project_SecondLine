@@ -147,13 +147,16 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 ## M-5 Product & hardening
 
 ### KG-21 · Eval API & validation export package
-- meta: P2 | M-5 | 1.5d | deps: KG-19, KG-20 | status: todo
+- meta: P2 | M-5 | 1.5d | deps: KG-19, KG-20 | owner: om | status: review
+- notes: owner: om since 2026-12-10 (Om's decision, to balance the remaining load). KG-12 and KG-14 stay with Kunal for independence.
 - refs: §17 §21 | REQ-015 REQ-011 REQ-014 | T-DOC-01 | MET-12
 - build: FastAPI sl_eval/api (publish openapi/eval.yaml): campaigns, metrics with CIs, per-run grades, replay jobs + diffs; export builder: manifests, receipts + verifier output, aggregates, datasheet, model cards, limitations → zip with checksums.
 - done: OM-22 renders it; identical inputs ⇒ identical export checksum.
+- evidence: packages/evaluation/tests/test_kg_21_{api,export}.py 43 passed (uv run pytest packages/evaluation/tests); identical inputs ⇒ identical checksum: test_KG_21_identical_inputs_identical_checksum_T_DOC_01 + byte-level zip invariants; golden rule 5 sealing + golden rule 4 export refusal tested; OM-22 renders it: PLANNED (console stack #107/#109 not on main; built against eval.yaml 1.1.0 from #108, byte-identical); KG-19/KG-20 outputs: built against the contract, real data PLANNED
 
 ### KG-22 · Datasheet, model cards, data governance
-- meta: P1 | M-5 | 2d | mcs=1d | deps: KG-04, KG-19 | status: todo
+- meta: P1 | M-5 | 2d | mcs=1d | deps: KG-04, KG-19 | owner: om | status: todo
+- notes: owner: om since 2026-12-10 (Om's decision, to balance the remaining load). KG-12 and KG-14 stay with Kunal for independence.
 - refs: §6 §21 | REQ-015 | T-DOC-01 | NFR-06
 - build: docs/datasheets/second-line-scenarios.md (Gebru et al. sections), docs/model-cards/<config>.md per tested config (Mitchell et al.), docs/data-governance.md (sources, licenses, hashes, synthetic-only scope, misuse cases, review status from SH-11).
 - done: every tested config has a card; datasheet hashes match the manifests.

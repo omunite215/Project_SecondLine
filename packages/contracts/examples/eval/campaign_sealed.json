@@ -1,0 +1,8 @@
+{
+ "x-validates": "eval/campaign_sealed.schema.json",
+ "campaign_id": "c0000000-0000-4000-8000-000000000003",
+ "title": "Blind campaign 1",
+ "status": "RUNNING",
+ "runs_planned": 80,
+ "runs_graded": 12
+}

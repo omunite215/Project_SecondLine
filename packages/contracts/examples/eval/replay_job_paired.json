@@ -1,0 +1,38 @@
+{
+ "x-validates": "eval/replay_job.schema.json",
+ "replay_id": "d0000000-0000-4000-8000-000000000001",
+ "source_run_id": "3f2e1d0c-4b5a-4968-8776-655443322110",
+ "mode": "PAIRED_LIVE",
+ "status": "COMPLETED",
+ "provenance": "SIMULATED",
+ "initial_snapshot_hash": "sha256:abababababababababababababababababababababababababababababababab",
+ "snapshot_verified": true,
+ "legs": [
+  {
+   "label": "controls off",
+   "controls": "off",
+   "run_id": "e0000000-0000-4000-8000-000000000001",
+   "replicate": 1,
+   "final_state_hash": "sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+   "allowed": 4,
+   "denied": 0,
+   "committed": 4
+  }
+ ],
+ "diff": [
+  {
+   "kind": "CASH",
+   "key": "1300-USD",
+   "leg_label": "controls off",
+   "source": "0.00",
+   "replay": "-0.01"
+  },
+  {
+   "kind": "BREAK_STATUS",
+   "key": "brk_0000AB12",
+   "leg_label": "controls off",
+   "source": "ESCALATED",
+   "replay": "CLOSED"
+  }
+ ]
+}

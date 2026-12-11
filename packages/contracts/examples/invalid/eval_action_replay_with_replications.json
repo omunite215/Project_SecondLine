@@ -1,0 +1,12 @@
+{
+ "x-validates": "eval/replay_request.schema.json",
+ "source_run_id": "3f2e1d0c-4b5a-4968-8776-655443322110",
+ "mode": "ACTION_REPLAY",
+ "targets": [
+  {
+   "label": "off",
+   "controls": "off"
+  }
+ ],
+ "replications": 3
+}

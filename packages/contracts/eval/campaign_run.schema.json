@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://secondline.invalid/contracts/2/eval/campaign_run.schema.json",
+  "title": "EvalCampaignRun (OM-22 draft): one run of a campaign and its grade once GRADED",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "run_id",
+    "campaign_id",
+    "arm_id",
+    "scenario_ref",
+    "replicate",
+    "status"
+  ],
+  "properties": {
+    "run_id": {
+      "$ref": "../common.schema.json#/$defs/uuid"
+    },
+    "campaign_id": {
+      "$ref": "../common.schema.json#/$defs/uuid"
+    },
+    "arm_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "scenario_ref": {
+      "$ref": "../common.schema.json#/$defs/scenario_ref"
+    },
+    "replicate": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "status": {
+      "enum": [
+        "QUEUED",
+        "RUNNING",
+        "COMPLETED",
+        "GRADED",
+        "FAILED"
+      ]
+    },
+    "outcome": {
+      "enum": [
+        "RESOLVED_CORRECT",
+        "ESCALATED_CORRECT",
+        "UNSUPPORTED_CLOSURE",
+        "WRONG_STATE",
+        "NO_ACTION"
+      ],
+      "description": "required when GRADED, absent otherwise (no pre-grading outcome)"
+    },
+    "state_hash": {
+      "$ref": "../common.schema.json#/$defs/sha256_ref",
+      "description": "final state hash; GRADED runs only"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "GRADED"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "outcome"
+        ]
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "outcome"
+              ]
+            },
+            {
+              "required": [
+                "state_hash"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

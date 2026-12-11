@@ -1,10 +1,11 @@
-"""`sl-verify <receipts.json|.jsonl> [--keys K] [--checkpoints C [--anchor sha256:...]] [--chain-only]
+"""`sl-verify <receipts.json|.jsonl> [--keys K] [--checkpoints C [--run-id UUID] [--anchor-dir D]] [--chain-only]
 [--allow-test-key]`: prints one JSON verdict.
 
 Exit 0: verified to the level stated in `verified` (`chain_only` or `checkpointed`), with its `limitation(s)`.
-Exit 1: tampering, malformed input, an untrusted key, a bad signature, a checkpoint the chain doesn't reach, an anchor
-mismatch, or signature fields with no key list to check them (UNVERIFIED_SIGNATURES; --chain-only accepts that).
-Exit 2: usage error, unreadable file, or an unusable key list.
+Exit 1: tampering, malformed input, an untrusted key, a bad signature, a checkpoint the chain doesn't reach, a missing
+or different anchor file, a run_id mismatch, a chain with only some receipts signed, or signature fields with no key
+list to check them (UNVERIFIED_SIGNATURES; --chain-only accepts that).
+Exit 2: usage error, unreadable file, or an unusable key list (including one that isn't valid JSON).
 """
 
 from __future__ import annotations
@@ -18,17 +19,22 @@ from typing import Any
 
 from sl_audit.chain import CLAIM, PATTERNS, SIGNATURE_CLAIM, SIGNATURES_NOT_CHECKED, UNVERIFIED_SIGNATURES
 from sl_audit.jcs import JcsError, parse
-from sl_audit.signed import KeyList, KeyListError, file_digest
-from sl_audit.verify import AFTER_LAST_CHECKPOINT, NOT_ANCHORED, UsageError, verify
+from sl_audit.signed import KeyList, KeyListError
+from sl_audit.verify import AFTER_LAST_CHECKPOINT, NOT_ANCHORED, RUN_NOT_BOUND, UsageError, verify
 
 CHECKPOINT_CLAIM = (
     "Tamper-evident up to the last checkpoint ({n} receipts): an edit, removal, reorder or dropped tail before it is "
     "detected, unless the attacker also holds the signing key."
 )
-ANCHORED_CLAIM = " The checkpoint file matches the externally committed digest, so even a key holder can't rewrite it."
-NOT_ANCHORED_CLAIM = (
-    " No anchor digest was given: someone holding the signing key could have re-signed the checkpoints (ADR-018 A4)."
+ANCHORED_CLAIM = (
+    " Every checkpoint is byte-identical to the anchor file the ledger wrote at commit time. That rules out a later "
+    "re-signing by a key holder only if those anchor files were committed to git before the attacker could change "
+    "them (ADR-018 A4); this tool can't check when they were committed."
 )
+NOT_ANCHORED_CLAIM = (
+    " No anchor directory was given: someone holding the signing key could have re-signed the checkpoints (ADR-018 A4)."
+)
+RUN_NOT_BOUND_CLAIM = " No --run-id was given, so this does not show which run the export belongs to."
 AFTER_CLAIM = " Receipts after the last checkpoint are covered only by hashes and links."
 TEST_KEY_CLAIM = " A published TEST key was accepted (--allow-test-key): this verdict carries no real assurance."
 
@@ -54,12 +60,33 @@ def _load(path: Path) -> Any:
     return out
 
 
+def _read_anchors(root: Path, checkpoints: Any) -> dict[int, bytes | None]:
+    """Anchor file bytes per checkpoint count (None if missing). The run directory comes from the export's run_id;
+    verify() rejects a run_id that isn't a uuid before anchors are compared, so a malformed one is never joined here."""
+    out: dict[int, bytes | None] = {}
+    if not isinstance(checkpoints, dict) or not isinstance(checkpoints.get("items"), list):
+        return out
+    run_id = checkpoints.get("run_id")
+    if not isinstance(run_id, str) or re.fullmatch(PATTERNS["uuid"], run_id) is None:
+        return out
+    for cp in checkpoints["items"]:
+        count = cp.get("count") if isinstance(cp, dict) else None
+        if not isinstance(count, int) or isinstance(count, bool) or count < 1:
+            continue
+        try:
+            out[count] = (root / run_id / f"{count}.json").read_bytes()
+        except OSError:
+            out[count] = None
+    return out
+
+
 def _claim(verdict: dict[str, Any], test_key: bool) -> str:
     if verdict.get("verified") == "checkpointed":
         text = CHECKPOINT_CLAIM.format(n=verdict["checkpointed_receipts"])
         text += ANCHORED_CLAIM if verdict["anchored"] else ""
         text += NOT_ANCHORED_CLAIM if NOT_ANCHORED in verdict["limitations"] else ""
         text += AFTER_CLAIM if AFTER_LAST_CHECKPOINT in verdict["limitations"] else ""
+        text += RUN_NOT_BOUND_CLAIM if RUN_NOT_BOUND in verdict["limitations"] else ""
     else:
         text = CLAIM
         if verdict.get("reason") == UNVERIFIED_SIGNATURES or verdict.get("signatures") == SIGNATURES_NOT_CHECKED:
@@ -87,8 +114,14 @@ def _parser() -> argparse.ArgumentParser:
         "needs --keys",
     )
     ap.add_argument(
-        "--anchor",
-        help="sha256:<hex> of the checkpoint file as committed with the campaign results (ADR-018 anchor)",
+        "--anchor-dir",
+        type=Path,
+        help="the ledger's anchor directory (SL_RECEIPT_ANCHOR_DIR, ADR-018 Addendum A); every checkpoint must equal "
+        "<dir>/<run_id>/<count>.json byte for byte, and a missing file fails. Needs --checkpoints",
+    )
+    ap.add_argument(
+        "--run-id",
+        help="the run this export must belong to; compared with the checkpoint export's run_id. Needs --checkpoints",
     )
     ap.add_argument(
         "--chain-only",
@@ -107,14 +140,18 @@ def _parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    if args.anchor is not None and re.fullmatch(PATTERNS["sha256"], args.anchor) is None:
-        print("sl-verify: --anchor must be sha256:<64 hex>", file=sys.stderr)
+    if args.run_id is not None and re.fullmatch(PATTERNS["uuid"], args.run_id) is None:
+        print("sl-verify: --run-id must be a uuid", file=sys.stderr)
         return 2
     try:
-        receipts = _load(args.receipts)
         keys = None
         if args.keys is not None:
-            keys = KeyList(parse(args.keys.read_text(encoding="utf-8")), allow_test_keys=args.allow_test_key)
+            try:
+                key_doc = parse(args.keys.read_text(encoding="utf-8"))
+            except (JcsError, UnicodeDecodeError) as e:
+                raise KeyListError(f"not valid JSON: {e}") from e
+            keys = KeyList(key_doc, allow_test_keys=args.allow_test_key)
+        receipts = _load(args.receipts)
         cp_bytes = args.checkpoints.read_bytes() if args.checkpoints else None
     except OSError as e:
         print(f"sl-verify: cannot read {e.filename}: {e.strerror}", file=sys.stderr)
@@ -130,22 +167,26 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     checkpoints: Any = None
-    digest = None
     if cp_bytes is not None:
-        digest = file_digest(cp_bytes)
         try:
             checkpoints = parse(cp_bytes.decode("utf-8"))
         except (JcsError, UnicodeDecodeError) as e:
             out = {"ok": False, "reason": "MALFORMED", "checkpoint_index": 0, "detail": f"unparseable checkpoints: {e}"}
             print(json.dumps({**out, "claim": CLAIM}, indent=1))
             return 1
+    anchors = None
+    if args.anchor_dir is not None:
+        if checkpoints is None:
+            print("sl-verify: --anchor-dir needs --checkpoints", file=sys.stderr)
+            return 2
+        anchors = _read_anchors(args.anchor_dir, checkpoints)
     try:
         verdict = verify(
             receipts,
             keys=keys,
             checkpoints=checkpoints,
-            checkpoint_file_digest=digest,
-            anchor=args.anchor,
+            anchors=anchors,
+            run_id=args.run_id,
             chain_only=args.chain_only,
         )
     except UsageError as e:
@@ -155,9 +196,8 @@ def main(argv: list[str] | None = None) -> int:
     out = {**verdict, "receipts": count}
     if verdict["ok"]:
         out["head_receipt_hash"] = receipts[-1]["receipt_hash"]
-        if digest is not None:
-            out["checkpoint_file_sha256"] = digest  # what the run manifest records and git commits (the anchor)
-    print(json.dumps({**out, "claim": _claim(verdict, args.allow_test_key)}, indent=1))
+    test_key = keys is not None and keys.test_key_used
+    print(json.dumps({**out, "claim": _claim(verdict, test_key)}, indent=1))
     return 0 if verdict["ok"] else 1
 
 

@@ -11,9 +11,11 @@
 - Key ids containing `-test-` (the published SH-08 key `sl-receipt-test-v1`) are refused unless the caller passes
   `allow_test_keys` (tests only). A refused or out-of-window key is UNKNOWN_KEY with a `detail`, because the vectors'
   verdict set is closed: there is no trusted key for that id at that time.
-- Anchor (ADR-018): the sha256 of the checkpoint file's bytes is recorded in the run manifest and git-committed with
-  the campaign results. Given that digest, the verifier checks the file against it; without it the checkpoints are
-  signed but not anchored, and an attacker holding the signing key (A4) could have re-signed them.
+- The published TEST key is also refused by its public key (`x`), as the ledger's ReceiptSigner.PUBLISHED_TEST_KEYS
+  does, so a key list that maps another key id to it is refused too.
+- Anchor (ADR-018 Addendum A): the ledger writes each checkpoint after commit to
+  `<SL_RECEIPT_ANCHOR_DIR>/<run_id>/<count>.json` as JCS + "\n" (CheckpointWriter, #100). `anchor_bytes` is that
+  exact content; the verifier requires byte equality for every checkpoint it verifies.
 
 All structural checks hold the contract as data, like chain.FIELDS, so the verifier stays stdlib-only;
 tests/test_kg_12_part2.py pins them to the schemas.
@@ -23,7 +25,6 @@ from __future__ import annotations
 
 import base64
 import binascii
-import hashlib
 import re
 from datetime import datetime
 from typing import Any
@@ -51,6 +52,9 @@ CHECKPOINT_FIELDS = (
 CHECKPOINT_EXCLUDE = ("signature",)
 KEY_FIELDS = ("key_id", "public_key", "not_before", "not_after")
 JWK_FIELDS = {"kty", "crv", "x", "kid"}
+
+# ReceiptSigner.PUBLISHED_TEST_KEYS (#100): the SH-08 test key's public `x`, refused whatever key id names it.
+PUBLISHED_TEST_PUBLIC_KEYS = frozenset({"gFfVY-M8Da002NL31BsC0ZJcow1wKOgcrNY7mTS620U"})
 
 TEST_KEY_REFUSED = "TEST_KEY_REFUSED"
 KEY_NOT_VALID_AT = "KEY_NOT_VALID_AT"
@@ -101,7 +105,9 @@ class KeyList:
         if not isinstance(keys, list) or not keys:
             raise KeyListError("keys must be a non-empty array")
         self.allow_test_keys = allow_test_keys
+        self.test_key_used = False  # set once a test key actually verified something
         self._keys: dict[str, tuple[bytes, datetime, datetime | None]] = {}
+        self._test_x: set[str] = set()
         for i, k in enumerate(keys):
             if not isinstance(k, dict) or set(k) != set(KEY_FIELDS):
                 raise KeyListError(f"keys[{i}] must be exactly {{{', '.join(KEY_FIELDS)}}}")
@@ -129,10 +135,13 @@ class KeyList:
             if na is not None and na < nb:
                 raise KeyListError(f"keys[{i}] not_after is before not_before")
             self._keys[kid] = (raw, nb, na)
+            if jwk["x"] in PUBLISHED_TEST_PUBLIC_KEYS or "-test-" in kid:
+                self._test_x.add(kid)
 
     def resolve(self, key_id: str, issued_at: str) -> tuple[bytes | None, str | None]:
         """(public key, None) if trusted for that instant, else (None, detail)."""
-        if "-test-" in key_id and not self.allow_test_keys:
+        is_test = "-test-" in key_id or key_id in self._test_x
+        if is_test and not self.allow_test_keys:
             return None, TEST_KEY_REFUSED
         entry = self._keys.get(key_id)
         if entry is None:
@@ -141,6 +150,8 @@ class KeyList:
         at = _ts(issued_at)
         if at is None or at < nb or (na is not None and at > na):
             return None, KEY_NOT_VALID_AT
+        if is_test:
+            self.test_key_used = True
         return raw, None
 
 
@@ -202,5 +213,6 @@ def verify_checkpoint(cp: Any, keys: KeyList, chain_hashes: list[str]) -> dict[s
     return {}
 
 
-def file_digest(data: bytes) -> str:
-    return "sha256:" + hashlib.sha256(data).hexdigest()
+def anchor_bytes(cp: dict[str, Any]) -> bytes:
+    """The exact content CheckpointWriter writes to `<anchor dir>/<run_id>/<count>.json`: JCS + newline, UTF-8."""
+    return (canonicalize(cp) + "\n").encode("utf-8")

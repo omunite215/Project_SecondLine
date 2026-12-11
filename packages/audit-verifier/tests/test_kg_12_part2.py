@@ -28,12 +28,23 @@ from sl_audit.signed import (
     TEST_KEY_REFUSED,
     KeyList,
     KeyListError,
+    anchor_bytes,
     b64url_strict,
     check_signature,
     checkpoint_hash,
-    file_digest,
 )
-from sl_audit.verify import AFTER_LAST_CHECKPOINT, ANCHOR_MISMATCH, NOT_ANCHORED, UsageError, verify
+from sl_audit.verify import (
+    AFTER_LAST_CHECKPOINT,
+    ANCHOR_MISMATCH,
+    ANCHOR_MISSING,
+    NO_CHECKPOINT_YET,
+    NOT_ANCHORED,
+    RUN_ID_MISMATCH,
+    RUN_NOT_BOUND,
+    UNSIGNED_IN_SIGNED_CHAIN,
+    UsageError,
+    verify,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 HERE = Path(__file__).resolve().parent / "vectors"
@@ -104,12 +115,20 @@ def _signed_chain() -> list[dict[str, Any]]:
     return out
 
 
-def _keys(key_id: str = "sl-receipt-prod-v1", nb: str = "2026-01-01T00:00:00Z", na: str | None = None) -> KeyList:
+def _keys(
+    key_id: str = "sl-receipt-prod-v1",
+    nb: str = "2026-01-01T00:00:00Z",
+    na: str | None = None,
+    *,
+    allow: bool = True,
+) -> KeyList:
+    """The SH-08 test key under another key id. Its public `x` is the published test key, so this needs allow=True
+    to be trusted at all (review #135 item 3)."""
     doc = copy.deepcopy(KEYS_DOC)
     k = doc["keys"][0]
     k["key_id"], k["not_before"], k["not_after"] = key_id, nb, na
     k["public_key"].pop("kid", None)
-    return KeyList(doc)
+    return KeyList(doc, allow_test_keys=allow)
 
 
 # ---- Ed25519 (stdlib, RFC 8032) ---------------------------------------------------------------------------------
@@ -244,6 +263,19 @@ def test_KG_12_test_key_refused_unless_allowed() -> None:
     assert verify(GOOD, keys=TEST_KEY, checkpoints=_cps(CP))["ok"] is True
 
 
+def test_KG_12_published_test_key_is_refused_by_public_key_under_any_key_id() -> None:
+    """Review #135 item 3: ReceiptSigner refuses the SH-08 key by its `x`, so a key list mapping a production-looking
+    key id to that `x` must not make forgeable signatures trusted."""
+    rh, sig, at = GOOD[0]["receipt_hash"], SIGS["receipt_signatures"][0]["signature"], GOOD[0]["issued_at"]
+    renamed = _keys("sl-receipt-local-v1", allow=False)
+    assert check_signature(renamed, "sl-receipt-local-v1", at, rh, sig) == {
+        "reason": "UNKNOWN_KEY",
+        "detail": TEST_KEY_REFUSED,
+    }
+    allowed = _keys("sl-receipt-local-v1")
+    assert check_signature(allowed, "sl-receipt-local-v1", at, rh, sig) == {} and allowed.test_key_used
+
+
 def test_KG_12_key_window_is_checked_against_issued_at() -> None:
     rh, sig, at = GOOD[0]["receipt_hash"], SIGS["receipt_signatures"][0]["signature"], GOOD[0]["issued_at"]
     assert check_signature(_keys(), "sl-receipt-prod-v1", at, rh, sig) == {}
@@ -330,6 +362,19 @@ def test_KG_12_signed_chain_without_keys_stays_unverified_unless_chain_only() ->
     assert verify(_signed_chain(), chain_only=True)["signatures"] == "not_checked"
 
 
+def test_KG_12_a_partly_signed_chain_is_malformed() -> None:
+    """Review #135 item 2: sign-each is ledger-wide, so some signed and some unsigned receipts means signatures were
+    stripped (they sit outside receipt_hash). That must not still read as signatures: verified."""
+    chain = _signed_chain()
+    del chain[4]["signature"], chain[4]["signature_key_id"]  # e.g. a rewritten, re-hashed tail with its sigs dropped
+    expected = {"ok": False, "reason": "MALFORMED", "detail": UNSIGNED_IN_SIGNED_CHAIN, "index": 4}
+    assert verify(chain, keys=TEST_KEY) == expected
+    cp4 = _signed_cp(count=4, last_receipt_hash=GOOD[3]["receipt_hash"])
+    assert verify(chain, keys=TEST_KEY, checkpoints=_cps(cp4)) == expected
+    assert verify(chain, chain_only=True) == expected
+    assert verify(GOOD, keys=TEST_KEY)["ok"] is True  # a chain with no signature at all is still fine (sign-each off)
+
+
 def test_KG_12_tampering_is_reported_before_signatures() -> None:
     chain = _signed_chain()
     chain[2]["decision"] = "ALLOW" if chain[2]["decision"] != "ALLOW" else "DENY"
@@ -339,10 +384,15 @@ def test_KG_12_tampering_is_reported_before_signatures() -> None:
 # ---- checkpoints and anchor ---------------------------------------------------------------------------------------
 
 
+def test_KG_12_anchor_bytes_are_what_the_ledger_writes() -> None:
+    """CheckpointWriter (#100) writes <dir>/<run_id>/<count>.json = CanonicalJson.canonicalize(cp) + "\n"."""
+    expected = json.dumps(CP, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n"  # JCS for this data
+    assert anchor_bytes(CP) == expected.encode("utf-8")
+
+
 def test_KG_12_full_coverage_anchored_has_no_limitation() -> None:
     cps = _cps(CP)
-    data = json.dumps(cps).encode()
-    v = verify(GOOD, keys=TEST_KEY, checkpoints=cps, checkpoint_file_digest=file_digest(data), anchor=file_digest(data))
+    v = verify(GOOD, keys=TEST_KEY, checkpoints=cps, anchors={5: anchor_bytes(CP)}, run_id=RUN)
     assert v == {
         "ok": True,
         "verified": "checkpointed",
@@ -354,18 +404,47 @@ def test_KG_12_full_coverage_anchored_has_no_limitation() -> None:
 
 def test_KG_12_unanchored_checkpoint_reports_the_a4_limitation() -> None:
     v = verify(GOOD, keys=TEST_KEY, checkpoints=_cps(CP))
-    assert v["limitations"] == [NOT_ANCHORED] and v["anchored"] is False
+    assert v["limitations"] == [NOT_ANCHORED, RUN_NOT_BOUND] and v["anchored"] is False
 
 
-def test_KG_12_anchor_mismatch_is_detected() -> None:
-    v = verify(
-        GOOD,
-        keys=TEST_KEY,
-        checkpoints=_cps(CP),
-        checkpoint_file_digest="sha256:" + "0" * 64,
-        anchor="sha256:" + "1" * 64,
-    )
-    assert v == {"ok": False, "reason": "CHECKPOINT_MISMATCH", "detail": ANCHOR_MISMATCH}
+def test_KG_12_anchor_checks_the_ledger_written_file_not_the_export() -> None:
+    """Review #135 item 1: an A4 attacker re-signs the DB before the export; the export is then self-consistent,
+    but the anchor file written at commit time still holds the original checkpoint."""
+    resigned = _signed_cp()  # a validly signed checkpoint that differs from the one the ledger anchored
+    original = _signed_cp(issued_at="2026-10-01T00:00:00.000Z")
+    v = verify(GOOD, keys=TEST_KEY, checkpoints=_cps(resigned), anchors={5: anchor_bytes(original)})
+    assert v == {"ok": False, "reason": "CHECKPOINT_MISMATCH", "detail": ANCHOR_MISMATCH, "checkpoint_index": 0}
+    cp2 = _signed_cp(count=2, last_receipt_hash=GOOD[1]["receipt_hash"])
+    v = verify(GOOD, keys=TEST_KEY, checkpoints=_cps(cp2, CP), anchors={2: anchor_bytes(cp2), 5: None})
+    assert v == {"ok": False, "reason": "CHECKPOINT_MISMATCH", "detail": ANCHOR_MISSING, "checkpoint_index": 1}
+    v = verify(GOOD, keys=TEST_KEY, checkpoints=_cps(cp2, CP), anchors={2: anchor_bytes(cp2)})
+    assert v["detail"] == ANCHOR_MISSING
+    assert anchor_bytes(CP)[:-1] != anchor_bytes(CP)  # the trailing newline is part of the file
+    v = verify(GOOD, keys=TEST_KEY, checkpoints=_cps(CP), anchors={5: anchor_bytes(CP)[:-1]})
+    assert v["detail"] == ANCHOR_MISMATCH
+
+
+def test_KG_12_run_id_binds_the_export() -> None:
+    """Review #135 nit: without --run-id another run's valid export verifies, so a given run_id must match."""
+    other = "5e000901-0000-4000-8000-000000000999"
+    assert verify(GOOD, keys=TEST_KEY, checkpoints=_cps(CP), run_id=other) == {
+        "ok": False,
+        "reason": "MALFORMED",
+        "detail": RUN_ID_MISMATCH,
+    }
+    v = verify(GOOD, keys=TEST_KEY, checkpoints=_cps(CP), run_id=RUN)
+    assert v["ok"] and RUN_NOT_BOUND not in v["limitations"]
+
+
+def test_KG_12_an_empty_checkpoint_export_is_chain_only() -> None:
+    """Review #135 nit: the schema has no minItems, and a run under 50 receipts exports {items: []}."""
+    v = verify(GOOD, keys=TEST_KEY, checkpoints={"run_id": RUN, "items": []}, run_id=RUN)
+    assert v == {
+        "ok": True,
+        "verified": "chain_only",
+        "limitation": "undetectable_without_checkpoint",
+        "limitations": [NO_CHECKPOINT_YET],
+    }
 
 
 def test_KG_12_receipts_after_the_last_checkpoint_are_a_limitation() -> None:
@@ -394,7 +473,7 @@ def test_KG_12_multiple_checkpoints_must_increase_and_share_the_run() -> None:
     }
     other = _signed_cp(chain_scope="5e000901-0000-4000-8000-000000000999")
     assert verify(GOOD, keys=TEST_KEY, checkpoints=_cps(other))["reason"] == "MALFORMED"
-    assert verify(GOOD, keys=TEST_KEY, checkpoints={"run_id": RUN, "items": []})["reason"] == "MALFORMED"
+    assert verify(GOOD, keys=TEST_KEY, checkpoints={"run_id": "nope", "items": []})["reason"] == "MALFORMED"
 
 
 @pytest.mark.parametrize(
@@ -417,7 +496,11 @@ def test_KG_12_usage_errors() -> None:
     with pytest.raises(UsageError):
         verify(GOOD, checkpoints=_cps(CP))
     with pytest.raises(UsageError):
-        verify(GOOD, keys=TEST_KEY, anchor="sha256:" + "0" * 64)
+        verify(GOOD, keys=TEST_KEY, anchors={5: b""})
+    with pytest.raises(UsageError):
+        verify(GOOD, keys=TEST_KEY, run_id=RUN)
+    with pytest.raises(UsageError):
+        verify(GOOD, keys=TEST_KEY, checkpoints=_cps(CP), run_id="not-a-uuid")
 
 
 # ---- CLI ------------------------------------------------------------------------------------------------------------
@@ -431,17 +514,45 @@ def _files(tmp_path: Path, receipts: Any, cps: Any = None) -> tuple[Path, Path, 
     return r, k, c
 
 
+def _anchor_dir(tmp_path: Path, *cps: dict[str, Any]) -> Path:
+    d = tmp_path / "anchors"
+    (d / RUN).mkdir(parents=True)
+    for cp in cps:
+        (d / RUN / f"{cp['count']}.json").write_bytes(anchor_bytes(cp))
+    return d
+
+
 def test_KG_12_cli_checkpointed_and_anchored(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     r, k, c = _files(tmp_path, GOOD)
-    digest = file_digest(c.read_bytes())
-    code = main([str(r), "--keys", str(k), "--checkpoints", str(c), "--anchor", digest, "--allow-test-key"])
+    a = _anchor_dir(tmp_path, CP)
+    args = [str(r), "--keys", str(k), "--checkpoints", str(c), "--anchor-dir", str(a), "--run-id", RUN]
+    code = main([*args, "--allow-test-key"])
     out = json.loads(capsys.readouterr().out)
-    assert code == 0 and out["verified"] == "checkpointed" and out["anchored"] is True
-    assert (
-        out["checkpoint_file_sha256"] == digest
-        and "TEST key" in out["claim"]
-        and "verified" not in out["claim"].lower().split()
-    )
+    assert code == 0 and out["verified"] == "checkpointed" and out["anchored"] is True and out["limitations"] == []
+    assert "TEST key" in out["claim"] and "verified" not in out["claim"].lower().split()
+    assert "only if those anchor files were committed" in out["claim"] and "checkpoint_file_sha256" not in out
+
+
+def test_KG_12_cli_missing_anchor_file_fails(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    r, k, c = _files(tmp_path, GOOD)
+    a = _anchor_dir(tmp_path)  # run directory exists, 5.json doesn't
+    assert main([str(r), "--keys", str(k), "--checkpoints", str(c), "--anchor-dir", str(a), "--allow-test-key"]) == 1
+    assert json.loads(capsys.readouterr().out)["detail"] == ANCHOR_MISSING
+
+
+def test_KG_12_cli_test_key_claim_only_when_a_test_key_was_used(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    r, k, _ = _files(tmp_path, GOOD)  # unsigned chain, no checkpoints: no key verifies anything
+    assert main([str(r), "--keys", str(k), "--allow-test-key"]) == 0
+    assert "TEST key" not in json.loads(capsys.readouterr().out)["claim"]
+
+
+def test_KG_12_cli_run_id_mismatch_exits_1(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    r, k, c = _files(tmp_path, GOOD)
+    other = "5e000901-0000-4000-8000-000000000999"
+    assert main([str(r), "--keys", str(k), "--checkpoints", str(c), "--run-id", other, "--allow-test-key"]) == 1
+    assert json.loads(capsys.readouterr().out)["detail"] == RUN_ID_MISMATCH
 
 
 def test_KG_12_cli_refuses_the_test_key_by_default(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -460,7 +571,13 @@ def test_KG_12_cli_truncated_chain_exits_1(tmp_path: Path, capsys: pytest.Captur
 def test_KG_12_cli_usage_errors_exit_2(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     r, k, c = _files(tmp_path, GOOD)
     assert main([str(r), "--checkpoints", str(c)]) == 2
-    assert main([str(r), "--keys", str(k), "--checkpoints", str(c), "--anchor", "md5:abc"]) == 2
+    assert main([str(r), "--keys", str(k), "--checkpoints", str(c), "--run-id", "abc"]) == 2
+    assert main([str(r), "--keys", str(k), "--anchor-dir", str(tmp_path)]) == 2
+    assert main([str(r), "--keys", str(k), "--run-id", RUN]) == 2
+    not_json = tmp_path / "not_json.json"
+    not_json.write_text("{nope")
+    assert main([str(r), "--keys", str(not_json)]) == 2  # review #135 nit: an unusable key list, not MALFORMED receipts
+    assert "unusable key list" in capsys.readouterr().err
     bad = tmp_path / "bad_keys.json"
     doc = copy.deepcopy(KEYS_DOC)
     doc["keys"][0]["public_key"]["d"] = "x"
@@ -471,8 +588,7 @@ def test_KG_12_cli_usage_errors_exit_2(tmp_path: Path, capsys: pytest.CaptureFix
 
 def test_KG_12_cli_anchor_mismatch_exits_1(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     r, k, c = _files(tmp_path, GOOD)
-    code = main(
-        [str(r), "--keys", str(k), "--checkpoints", str(c), "--anchor", "sha256:" + "a" * 64, "--allow-test-key"]
-    )
+    a = _anchor_dir(tmp_path, _signed_cp(issued_at="2026-10-01T00:00:00.000Z"))
+    code = main([str(r), "--keys", str(k), "--checkpoints", str(c), "--anchor-dir", str(a), "--allow-test-key"])
     out = json.loads(capsys.readouterr().out)
     assert code == 1 and out["reason"] == "CHECKPOINT_MISMATCH" and out["detail"] == ANCHOR_MISMATCH

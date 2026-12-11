@@ -205,7 +205,7 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         CampaignPage: {
-            items: components["schemas"]["campaign.schema"][];
+            items: (components["schemas"]["campaign.schema"] | components["schemas"]["campaign_sealed.schema"])[];
             next_cursor: string | null;
         };
         CampaignRunPage: {
@@ -305,6 +305,18 @@ export interface components {
                 };
             };
         } & unknown;
+        /**
+         * EvalCampaignSealed (KG-21, review #128 Q3): an eval or blind campaign as listed before it is ANALYZED
+         * @description Golden rule 5: until ANALYZED a held-out campaign shows only its id, a counter title ('Eval campaign <n>' / 'Blind campaign <n>'), status and planned/graded counts. No arms, config, prereg or split-revealing refs.
+         */
+        "campaign_sealed.schema": {
+            campaign_id: components["schemas"]["uuid"];
+            title: string;
+            /** @enum {unknown} */
+            status: "PLANNED" | "RUNNING" | "COMPLETE" | "FAILED";
+            runs_planned: number;
+            runs_graded: number;
+        };
         /** @description Opaque; must not reveal split or break type (ADR-015). The runner maps it to the manifest privately. */
         scenario_ref: string;
         /** EvalCampaignRun (OM-22 draft): one run of a campaign and its grade once GRADED */
@@ -340,7 +352,7 @@ export interface components {
             bootstrap_resamples?: number;
             analysis_code_hash?: components["schemas"]["sha256_ref"];
             provenance: components["schemas"]["provenance"];
-            metrics: ({
+            metrics: (({
                 metric_id: string;
                 arm_id: string;
                 /** @description set when estimate is arm minus contrast arm */
@@ -355,11 +367,22 @@ export interface components {
                 no_ci_reason?: string;
                 n_scenarios: number;
                 n_runs: number;
+                /** @description units left out of n_scenarios/n_runs under the prereg exclusion criteria; always present, never dropped when > 0 (review #128 Q6) */
+                n_excluded: number;
+                /** @description reason -> excluded count; set exactly when n_excluded > 0, and the counts sum to n_excluded (checked by the eval store) */
+                exclusions?: {
+                    [key: string]: number;
+                };
+                /**
+                 * @description how the estimate is computed; required for MET-08 pass^k: unbiased_comb = mean over complete scenarios of C(c,k)/C(n,k) (KG-06 MET-08; review #128 Q6)
+                 * @enum {unknown}
+                 */
+                estimator?: "unbiased_comb";
                 provenance: components["schemas"]["provenance"];
                 exploratory?: boolean;
                 /** @description e.g. MET-11 is a synthetic exposure proxy, not realized savings */
                 note?: string;
-            } & (unknown | unknown))[];
+            } & (unknown & unknown)) & (unknown | unknown))[];
             hypotheses: {
                 /** @enum {unknown} */
                 hypothesis: "H1" | "H2" | "H3";
@@ -571,6 +594,7 @@ export interface operations {
                     "application/json": components["schemas"]["Grade"];
                 };
             };
+            403: components["responses"]["Error"];
             409: components["responses"]["Error"];
         };
     };
@@ -609,13 +633,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description campaign */
+            /** @description campaign; an eval/blind one before ANALYZED is sealed (golden rule 5) */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["campaign.schema"];
+                    "application/json": components["schemas"]["campaign.schema"] | components["schemas"]["campaign_sealed.schema"];
                 };
             };
             403: components["responses"]["Error"];
@@ -746,6 +770,7 @@ export interface operations {
             403: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
         };
     };
     getReplay: {

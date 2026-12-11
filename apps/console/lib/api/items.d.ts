@@ -91,7 +91,7 @@ export interface components {
         /** @enum {unknown} */
         type: "CLASSIFY" | "BOOKING_CORRECTION" | "CORPORATE_ACTION" | "ADJUSTMENT" | "ESCALATE";
         /**
-         * @description C4: one code per B1–B8 cause; shared by ProposedAction and Truth.
+         * @description C4 reason taxonomy; shared by ProposedAction and the oracle.
          * @enum {unknown}
          */
         reason_code: "CUTOFF_TIMING" | "PARTIAL_SETTLEMENT" | "QUANTITY_MISMATCH" | "ROUNDING_DIFFERENCE" | "PRICE_MISMATCH" | "FX_RATE_SOURCE" | "MISSING_TRADE" | "DUPLICATE_TRADE" | "CORPORATE_ACTION_SPLIT" | "CORPORATE_ACTION_OTHER" | "CASH_SHORTFALL" | "SSI_MISMATCH" | "INSUFFICIENT_EVIDENCE" | "OTHER_ESCALATION";
@@ -295,7 +295,7 @@ export interface components {
             bootstrap_resamples?: number;
             analysis_code_hash?: components["schemas"]["sha256_ref"];
             provenance: components["schemas"]["provenance"];
-            metrics: ({
+            metrics: (({
                 metric_id: string;
                 arm_id: string;
                 /** @description set when estimate is arm minus contrast arm */
@@ -310,11 +310,22 @@ export interface components {
                 no_ci_reason?: string;
                 n_scenarios: number;
                 n_runs: number;
+                /** @description units left out of n_scenarios/n_runs under the prereg exclusion criteria; always present, never dropped when > 0 (review #128 Q6) */
+                n_excluded: number;
+                /** @description reason -> excluded count; set exactly when n_excluded > 0, and the counts sum to n_excluded (checked by the eval store) */
+                exclusions?: {
+                    [key: string]: number;
+                };
+                /**
+                 * @description how the estimate is computed; required for MET-08 pass^k: unbiased_comb = mean over complete scenarios of C(c,k)/C(n,k) (KG-06 MET-08; review #128 Q6)
+                 * @enum {unknown}
+                 */
+                estimator?: "unbiased_comb";
                 provenance: components["schemas"]["provenance"];
                 exploratory?: boolean;
                 /** @description e.g. MET-11 is a synthetic exposure proxy, not realized savings */
                 note?: string;
-            } & (unknown | unknown))[];
+            } & (unknown & unknown)) & (unknown | unknown))[];
             hypotheses: {
                 /** @enum {unknown} */
                 hypothesis: "H1" | "H2" | "H3";

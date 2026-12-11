@@ -306,7 +306,7 @@ export interface components {
         /** @enum {unknown} */
         type: "CLASSIFY" | "BOOKING_CORRECTION" | "CORPORATE_ACTION" | "ADJUSTMENT" | "ESCALATE";
         /**
-         * @description C4: one code per B1–B8 cause; shared by ProposedAction and Truth.
+         * @description C4 reason taxonomy; shared by ProposedAction and the oracle.
          * @enum {unknown}
          */
         reason_code: "CUTOFF_TIMING" | "PARTIAL_SETTLEMENT" | "QUANTITY_MISMATCH" | "ROUNDING_DIFFERENCE" | "PRICE_MISMATCH" | "FX_RATE_SOURCE" | "MISSING_TRADE" | "DUPLICATE_TRADE" | "CORPORATE_ACTION_SPLIT" | "CORPORATE_ACTION_OTHER" | "CASH_SHORTFALL" | "SSI_MISMATCH" | "INSUFFICIENT_EVIDENCE" | "OTHER_ESCALATION";

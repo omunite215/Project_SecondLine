@@ -37,6 +37,7 @@ class OpenAICompatLlm:
         *,
         http_client: httpx2.Client | None = None,
         sleep: Callable[[float], None] = time.sleep,
+        api_key: str | None = None,
     ) -> None:
         self.settings = settings
         self._sleep = sleep
@@ -44,7 +45,8 @@ class OpenAICompatLlm:
             base_url=settings.base_url,
             # A dedicated variable (review #90): an OPENAI_API_KEY in the environment is never sent to whatever
             # endpoint --base-url names (Ollama, or vLLM through a tunnel).
-            api_key=os.environ.get("SL_LLM_API_KEY", "local-no-key"),
+            # KG-10: a profile may name its own key variable; make_llm reads it and passes the value here.
+            api_key=api_key or os.environ.get("SL_LLM_API_KEY", "local-no-key"),
             timeout=settings.timeout_s,
             max_retries=0,  # retries are ours, counted and logged
             http_client=http_client,
@@ -55,13 +57,17 @@ class OpenAICompatLlm:
         kwargs: dict[str, Any] = {
             "model": s.model,
             "messages": messages,
-            "temperature": s.temperature,
-            "top_p": s.top_p,
             "max_tokens": s.max_tokens,
             "response_format": {"type": "json_schema", "json_schema": {"name": name, "schema": schema}},
         }
+        if s.temperature is not None:
+            kwargs["temperature"] = s.temperature
+        if s.top_p is not None:
+            kwargs["top_p"] = s.top_p
         if s.seed is not None:
             kwargs["seed"] = s.seed
+        if s.extra_body:  # KG-10 S9: e.g. vLLM chat_template_kwargs.enable_thinking=false (recorded in the profile)
+            kwargs["extra_body"] = s.extra_body
         errors: list[str] = []
         for attempt in range(1, s.max_retries + 2):
             try:

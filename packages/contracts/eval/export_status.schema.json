@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://secondline.invalid/contracts/2/eval/export_status.schema.json",
+  "title": "EvalExportStatus (OM-22 draft): the validation package and its chain verification",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "campaign_id",
+    "status",
+    "chain_verification"
+  ],
+  "properties": {
+    "campaign_id": {
+      "$ref": "../common.schema.json#/$defs/uuid"
+    },
+    "status": {
+      "enum": [
+        "NOT_READY",
+        "BUILDING",
+        "READY",
+        "FAILED"
+      ]
+    },
+    "package_sha256": {
+      "$ref": "../common.schema.json#/$defs/sha256_ref"
+    },
+    "size_bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "built_at": {
+      "$ref": "../common.schema.json#/$defs/utc_timestamp"
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "sha256"
+        ],
+        "properties": {
+          "path": {
+            "$ref": "../common.schema.json#/$defs/manifest_ref"
+          },
+          "sha256": {
+            "$ref": "../common.schema.json#/$defs/sha256_ref"
+          }
+        }
+      }
+    },
+    "chain_verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "VERIFIED",
+            "FAILED",
+            "NOT_RUN"
+          ]
+        },
+        "verifier_version": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "checked_at": {
+          "$ref": "../common.schema.json#/$defs/utc_timestamp"
+        },
+        "runs_verified": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "runs_failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "checkpoint_anchored": {
+          "type": "boolean",
+          "description": "\u00a712: a chain without a trusted checkpoint is not strong tamper evidence"
+        }
+      }
+    }
+  }
+}

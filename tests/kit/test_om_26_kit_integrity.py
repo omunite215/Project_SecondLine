@@ -42,11 +42,6 @@ class BoardInTempCopy(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("uncovered", r.stdout)
 
-    def test_OM_26_summary_write_fails_without_markers(self):
-        p = self.team / "PLAN.md"
-        p.write_text(p.read_text().replace("<!-- BEGIN:summary -->", "<!-- BEGIN:summry -->"))
-        self.assertNotEqual(self.board("summary", "--write").returncode, 0)
-
     def _owners(self, cid: str) -> str:
         code = f"import board; c = board.load()[0]['{cid}']; print(c.owners, c.est)"
         return subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,

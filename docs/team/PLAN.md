@@ -1,6 +1,6 @@
 # Second-Line 2.0 — team plan (Om × Kunal)
 
-Status: PROPOSED — confirm or edit in SH-01, then run `make board-check`. Spec index: `docs/spec/INDEX.md`. Boards: `OM.md` · `KUNAL.md` · `SHARED.md`. Coverage proof: `TRACEABILITY.md` (generated).
+Status: PROPOSED — confirm or edit in SH-01, then run `make board-check`. Spec index: `docs/spec/INDEX.md`. Boards: `OM.md` · `KUNAL.md` · `SHARED.md`. Coverage proof: `make board-check`; matrix + live effort: `make trace` → `TRACEABILITY.md` / `SUMMARY.md` (generated, not committed).
 
 ## 1. The split in one line
 **Om** builds what AUTHORIZES, VALIDATES, COMMITS and RECORDS (below the tool boundary). **Kunal** builds what ACTS, GENERATES TRUTH, MEASURES and ANALYZES (above it). Shared: contracts, domain decisions, the vertical slice, report, demo.

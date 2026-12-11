@@ -1396,7 +1396,7 @@ dev = [
     { name = "pytest", specifier = ">=8" },
     { name = "pyyaml", specifier = ">=6" },
     { name = "ruff", specifier = ">=0.17.6" },
-    { name = "types-jsonschema", specifier = ">=4.23" },
+    { name = "types-jsonschema", specifier = "==4.26.0.20261006" },
     { name = "types-pyyaml", specifier = ">=6" },
 ]
 
@@ -1494,6 +1494,20 @@ requires-dist = [{ name = "sl-contracts-privileged", editable = "packages/contra
 name = "sl-mcp"
 version = "0.0.0"
 source = { editable = "services/mcp-adapter" }
+dependencies = [
+    { name = "httpx" },
+    { name = "mcp" },
+    { name = "starlette" },
+    { name = "uvicorn" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.28" },
+    { name = "mcp", specifier = "==2.3.0" },
+    { name = "starlette", specifier = ">=0.40" },
+    { name = "uvicorn", specifier = ">=0.30" },
+]
 
 [[package]]
 name = "sl-supervisor"

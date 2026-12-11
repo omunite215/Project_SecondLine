@@ -140,10 +140,11 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 - done: one command regenerates every number + figure from results files; each claim cites a manifest; the §4 validator-workflow recommendation is stated as test-limited.
 
 ### KG-20 · Counterfactual replay (action replay + paired live)
-- meta: P1 | M-4 | 3d | mcs=2d | learn | deps: KG-15, OM-10 | status: todo
+- meta: P1 | M-4 | 3d | mcs=2d | learn | deps: KG-15, OM-10 | status: review
 - refs: §12 §17 | REQ-011 | T-EVAL-03 | ADR-007 | E4
 - build: sl_eval/replay: action replay = recorded proposals → reset ns (verify snapshot hash) → the same proposals through an alternate policy bundle / controls → allow / deny / commit + state delta; paired live = same model / prompt / settings / scenario under different controls, multiple replications; mandatory `mode` field; diffs exportable for OM-22.
 - done: T-EVAL-03: both modes on ≥3 scenarios with verified hashes; outputs never conflated.
+- evidence: PR (this branch, plan #133): sl_eval/replay action replay (re-keyed runner_observed/offline streams, dev only; reset + state-hash verify aborts on mismatch; no adaptation; scripted approve-all holds; per-proposal decisions + Decimal state deltas + KG-06 grade), determinism (twice identical) + fidelity (same-controls reproduces source), paired live over KG-15 (arms differ only in controls; pairing by scenario+repeat with agent_inputs/seed equality), mode required + separate dirs + cross-mode refused, #108 replay_job export; make replay MODE=action|live; test_kg_20_replay 27 passed (fake stack, SIMULATED); done criterion T-EVAL-03 on the real stack PLANNED (test_kg_20_live skips; needs stack + O1 decision-log export + #96 action route)
 
 ## M-5 Product & hardening
 

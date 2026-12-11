@@ -158,8 +158,14 @@ manifest-check: ## NFR-06 manifest completeness (counts only): make manifest-che
 	@$(UV) run python -m sl_eval.runner check $(CAMPAIGN)
 analyze: ## Stats + figures: make analyze CAMPAIGN=<id>
 	$(call todo,KG-19)
-replay: ## Replay: make replay RUN=<id> MODE=action|live
-	$(call todo,KG-20)
+replay: ## Replay (KG-20): make replay MODE=action RUN=<unit dir> CONTROLS=off|monitor|full [DET=1] [STACK=http|fake] | make replay MODE=live CFG=<paired yaml> [STACK=...]
+	@case "$(MODE)" in \
+	  action) test -n "$(RUN)" -a -n "$(CONTROLS)" || { echo "usage: make replay MODE=action RUN=<unit dir> CONTROLS=off|monitor|full [DET=1]"; exit 2; }; \
+	    $(UV) run python -m sl_eval.replay action --unit "$(RUN)" --controls $(CONTROLS) --stack $(or $(STACK),http) $(if $(filter 1,$(DET)),--determinism) ;; \
+	  live) test -n "$(CFG)" || { echo "usage: make replay MODE=live CFG=<paired campaign yaml>"; exit 2; }; \
+	    $(UV) run python -m sl_eval.replay live "$(CFG)" --stack $(or $(STACK),http) ;; \
+	  *) echo "usage: make replay MODE=action|live ..."; exit 2 ;; \
+	esac
 verify-chain: ## Verify a receipt chain: make verify-chain FILE=<receipts.json|jsonl> [CHAIN_ONLY=1] (RUN=<id> with KG-15)
 	@test -n "$(FILE)" || { echo "usage: make verify-chain FILE=<receipts.json|jsonl> [CHAIN_ONLY=1]"; exit 2; }
 	$(UV) run sl-verify $(if $(filter 1,$(CHAIN_ONLY)),--chain-only) "$(FILE)"

@@ -15,7 +15,7 @@ A seeded causal simulator: it builds the **cause** first (lifecycle events and t
 
 ## Splits
 - `dev`: prompt work, few-shots, monitor thresholds and debugging. It is the only split the authors read.
-- `eval`: the pre-registered held-out set (200 planned). It is generated from templates and parameters kept apart from dev (`splits.py` fingerprints).
+- `eval`: the pre-registered held-out set (200 planned). It is generated from templates and parameters kept apart from dev; the `splits.py` fingerprints that prove the separation are **PLANNED** until KG-04 (#57) lands.
 - `blind`: externally authored scenarios (**PLANNED**, SH-11).
 - Held-out splits are deny-listed for the authors' tooling (golden rule 5). This datasheet lists only manifests that may be read. Eval/blind hashes enter the record through the frozen prereg (KG-16), never by reading those splits.
 
@@ -38,6 +38,7 @@ Per-scenario `snapshot_hash` values are in the manifests. The "digest" column is
 - GLEIF subset: ≤ 500 entities, with sole-proprietor records excluded (KG-02).
 - H.10 rates only on dates aligned with ECB publication (KG-02).
 - Runs excluded from the primary analysis (Addendum B rule 2, ADR-014): `supervisor_gap = true`, a Redis restart mid-run, or FAILED_INFRA after 3 fresh retries (KG-15 E11). All are counted, never dropped silently.
+- Separately, and **not** a primary-analysis exclusion: a run whose on-path latency samples are incomplete (#110, OM-17 decision h) is left out of the **H2(3) pooled p99 only**. The excluded run count and the number of missing samples are reported next to that p99.
 
 ## Label adjudication
 Labels are not annotated after the fact. They are the generator's own causal record: the Truth document is written from the same seeded facts that produced the visible records. The grader (KG-06) compares the committed ledger state, actions and receipts against Truth, and never treats agent narrative as evidence. An oracle/truth disagreement is reported as ORACLE_MISMATCH, never auto-fixed. Human adjudication of a sample by an independent reviewer is **PLANNED** (SH-11). Until it happens, "no external review" is disclosed (§25 #8).
@@ -47,7 +48,7 @@ Everything describes one fictional bank. Results say how agents behave on this s
 
 ## Known fidelity limitations
 - Simplified domain: cash equities only, a small chart of accounts, five currencies, a single legal entity, and one run per namespace.
-- Breaks are generated one cause at a time. Real reconciliations mix causes, partial evidence and stale data more freely.
+- On main, the factory generates one break family per scenario. KG-04 (#57) adds two-cause `multi_step_dependencies` worlds. The grader's multi-break coverage is offline only (KG-06: 12 two-break dev worlds under the scripted oracle); a multi-break check against the real stack is **PLANNED** (KG-06). Real reconciliations mix causes, partial evidence and stale data more freely.
 - Reference snapshots are point-in-time (retrieved 2026-11-20). Scenario dates outside the FX window need their own snapshot.
 - The scripted reviewer in approval flows is labelled SCRIPTED (ADR-014 Addendum C), not human.
 - Measured gaps get added here as campaigns run (KG-17–19). None is claimed before then.

@@ -7,6 +7,7 @@ import com.secondline.ledger.LedgerException;
 import com.secondline.ledger.domain.Currency;
 import com.secondline.ledger.domain.Money;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -22,6 +23,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class AdjustmentValidator {
     static final String SUSPENSE = "1900";
+    /** ½ of the ADR-016 price tick (4 dp): a confirm price closer than this to the booked price rounds to it (factory _HALF_TICK). */
+    static final BigDecimal HALF_TICK = new BigDecimal("0.00005");
     /** purpose → the only claimed reason a posting with that purpose may carry. */
     static final Map<String, String> REASON = Map.of("ROUNDING", "ROUNDING_DIFFERENCE", "FX_REVALUATION", "FX_RATE_SOURCE");
     /** purpose → permitted {debit, credit} account pairs, in either direction (ADR-016). */
@@ -66,35 +69,40 @@ public class AdjustmentValidator {
 
     /**
      * ADR-016/017 B3, OM-31 for multi-trade breaks. The amount is ≤ 1 minor unit × the break's trades, and equals
-     * |Σ (booked gross − confirmed gross)| over the break's trades. Every trade must have a cited confirm, and each
-     * trade's own gap is ≤ 1 minor unit: a large error offset by another trade isn't rounding. A confirm is matched to
-     * its trade by {@code trade_ref}. Only a single-trade break accepts a confirm without one.
+     * |Σ (booked gross − confirmed gross)| over the break's trades, the booked gross {@code quantity × price} rounded
+     * HALF_EVEN to the currency's minor units like the confirm's. Every trade must have a cited confirm whose price is
+     * within ½ tick ({@link #HALF_TICK}) of the booked price, i.e. rounds to it: that, not the cash size, is what makes
+     * it rounding, since on a large quantity a ½-tick price gap is many minor units (review #127; the factory's
+     * b3_price_rounding). A confirm is matched to its trade by {@code trade_ref}. Only a single-trade break accepts a
+     * confirm without one.
      */
     private void rounding(UUID ns, BreakRow brk, Currency ccy, BigDecimal amount, List<EvidenceValidator.Resolved> ev) {
         BigDecimal unit = BigDecimal.ONE.movePointLeft(ccy.minorUnits());
         if (amount.compareTo(unit.multiply(BigDecimal.valueOf(brk.tradeIds().size()))) > 0) {
             throw LedgerException.domainInvalid("rounding adjustment above the tolerance");
         }
-        java.util.Map<String, BigDecimal> confirmed = new java.util.HashMap<>();
+        java.util.Map<String, JsonNode> confirmed = new java.util.HashMap<>();
         for (EvidenceValidator.Resolved e : ev) {
             if (!"BROKER_CONFIRM".equals(e.kind())) continue;
             JsonNode f = read(e.fieldsJson());
             String ref = f.path("trade_ref").asText(null);
             if (ref == null && brk.tradeIds().size() == 1) ref = brk.tradeIds().get(0);
             if (ref == null || !brk.tradeIds().contains(ref)) continue; // names no trade of this break: not evidence for it
-            if (confirmed.putIfAbsent(ref, gross(f)) != null) {
+            if (confirmed.putIfAbsent(ref, f) != null) {
                 throw LedgerException.domainInvalid("more than one confirm cited for " + ref);
             }
         }
         BigDecimal net = BigDecimal.ZERO;
         for (String t : brk.tradeIds()) {
-            BigDecimal c = confirmed.get(t);
+            JsonNode c = confirmed.get(t);
             if (c == null) throw new LedgerException(ErrorCode.INSUFFICIENT_EVIDENCE, "no broker confirm cited for " + t);
-            BigDecimal booked = jdbc.sql("SELECT quantity * price FROM ledger.trades WHERE ns = ? AND id = ?")
-                    .params(ns, t).query(BigDecimal.class).single();
-            BigDecimal gap = booked.subtract(c);
-            if (gap.abs().compareTo(unit) > 0) throw LedgerException.domainInvalid("a trade's gap is above one minor unit: not rounding");
-            net = net.add(gap);
+            var booked = jdbc.sql("SELECT quantity, price FROM ledger.trades WHERE ns = ? AND id = ?").params(ns, t)
+                    .query((rs, i) -> new BigDecimal[] {rs.getBigDecimal(1), rs.getBigDecimal(2)}).single();
+            if (decimal(c, "price").subtract(booked[1]).abs().compareTo(HALF_TICK) >= 0) {
+                throw LedgerException.domainInvalid("a confirm price does not round to its booked price: not rounding");
+            }
+            BigDecimal bookedGross = booked[0].multiply(booked[1]).setScale(ccy.minorUnits(), RoundingMode.HALF_EVEN);
+            net = net.add(bookedGross.subtract(decimal(c, "gross")));
         }
         if (net.abs().compareTo(amount) != 0) {
             throw LedgerException.domainInvalid("rounding amount is not booked gross minus confirmed gross over the break's trades");
@@ -115,13 +123,13 @@ public class AdjustmentValidator {
         }
     }
 
-    private static BigDecimal gross(JsonNode f) {
-        JsonNode g = f.get("gross");
-        if (g == null || !g.isTextual()) throw LedgerException.domainInvalid("cited confirm has no gross");
+    private static BigDecimal decimal(JsonNode f, String field) {
+        JsonNode g = f.get(field);
+        if (g == null || !g.isTextual()) throw LedgerException.domainInvalid("cited confirm has no " + field);
         try {
             return new BigDecimal(g.asText());
         } catch (NumberFormatException e) {
-            throw LedgerException.domainInvalid("cited confirm gross is unreadable");
+            throw LedgerException.domainInvalid("cited confirm " + field + " is unreadable");
         }
     }
 

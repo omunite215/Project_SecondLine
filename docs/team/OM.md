@@ -157,7 +157,7 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - refs: §8 §10 | REQ-005 | T-DOM-04 | ADR-016 | ADR-017
 - build: four fixes Kunal found while building KG-07 (#123):
   - (1) B5 duplicate reversal: `corrected_quantity 0` is valid only for a proven duplicate. The claimed cause is DUPLICATE_TRADE; the cited confirm belongs to an identical surviving break trade; and no confirm in the namespace names the reversed trade (ADR-017 B5).
-  - (2) B3 rounding on multi-trade breaks: net over the break's trades, with each trade's own gap ≤ 1 minor unit and every trade confirmed.
+  - (2) B3 rounding on multi-trade breaks: net over the break's trades, every trade confirmed, and each confirm price within ½ tick of its booked price (the per-trade proof; review #127 replaced the per-trade 1-unit cash cap).
   - (3) `adjustment.trade_id` is optional for FX_REVALUATION (contracts 2.18.0).
   - (4) `read_settlement_status.settled_quantity`: the stated quantity is used only for PARTIALLY_SETTLED.
 - done: `OM_31_ValidatorGapsTest` covers each gap, including the refusal paths; the OM-08 suites stay green.

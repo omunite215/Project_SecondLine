@@ -28,7 +28,8 @@ import org.springframework.test.web.servlet.MockMvc;
  *   duplicate. The cited confirm belongs to an identical surviving break trade, and no confirm names the reversed
  *   trade ("reversing a booking that has its own distinct confirm" → DOMAIN_INVALID).</li>
  *   <li>B3 rounding on a multi-trade break (ADR-016/017 B3): amount = |Σ booked − confirmed gross| over the break's
- *   trades, each trade's own gap ≤ 1 minor unit and each matched to its cited confirm by trade_ref.</li>
+ *   trades (booked gross HALF_EVEN to minor units), each trade matched to its cited confirm by trade_ref and that
+ *   confirm's price within ½ tick (0.00005) of the booked price: the factory's B3 shape (review #127).</li>
  *   <li>B4 FX revaluation: an FX break has no trade, so {@code trade_id} is optional for FX_REVALUATION (contracts
  *   2.18.0); when given it must still be one of the break's trades. ROUNDING still requires it.</li>
  *   <li>{@code read_settlement_status.settled_quantity}: a status record's {@code quantity} is the settled quantity only
@@ -194,11 +195,46 @@ class OM_31_ValidatorGapsTest {
         fails(ErrorCode.INSUFFICIENT_EVIDENCE, () -> round(ns, "0.02", "evd_0000E010", T1, T2));
     }
 
+    static final String T3 = "trd_0000B003";
+
+    /**
+     * Review #127 item 1, the factory's B3 shape (b3_price_rounding.py): each confirm price rounds to its booked price
+     * (|Δp| &lt; ½ tick), yet on a large quantity one trade's cash gap is many minor units. T1 gap 0; T2 8000 @ 10.0000 =
+     * 80000.00 vs 8000 × 9.99996 = 79999.68 (+0.32); T3 8000 @ 20.0000 = 160000.00 vs 8000 × 20.0000375 = 160000.30
+     * (−0.30). Net +0.02 ≤ 3 trades × 0.01.
+     */
+    static void largeGapWorld(ObjectNode b, String t3ConfirmPrice) {
+        trade(b, T2, "8000", "10.0000");
+        trade(b, T3, "8000", "20.0000");
+        evidence(b, "evd_0000E010", "BROKER_CONFIRM", confirm(T1, "300", "12.3456", "3703.68"));
+        evidence(b, "evd_0000E011", "BROKER_CONFIRM", confirm(T2, "8000", "9.99996", "79999.68"));
+        evidence(b, "evd_0000E012", "BROKER_CONFIRM", confirm(T3, "8000", t3ConfirmPrice, "160000.30"));
+    }
+
     @Test
-    void OM_31_oneTradesGapAboveAMinorUnitIsNotRoundingEvenIfTheNetIsSmall() throws Exception {
-        // T1 gap +0.01, T2 confirmed 550.02 → gap −0.02: net −0.01 is within tolerance, but T2's own gap is not rounding.
-        UUID ns = load(b -> roundingWorld(b, "550.02"));
-        fails(ErrorCode.DOMAIN_INVALID, () -> round(ns, "0.01", "evd_0000E010", "evd_0000E011", T1, T2));
+    void OM_31_aTradesCashGapMayBeSeveralUnitsWhenItsConfirmPriceRoundsToTheBookedPrice() throws Exception {
+        UUID ns = load(b -> largeGapWorld(b, "20.0000375"));
+        assertThatCode(() -> round(ns, "0.02", "evd_0000E010", "evd_0000E011", "evd_0000E012", T1, T2, T3))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void OM_31_aConfirmPriceHalfATickOrMoreOffIsNotRoundingEvenIfTheNetIsSmall() throws Exception {
+        // Same cash, but T3's confirm price is exactly ½ tick off: it does not round to 20.0000, so this is a price break.
+        UUID ns = load(b -> largeGapWorld(b, "20.00005"));
+        fails(ErrorCode.DOMAIN_INVALID, () -> round(ns, "0.02", "evd_0000E010", "evd_0000E011", "evd_0000E012", T1, T2, T3));
+    }
+
+    @Test
+    void OM_31_bookedGrossIsRoundedToMinorUnitsBeforeNetting() throws Exception {
+        // Review #127 item 2: 8001 × 10.0001 = 80010.8001 books as 80010.80 (HALF_EVEN, 2 dp), so the gap to the
+        // confirmed 80010.79 is exactly 0.01, not 0.0101.
+        UUID ns = load(b -> {
+            trade(b, T2, "8001", "10.0001");
+            evidence(b, "evd_0000E010", "BROKER_CONFIRM", confirm(T1, "300", "12.3456", "3703.68"));
+            evidence(b, "evd_0000E011", "BROKER_CONFIRM", confirm(T2, "8001", "10.0001", "80010.79"));
+        });
+        assertThatCode(() -> round(ns, "0.01", "evd_0000E010", "evd_0000E011", T1, T2)).doesNotThrowAnyException();
     }
 
     // ---- 3. B4 FX revaluation without a trade ----

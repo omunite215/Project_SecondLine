@@ -4,12 +4,13 @@ Spring Boot · Java 21. Stateless except Redis. Each tool call: token → schema
 ## Layout (OM-05; [Om] = Om writes it, learn card)
 ```text
 com.secondline.gateway
-  token/     RunTokens [Om] (Ed25519 run JWTs, G2/G3), SigningKeys (JWK file, missing → no start), KeyGen
+  token/     RunTokens [Om] (Ed25519 run JWTs, G2/G3), SigningKeys (JWK file, missing → no start), KeyGen (+ <name>.pub.jwk)
   pipeline/  ToolPipeline.handle [Om] (stage order, conditions, fail-closed mapping); ToolCall/ToolResult/Stage
   web/       ToolController (strict JSON object bodies), RunController, ErrorAdvice (contract errors only)
   runs/      RunService: POST /v1/runs, operator token, Idempotency-Key, ledger registers the run first
   route/     ToolRoutes: every INDEX.json tool → READ | ACTION | SIMULATED | UNROUTED (parity-tested vs ledger-internal.yaml)
-  client/    LedgerClient (service JWT, 4xx pass-through only for contract errors), PolicyClient (OPA, 200 ms), DecisionLog
+  client/    LedgerClient (service JWT scoped to one ns, signed by the SEPARATE service key GATEWAY_SERVICE_JWK_PATH — OM-07;
+             4xx pass-through only for contract errors), PolicyClient (OPA, 200 ms), DecisionLog
   guard/     RunGuard / InMemoryRunGuard: call budget, halt, C_msg (OM-12 replaces with ledger-backed flags)
   schema/    InputSchemas: DOMAIN_INVALID that never echoes input
   observe/   OnPathFilter: `gateway.onpath` timer (SLO buckets 1–500 ms; tool ∈ §10 or "unknown"; status)
@@ -23,4 +24,5 @@ Gateway ↔ real ledger: `services/ledger/.../e2e/OM_05_GatewayAgainstLedgerTest
 - Spans carry run_id (path) and action_id (only if UUID-shaped); never tokens, keys or free text.
 - `gateway.onpath` = request received → response sent. It is the H2 latency source: don't move its boundaries without SH-06 sign-off.
 - Denied ⇒ decision persisted + DENY receipt; zero ledger mutation.
+- OPA context (OM-10, full only): `input.context` = recent ACTION decisions (ledger GET …/decisions?run_id=&break_id=) + `break_trade_count` for an ADJUSTMENT. Fetch failure → RETRYABLE_UNAVAILABLE before OPA. Policy-evaluated writes are serialized per run (context → OPA → ledger → log); a lost action-decision log entry makes later policy calls on that run fail closed. Both are in-memory (one gateway instance) until OM-12.
 - Read first: §8 §10 §11 shards; ADR-013/014.

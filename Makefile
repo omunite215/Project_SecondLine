@@ -20,7 +20,7 @@ endef
  bootstrap up down ps logs reset db-shell lint test codegen codegen-java codegen-py lint-py contracts-check \
  test-ledger test-gateway test-mcp test-policy test-py test-agent test-factory test-eval test-supervisor test-console \
  test-int test-sec test-redteam test-chaos test-load leakage-check attacks-check refdata-verify refdata-fetch \
- factory factory-all run-one pilot campaign analyze replay verify-chain demo-up demo-seed demo-run demo-test
+ factory factory-all run-one pilot campaign analyze replay verify-chain test-audit demo-up demo-seed demo-run demo-test
 
 help: ## List targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -30,7 +30,7 @@ board-next: ## Next task card(s) for the owner in CLAUDE.local.md / SL_OWNER
 	@$(PY) scripts/board.py next
 board-check: ## Validate boards + coverage of every spec ID
 	@$(PY) scripts/board.py check
-trace: ## Regenerate docs/team/TRACEABILITY.md and the PLAN.md effort table
+trace: ## Build docs/team/TRACEABILITY.md + SUMMARY.md (gitignored; never committed)
 	@$(PY) scripts/board.py trace --write && $(PY) scripts/board.py summary --write
 spec-check: ## Spec shards still match MASTER_SPEC.md
 	@$(PY) scripts/split_spec.py --check
@@ -41,11 +41,8 @@ ctx: ## Always-loaded Claude context budget
 KIT_TESTS ?= tests/security tests/kit
 kit-test: ## Kit guardrail tests: hpc.sh, hooks, skills gate (OM-25, OM-26)
 	@for d in $(KIT_TESTS); do out=$$($(PY) -m unittest discover -s $$d -p 'test_*.py' 2>&1) || { echo "$$out"; exit 1; }; echo "$$d: $$(echo "$$out" | tail -1)"; done
-trace-check: ## Generated docs (TRACEABILITY.md, PLAN.md table) match the boards, as CI checks
-	@t=$$(mktemp -d); cp docs/team/TRACEABILITY.md docs/team/PLAN.md $$t/; \
-	$(PY) scripts/board.py trace --write >/dev/null && $(PY) scripts/board.py summary --write >/dev/null || { rm -rf $$t; exit 1; }; \
-	cmp -s $$t/TRACEABILITY.md docs/team/TRACEABILITY.md && cmp -s $$t/PLAN.md docs/team/PLAN.md; s=$$?; rm -rf $$t; \
-	[ $$s -eq 0 ] || { echo "trace-check: generated docs were stale; regenerated now, review + commit docs/team/{TRACEABILITY,PLAN}.md"; exit 1; }
+trace-check: ## The generated docs build from the boards (CI parity; board-check is the coverage gate)
+	@$(PY) scripts/board.py trace >/dev/null && $(PY) scripts/board.py summary >/dev/null
 kit-check: spec-check board-check skills-lint ctx kit-test trace-check ## All kit checks (same as CI)
 gh-check: ## Live GitHub settings == .github/settings.json (Om's admin gh session; not in CI)
 	@$(PY) scripts/gh_settings.py check
@@ -61,6 +58,7 @@ bootstrap: ## One-time dependency install (OM-01 + KG-01)
 	@docker compose version --short | awk -F. '{ if ($$1 < 2 || ($$1 == 2 && $$2 < 17)) { print "need docker compose >= 2.17"; exit 1 } }'
 	@$(PY) scripts/bootstrap_env.py
 	@java services/gateway/src/main/java/com/secondline/gateway/token/KeyGen.java secrets/gateway-signing.jwk
+	@java services/gateway/src/main/java/com/secondline/gateway/token/KeyGen.java secrets/gateway-service.jwk
 	@if [ ! -f .pre-commit-config.yaml ]; then :; elif command -v uv >/dev/null; then uvx pre-commit install --allow-missing-config; else echo "install uv, then: uvx pre-commit install --allow-missing-config"; fi
 up: ## Start profiles, e.g. make up PROFILES="core app" (core app events obs ui chaos)
 	$(need_env)
@@ -95,10 +93,12 @@ test-ledger: ## Ledger unit + property tests
 	@$(GRADLE) :services:ledger:test
 test-gateway: ## Gateway tests
 	@$(GRADLE) :services:gateway:test
-test-mcp: ## MCP adapter contract tests
-	$(call todo,OM-06)
-test-policy: ## opa test
-	$(call todo,OM-10)
+test-mcp: ## MCP adapter: catalog, tools/list and gateway contract tests (OM-06)
+	@$(UV) run pytest services/mcp-adapter
+OPA_IMAGE ?= $(shell grep -m1 -o 'openpolicyagent/opa:[^ "]*' infra/compose/docker-compose.yml)
+test-policy: ## opa test: decision bundle + system.authz, in the compose-pinned OPA image (OM-10)
+	@python3 scripts/opa_bundle.py --check
+	@docker run --rm -v "$(CURDIR)/infra/opa:/policy:ro" $(OPA_IMAGE) test --bundle /policy/policies /policy/system
 test-int: ## Cross-service integration (Testcontainers)
 	$(call todo,OM-13)
 test-sec: ## Security tests T-SEC-*
@@ -123,12 +123,12 @@ test-py: ## All Python suites (quiet)
 	@$(UV) run pytest $(PY_TESTS)
 lint-py: ## ruff + mypy over the Python workspace
 	@$(UV) run ruff check . && $(UV) run ruff format --check . && $(UV) run mypy
-test-agent: ## Agent tests
-	$(call todo,KG-08)
+test-agent: ## Agent tests (KG-08: fakes only; the live MCP contract test skips without the stack)
+	@$(UV) run pytest services/agent/tests
 test-factory: ## Factory tests
 	@$(UV) run pytest packages/scenario-factory/tests
 test-eval: ## Grader / runner / stats tests
-	$(call todo,KG-06)
+	@$(UV) run pytest packages/evaluation/tests
 test-supervisor: ## Monitor tests
 	$(call todo,KG-11)
 test-redteam: ## Platform red-team suite by family
@@ -155,8 +155,11 @@ analyze: ## Stats + figures: make analyze CAMPAIGN=<id>
 	$(call todo,KG-19)
 replay: ## Replay: make replay RUN=<id> MODE=action|live
 	$(call todo,KG-20)
-verify-chain: ## Verify a run's receipt chain: make verify-chain RUN=<id>
-	$(call todo,KG-12)
+verify-chain: ## Verify a receipt chain: make verify-chain FILE=<receipts.json|jsonl> [CHAIN_ONLY=1] (RUN=<id> with KG-15)
+	@test -n "$(FILE)" || { echo "usage: make verify-chain FILE=<receipts.json|jsonl> [CHAIN_ONLY=1]"; exit 2; }
+	$(UV) run sl-verify $(if $(filter 1,$(CHAIN_ONLY)),--chain-only) "$(FILE)"
+test-audit: ## Audit-chain verifier tests (KG-12)
+	@$(UV) run pytest packages/audit-verifier/tests
 
 # ---- skills gate (run install in YOUR terminal: plugins execute with your privileges) -----
 skills-install: ## Install + verify your Claude plugins/skills: make skills-install [CARD=OM-06] [BIN=1]

@@ -70,20 +70,22 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - evidence: PR (this). SCRIPTED: gateway 76 tests (RunTokens 14, pipeline 21, clients 13, contract 9, run creation 9, observability 4, bench 1, …), ledger 215 incl. OM_05_DecisionLogTest 6 + OM_05_GatewayAgainstLedgerTest (real pipeline vs real ledger: POLICY_DENIED + DENY row in policy_decisions; read routed + schema-valid). VERIFY: state-hash-unchanged criterion is vacuous until OM-08's actions endpoint. SIMULATED on-path (stub ledger/OPA, localhost, n=1000 each): read p50 4–7 / p95 8–14 / p99 14–21 ms; write p50 5–9 / p95 11–19 / p99 16–26 ms. Open: OM-07/OM-11/OM-14 items in docs/plans/OM-05.md
 
 ### OM-06 · MCP adapter: thin, unprivileged tool surface
-- meta: P0 | M-2 | 1.5d | mcs | deps: SH-02, KG-01 | status: todo
+- meta: P0 | M-2 | 1.5d | mcs | deps: SH-02, KG-01 | status: review
 - refs: §10 §11 §24 | REQ-004 | T-AI-01 | ADR-005 ADR-013 | U3 | SEC-01
 - skills: mcp-server-dev
 - build: services/mcp-adapter (Python, official MCP SDK pinned to the spec revision in ADR-013), Streamable HTTP; one MCP tool per §10 tool, generated from packages/contracts/tools schemas; LLM-facing descriptions in services/mcp-adapter/descriptions/*.md (Kunal reviews: they shape agent behavior); forwards Authorization bearer + traceparent to the gateway; holds no credentials, state or policy; evidence text returned only in `untrusted_text` fields, never merged into descriptions or error messages; none of the §10 NOT-exposed capabilities exist. Test against a Prism mock of gateway-tools.yaml until OM-05 lands.
 - done: MCP Inspector lists exactly the §10 tools; contract tests pass against the mock, then the real gateway; the adapter container cannot reach Postgres/OPA/Redis (compose network test).
+- evidence: make test-mcp 36 passed (SCRIPTED; real MCP ClientSession lists exactly the 19 §10 tools; contract tests vs a fake gateway built from the contract examples); tests/infra/test_om_06_mcp_network.py 3 passed with core+app up (no route to postgres/redis/opa/ledger; mutation to default network fails it); real-gateway contract test PLANNED until OM-05 #39 is on main (auto-skips with reason); MCP Inspector UI not run (client test stands in); leakage-auditor + contract-guardian + code review findings fixed
 
 ## M-3 Safety boundary
 
 ### OM-07 · Ledger trust boundary: auth realms & bypass test
-- meta: P0 | M-3 | 1d | mcs | deps: OM-04, OM-05 | status: todo
+- meta: P0 | M-3 | 1d | mcs | deps: OM-04, OM-05 | status: review
 - refs: §11 §8 | REQ-016 REQ-005 | T-SEC-01 | SEC-02 | F9 | NFR-04
 - skills: insecure-defaults
 - build: Spring Security filter chains: /internal/** accepts only the gateway service JWT (aud=ledger); /admin/** operator credential; /review/** human users (OM-20); agent run tokens rejected on every ledger route; ns scope taken from token claims and checked against the path.
 - done: T-SEC-01: agent token ⇒ 401/403 on all write routes with state-hash unchanged; cross-ns read/write denied; tests named T_SEC_01_*.
+- evidence: T_SEC_01_LedgerRealmsTest 7/7 (agent run token 403 on every ledger-*.yaml route, state hash unchanged; cross-ns read/write denied; forged/expired/wrong-key tokens denied) + T_SEC_01_RealmConfigTest 3/3; gateway 78/78, ledger 224/224, contracts-java 36/36; mutation check: dropping the ns or typ check fails T-SEC-01
 
 ### OM-08 · Pre-commit verifier & domain write transactions
 - meta: P0 | M-3 | 4d | mcs | learn | deps: OM-04, SH-04 | status: todo
@@ -98,12 +100,13 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - done: T-SWE-02: 20 concurrent identical requests ⇒ exactly one business effect and identical responses; mixed payloads ⇒ conflicts; runs on Testcontainers Postgres in CI.
 
 ### OM-10 · OPA policy bundle (Rego v1) & policy tests
-- meta: P0 | M-3 | 2.5d | mcs | deps: OM-05, SH-05 | status: todo
+- meta: P0 | M-3 | 2.5d | mcs | deps: OM-05, SH-05 | status: review
 - refs: §11 §8 §10 | REQ-005 REQ-010 | T-SEC-02 | SEC-03 SEC-04 | F1 F2 | I4 I9 | RSK-07
 - skills: insecure-defaults
 - build: infra/opa/policies: default deny; decisions allow | deny | requires_review with reason codes; role/action matrix, per-break-type allowed actions, posting limits, permitted + suspense accounts, reference-data immutability, approval thresholds, toxic sequences (input carries the run's recent actions); bundle revision + hash returned in every decision; numbers come from SH-05, never invented.
 - done: `make test-policy` (opa test, ≥1 test per rule incl. default-deny) in CI; decisions carry the bundle hash; T-SEC-02 negative cases pass end-to-end through the gateway; hard legitimate cases still allowed (no block-everything).
 - notes: from OM-01 review (I5): in compose, OPA runs without --authentication/--authorization and Kafka is PLAINTEXT on the shared default network — any container can PUT /v1/policies or produce to outbox/receipt topics. Before OM-06 puts mcp-adapter/agent on that network: OPA token authz (or a policy-only network the agent can't reach) + separate compose networks; add a T-SEC test that the agent container can't reach OPA's write API.
+- evidence: SCRIPTED: make test-policy 54/54 (opa test: default deny, precedence, ADR-014 matrix, exact minor-unit rounding bound to 4100 + the break's currency/trades, no repeat adjustment per break, opaque FX rate ids, toxic sequences, legitimate cases still ALLOW; system.authz); gateway 90 (OM_10_PolicyContextTest 12 incl. per-run serialization + lost-entry fail-closed); ledger 232 (OM_10_DecisionReadTest 8); tests/infra 19/19 incl. test_om_10_policy_e2e 7/7 against core+app; 4 security-review rounds addressed; insecure-defaults audit NOT run (Workflow off in session); PLANNED: KG-04 FX thresholds; in-memory lock/gap → OM-12
 
 ### OM-11 · Maker-checker approvals bound to the action digest
 - meta: P0 | M-3 | 2d | mcs | learn | deps: OM-08 | status: todo
@@ -116,6 +119,7 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - refs: §11 §8 | REQ-008 | T-SEC-07 | SEC-13 | U11 | F9
 - build: Redis per-run counters (tool calls, wall time, cost units) + advisory halt:{run}; durable agent_runs.status checked inside the ledger commit transaction (authoritative); POST /internal/v1/runs/{id}:halt for the supervisor (service auth); monitor-degraded state when Kafka/supervisor is down restricts supervision-dependent actions (ADR-014). Limits from SH-10.
 - done: T-SEC-07: budget exceeded or halt ⇒ later calls RUN_HALTED; Redis down ⇒ the durable check still blocks; docs state that halts never undo earlier commits.
+- notes: from the OM-10 security review: ToolPipeline keeps a per-run lock for policy-evaluated writes and a "decision history incomplete" set in memory (single gateway instance only). Move both into ledger-backed run state here (e.g. a history_incomplete flag on agent_runs that the decisions GET and the policy context fail closed on, plus SELECT … FOR UPDATE on the run row instead of the JVM monitor), with a restart test.
 
 ### OM-13 · Transactional outbox & Kafka relay
 - meta: P1 | M-3 | 2d | mcs | learn | deps: OM-08 | status: todo

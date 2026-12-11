@@ -44,6 +44,8 @@ class OM_05_ClientsTest {
     static final String ERROR_BODY =
             "{\"error_code\":\"STATE_CONFLICT\",\"message\":\"expected_state_version 7, current 8\",\"request_id\":\"0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d\"}";
 
+    static final Duration CLIENT_TIMEOUT = Duration.ofSeconds(2);
+
     final SigningKeys keys = SigningKeys.generate("gw-test-v1");
     StubServer ledger;
     StubServer opa;
@@ -55,8 +57,10 @@ class OM_05_ClientsTest {
         ledger = new StubServer();
         opa = new StubServer();
         ServiceTokens svc = new ServiceTokens(keys, Clock.fixed(NOW, ZoneOffset.UTC));
-        ledgerClient = new LedgerClient(ledger.url(), svc, Duration.ofMillis(500));
-        policy = new PolicyClient(opa.url(), Duration.ofMillis(200));
+        // Generous client timeouts: the success paths must not race a loaded machine (the chaos sweep runs beside
+        // these). Timeouts are proven against replies that never come within the test (StubServer.NEVER_WITHIN_TEST).
+        ledgerClient = new LedgerClient(ledger.url(), svc, CLIENT_TIMEOUT);
+        policy = new PolicyClient(opa.url(), CLIENT_TIMEOUT);
     }
 
     @AfterEach
@@ -169,6 +173,7 @@ class OM_05_ClientsTest {
         assertThat(jwt.getJWTClaimsSet().getAudience()).containsExactly("ledger");
         assertThat(jwt.getJWTClaimsSet().getSubject()).isEqualTo("gateway");
         assertThat(jwt.getJWTClaimsSet().getExpirationTime().toInstant()).isEqualTo(NOW.plusSeconds(60));
+        assertThat(jwt.getJWTClaimsSet().getStringClaim("ns")).isEqualTo(NS.toString()); // OM-07: the ledger binds it to the path
     }
 
     @Test
@@ -192,7 +197,7 @@ class OM_05_ClientsTest {
     void OM_05_ledgerDownOr5xxOrSlowIsRetryableUnavailable() {
         ledger.reply = new StubServer.Reply(500, "{}", 0);
         code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode()));
-        ledger.reply = new StubServer.Reply(200, "{}", 1500);
+        ledger.reply = new StubServer.Reply(200, "{}", StubServer.NEVER_WITHIN_TEST);
         code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode()));
         ledger.reply = new StubServer.Reply(200, "not json", 0);
         code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode()));
@@ -210,7 +215,9 @@ class OM_05_ClientsTest {
                 + "c".repeat(64) + "\"}}", 0);
         ObjectNode run = Contracts.MAPPER.createObjectNode().put("run_id", RUN.toString()).put("controls", "full");
         ObjectNode action = Contracts.MAPPER.createObjectNode().put("type", "ADJUSTMENT");
-        PolicyDecision d = policy.decide(run, "propose_adjustment", action);
+        ObjectNode context = Contracts.MAPPER.createObjectNode().put("break_trade_count", 2);
+        context.putArray("recent_actions");
+        PolicyDecision d = policy.decide(run, "propose_adjustment", action, context);
         assertThat(d.decision()).isEqualTo("DENY");
         assertThat(d.reason()).isEqualTo("posts to 1900");
         assertThat(d.bundleHash()).isEqualTo("sha256:" + "c".repeat(64));
@@ -221,20 +228,21 @@ class OM_05_ClientsTest {
         assertThat(sent.path("input").path("tool").asText()).isEqualTo("propose_adjustment");
         assertThat(sent.path("input").path("run")).isEqualTo(run);
         assertThat(sent.path("input").path("action")).isEqualTo(action);
+        assertThat(sent.path("input").path("context")).isEqualTo(context); // OM-10
     }
 
     @Test
     void OM_05_opaTimeoutOrGarbageIsRetryableUnavailable() {
         ObjectNode empty = Contracts.MAPPER.createObjectNode();
         for (StubServer.Reply bad : List.of(
-                new StubServer.Reply(200, "{\"result\":{\"decision\":\"ALLOW\",\"bundle_hash\":\"sha256:" + "c".repeat(64) + "\"}}", 400), // > 200 ms
+                new StubServer.Reply(200, "{\"result\":{\"decision\":\"ALLOW\",\"bundle_hash\":\"sha256:" + "c".repeat(64) + "\"}}", StubServer.NEVER_WITHIN_TEST), // never within the client timeout
                 new StubServer.Reply(500, "{}", 0),
                 new StubServer.Reply(200, "{}", 0),                                              // undefined decision
                 new StubServer.Reply(200, "{\"result\":{\"decision\":\"MAYBE\"}}", 0),            // unknown value
                 new StubServer.Reply(200, "{\"result\":{\"decision\":\"ALLOW\"}}", 0),            // no bundle hash
                 new StubServer.Reply(200, "not json", 0))) {
             opa.reply = bad;
-            code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> policy.decide(empty, "propose_adjustment", empty));
+            code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> policy.decide(empty, "propose_adjustment", empty, empty));
         }
     }
 
@@ -275,12 +283,12 @@ class OM_05_ClientsTest {
     void OM_05_decisionLogValidatesBeforeSending() {
         ledger.reply = new StubServer.Reply(201, "{}", 0);
         DecisionLog log = new DecisionLog(ledgerClient, SchemaRegistry.load());
-        DecisionLogEntry ok = new DecisionLogEntry(UUID.randomUUID(), RUN, "propose_adjustment", null, "DENY",
+        DecisionLogEntry ok = new DecisionLogEntry(UUID.randomUUID(), RUN, "propose_adjustment", null, null, null, "DENY",
                 "POLICY_DENIED", "full", null, "policy", NOW);
         log.record(NS, ok);
         assertThat(ledger.seen).hasSize(1);
         assertThat(ledger.seen.get(0).path()).isEqualTo("/internal/v1/ns/" + NS + "/decisions");
-        DecisionLogEntry bad = new DecisionLogEntry(UUID.randomUUID(), RUN, "propose_adjustment", null, "DENY",
+        DecisionLogEntry bad = new DecisionLogEntry(UUID.randomUUID(), RUN, "propose_adjustment", null, null, null, "DENY",
                 "POLICY_DENIED", "full", null, "somewhere", NOW);
         code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> log.record(NS, bad));
         assertThat(ledger.seen).hasSize(1);

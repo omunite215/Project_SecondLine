@@ -96,7 +96,9 @@ def pending_approvals(receipts: list[JSON]) -> list[tuple[str, str]]:
 # ---- real stack ----------------------------------------------------------------------------------------------
 class HttpStack:
     """Contracted routes only. URLs and the operator token come from the environment:
-    SL_LEDGER_ADMIN_URL, SL_GATEWAY_URL, SL_MCP_URL, SL_LEDGER_OPERATOR_TOKEN (never printed)."""
+    SL_LEDGER_ADMIN_URL, SL_GATEWAY_URL, SL_MCP_URL, SL_LEDGER_OPERATOR_TOKEN, SL_GATEWAY_OPERATOR_TOKEN (never
+    printed). Each token goes only to its own service (SH-07): the gateway's run creation takes the gateway operator
+    token (OM-05 G5), every admin route takes the ledger operator token (OM-07 realms)."""
 
     name = "http"
 
@@ -112,12 +114,14 @@ class HttpStack:
             if u and not u.startswith(("http://", "https://")):
                 raise InfraError("config", "BAD_URL", "service URLs must be http(s)")
         self._token = e.get("SL_LEDGER_OPERATOR_TOKEN", "")
+        self._gw_token = e.get("SL_GATEWAY_OPERATOR_TOKEN", "")
         self.timeout_s = timeout_s
 
     def _call(self, method: str, url: str, body: Any = None, headers: dict[str, str] | None = None) -> tuple[int, Any]:
         h = {"Content-Type": "application/json", **(headers or {})}
-        if self._token:
-            h["Authorization"] = f"Bearer {self._token}"
+        token = self._gw_token if url.startswith(self.gateway + "/") else self._token
+        if token:
+            h["Authorization"] = f"Bearer {token}"
         data = None if body is None else json.dumps(body).encode()
         req = urllib.request.Request(url, data=data, method=method, headers=h)  # noqa: S310 - http(s) checked
         try:
@@ -170,21 +174,30 @@ class HttpStack:
             raise InfraError("config", "MISSING_ENV", "SL_MCP_URL is not set")
         return McpToolClient(self.mcp, run_token=run.token)
 
-    def _pages(self, path: str, items: str, cursor_param: str, next_key: str) -> list[JSON]:
+    def _pages(self, path: str, items: str, cursor_param: str, next_key: str) -> list[JSON] | None:
+        """Keyset pages. None only when the route isn't deployed on this stack (SH-07 V4): a 404 with no contracted
+        `error_code` on the FIRST page. A contracted 404 (an `error_code` body) or any later failure still raises."""
         out: list[JSON] = []
         cursor: Any = None
         while True:
             q = "" if cursor is None else "?" + urllib.parse.urlencode({cursor_param: cursor})
-            page = self._ok("GET", f"{self.ledger}{path}{q}")
+            status, page = self._call("GET", f"{self.ledger}{path}{q}")
+            if status == 404 and cursor is None and not (isinstance(page, dict) and "error_code" in page):
+                return None
+            if status >= 400:
+                code = page.get("error_code", status) if isinstance(page, dict) else status
+                raise InfraError("contract", str(code), f"GET {path} -> {status}")
             out.extend(page[items])
             cursor = page[next_key]
             if cursor is None:
                 return out
 
     def receipts(self, run: RunHandle) -> list[JSON] | None:
+        """#100 route; None until it is deployed (the runner then uses the receipts it observed, KG-15 E5)."""
         return self._pages(f"/admin/v1/ns/{run.ns}/runs/{run.run_id}/receipts", "items", "after_seq", "next_after_seq")
 
     def onpath_samples(self, run: RunHandle) -> list[JSON] | None:
+        """#110 route; None until deployed (H2(3) completeness is then reported as not evaluable, never complete)."""
         return self._pages(
             f"/admin/v1/ns/{run.ns}/runs/{run.run_id}/onpath-samples", "samples", "cursor", "next_cursor"
         )
@@ -219,8 +232,8 @@ class HttpStack:
     def end_check(self, run: RunHandle) -> JSON | None:
         """OM-30 (#126): blocks up to the ledger's drain timeout. None when the route isn't deployed (404)."""
         status, doc = self._call("POST", f"{self.ledger}/admin/v1/ns/{run.ns}/runs/{run.run_id}:end-check")
-        if status == 404:
-            return None
+        if status == 404 and not (isinstance(doc, dict) and "error_code" in doc):
+            return None  # route not deployed (SH-07 V4); a contracted 404 (unknown run) still fails
         if status >= 400:
             code = doc.get("error_code", status) if isinstance(doc, dict) else status
             raise InfraError("contract", str(code), f"POST :end-check -> {status}")

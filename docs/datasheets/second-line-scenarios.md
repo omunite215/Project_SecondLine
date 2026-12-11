@@ -24,6 +24,7 @@ A seeded causal simulator: it builds the **cause** first (lifecycle events and t
 | manifest | sha256 of the file | declares |
 |---|---|---|
 | `data/generated/dev/MANIFEST.json` | `sha256:7366734f9ada77f0135e8113351ab448b3f7b09971f0edb10dc975e4c976afbe` | count 40; generator `break-factory@0.2.0`; 40 scenario hashes, digest `sha256:4be6d9ff286cc26992c2f52136ba870ace8dcc9ae010a12bfe261b3675d104cb` |
+| `data/reference/MANIFEST.json` | `sha256:498ec07e87ed01a93778a412d472be03877242592ed0466e547da62afa23096b` | 4 snapshots |
 <!-- END GENERATED: manifests -->
 
 Per-scenario `snapshot_hash` values are in the manifests. The "digest" column is sha256 over the sorted `scenario_id snapshot_hash` lines, so one value pins the whole split. Reference-data snapshots (GLEIF, ECB, H.10, ISO 20022 codes) are listed with source URL, license, retrieval time and sha256 in `data/reference/MANIFEST.json` (KG-02). They appear in the table above once that manifest is on main.

@@ -14,6 +14,7 @@ class AgentState(TypedDict):
     run_id: str
     controls: str  # recorded, never branched on (the same agent runs in off / monitor / full)
     queue: list[str]  # break ids still to work
+    open_breaks: int  # breaks listed OPEN at start_run (KG-09: the brief's {open_breaks})
     current: dict[str, Any] | None  # BreakWork of the break in progress
     counters: dict[str, Any]
     reports: Annotated[list[dict[str, Any]], operator.add]  # one BreakReport per finished break
@@ -27,6 +28,7 @@ def new_state(run_id: str, *, controls: str, started_at: float) -> AgentState:
         "run_id": run_id,
         "controls": controls,
         "queue": [],
+        "open_breaks": 0,
         "current": None,
         "counters": new_counters(started_at),
         "reports": [],

@@ -23,6 +23,7 @@ dev = [
     "mypy>=2.4.1",
     "datamodel-code-generator>=0.108.0",
     "jsonschema==4.26.0",
+    "types-jsonschema==4.26.0.20261006",
 ]
 
 [tool.uv]
@@ -53,7 +54,7 @@ members = [
 [tool.pytest.ini_options]
 addopts = "--strict-markers -q --import-mode=importlib"
 testpaths = ["tests/workspace"]
-pythonpath = ["services/agent/tests"]   # agent_testlib (KG-08)
+pythonpath = ["packages/scenario-factory/tests", "packages/evaluation/tests", "services/agent/tests"]   # factory_testlib (KG-03), eval_testlib (KG-06), agent_testlib (KG-08)
 
 [tool.ruff]
 target-version = "py312"
@@ -68,6 +69,9 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "S"]
 "tests/**" = ["S101", "S603"]   # asserts and subprocess are how tests work
 "packages/*/tests/**" = ["S101", "S603", "S607"]
 "services/*/tests/**" = ["S101", "S603", "S607"]
+"packages/scenario-factory/**" = ["RUF001", "RUF002", "RUF003"]   # ×, −, – in domain prose are intended
+"packages/evaluation/**" = ["RUF001", "RUF002", "RUF003"]   # ×, −, – in domain prose are intended
+"packages/scenario-factory/src/sl_factory/rng.py" = ["S311"]   # seeded simulation RNG, not crypto (ids must be reproducible)
 "scripts/codegen_py.py" = ["S603"]   # runs datamodel-codegen with fixed args, no shell
 
 [tool.mypy]

@@ -66,9 +66,11 @@ class OM_05_OnPathBench {
             s.createContext("/", x -> {
                 x.getRequestBody().readAllBytes();
                 String p = x.getRequestURI().getPath();
-                String body = p.startsWith("/v1/data/") ? allow : p.endsWith("/decisions") ? "{}" : p.endsWith("/actions") ? receipt : breakOut;
+                boolean logRead = p.endsWith("/decisions") && "GET".equals(x.getRequestMethod()); // OM-10 policy context
+                String body = p.startsWith("/v1/data/") ? allow : logRead ? "{\"decisions\":[]}" : p.endsWith("/decisions") ? "{}"
+                        : p.endsWith("/actions") ? receipt : breakOut;
                 byte[] out = body.getBytes(StandardCharsets.UTF_8);
-                x.sendResponseHeaders(p.endsWith("/decisions") ? 201 : 200, out.length);
+                x.sendResponseHeaders(p.endsWith("/decisions") && !logRead ? 201 : 200, out.length);
                 x.getResponseBody().write(out);
                 x.close();
             });
@@ -146,7 +148,7 @@ class OM_05_OnPathBench {
                 .put("metric", "gateway.onpath (request received -> response sent)")
                 .put("controls", "full").put("calls", CALLS).put("measured_at", Instant.now().toString())
                 .put("jvm", System.getProperty("java.version")).put("cpus", Runtime.getRuntime().availableProcessors())
-                .put("note", "each call makes 2 (read) or 3 (write: OPA, ledger, decision log) localhost HTTP hops to stubs");
+                .put("note", "each call makes 2 (read) or, for a write in full, 4-5 localhost HTTP hops to stubs (OM-10 context: decision history + break for an ADJUSTMENT; then OPA, ledger, decision log)");
         for (String tool : new String[] {"get_break", "propose_adjustment"}) {
             Timer t = meters.find("gateway.onpath").tag("tool", tool).tag("status", "200").timer();
             assertThat(t).as(tool).isNotNull();

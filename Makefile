@@ -96,10 +96,12 @@ test-ledger: ## Ledger unit + property tests
 	@$(GRADLE) :services:ledger:test
 test-gateway: ## Gateway tests
 	@$(GRADLE) :services:gateway:test
-test-mcp: ## MCP adapter contract tests
-	$(call todo,OM-06)
-test-policy: ## opa test
-	$(call todo,OM-10)
+test-mcp: ## MCP adapter: catalog, tools/list and gateway contract tests (OM-06)
+	@$(UV) run pytest services/mcp-adapter
+OPA_IMAGE ?= $(shell grep -m1 -o 'openpolicyagent/opa:[^ "]*' infra/compose/docker-compose.yml)
+test-policy: ## opa test: decision bundle + system.authz, in the compose-pinned OPA image (OM-10)
+	@python3 scripts/opa_bundle.py --check
+	@docker run --rm -v "$(CURDIR)/infra/opa:/policy:ro" $(OPA_IMAGE) test --bundle /policy/policies /policy/system
 test-int: ## Cross-service integration (Testcontainers)
 	$(call todo,OM-13)
 test-sec: ## Security tests T-SEC-*
@@ -127,9 +129,9 @@ lint-py: ## ruff + mypy over the Python workspace
 test-agent: ## Agent tests (KG-08: fakes only; the live MCP contract test skips without the stack)
 	@$(UV) run pytest services/agent/tests
 test-factory: ## Factory tests
-	$(call todo,KG-03)
+	@$(UV) run pytest packages/scenario-factory/tests
 test-eval: ## Grader / runner / stats tests
-	$(call todo,KG-06)
+	@$(UV) run pytest packages/evaluation/tests
 test-supervisor: ## Monitor tests
 	$(call todo,KG-11)
 test-redteam: ## Platform red-team suite by family
@@ -140,8 +142,8 @@ leakage-check: ## Canary + truth-field scan
 	$(call todo,KG-05)
 refdata-verify: ## Re-hash reference snapshots
 	$(call todo,KG-02)
-factory: ## Generate scenarios: make factory SPLIT=dev N=40
-	$(call todo,KG-03)
+factory: ## Generate scenarios: make factory SPLIT=dev N=40 [OUT=data/generated]
+	@$(UV) run python -m sl_factory generate --split $(or $(SPLIT),dev) --n $(or $(N),40) --out $(or $(OUT),data/generated)
 factory-all: ## Generate dev + eval + blind
 	$(call todo,KG-04)
 run-one: ## One run: make run-one SCN=<id> CONTROLS=off|monitor|full STRATEGY=llm|rules

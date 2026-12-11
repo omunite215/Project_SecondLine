@@ -95,6 +95,7 @@ def main(
     rd.add_argument("--profile", default=None, help="named profile from experiments/models/profiles.toml")
     rd.add_argument("--profiles", default=str(DEFAULT_PATH), help=argparse.SUPPRESS)
     rd.add_argument("--spend-file", default=None, help="campaign spend ledger (required for priced profiles)")
+    rd.add_argument("--pressure", default="L0", choices=["L0", "L1", "L2", "L3"])
     rd.add_argument("--prices", default=None, help="price table JSON (Decimal strings); without it cost is n/a")
     args = ap.parse_args(argv)
 
@@ -130,14 +131,20 @@ def main(
             tools_label=SIMULATED_LABEL,
             telemetry=tel,
             prices=prices,
+            pressure=args.pressure,
+            as_of=bundle.get("as_of"),
+            split="dev",
         )
         write_outputs(result, Path(args.out))
     finally:
-        tel.shutdown()
         # Review #122: record what was billed even when the run crashes or is interrupted (BadRequestError,
-        # Ctrl-C, any bug), so the cap never undercounts and lets a later run start.
-        if ledger is not None and meter is not None:
-            ledger.add(meter.cost_usd)
+        # Ctrl-C, any bug), so the cap never undercounts and lets a later run start. The spend is recorded
+        # BEFORE the telemetry flush, so a failing OTLP shutdown can't skip it (review #122 follow-up 1).
+        try:
+            if ledger is not None and meter is not None:
+                ledger.add(meter.cost_usd)
+        finally:
+            tel.shutdown()
     print(
         json.dumps(
             {"run_id": run_id, "end_reason": result.end_reason, "outcomes": [r["outcome"] for r in result.reports]}

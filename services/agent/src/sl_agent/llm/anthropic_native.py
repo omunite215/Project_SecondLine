@@ -41,10 +41,13 @@ _RETRYABLE: tuple[type[BaseException], ...] = (
 # Provider spend limits are billing stops, not outages: never retried (a retry can't succeed and only adds load).
 # Matched by type, not class name (review #122). Two are 429s (RateLimitError subclasses, so they must be checked
 # before the retry branch), one is a 402.
+# Review #122: matched by type, never by class name. PaymentRequiredError (402) covers a plain payment-required
+# reply with no spend-limit error_code and the LinkedOrganization subclass; the two 429 subclasses are listed
+# explicitly so they are caught before the generic RateLimitError retry branch.
 _SPEND_LIMIT: tuple[type[BaseException], ...] = (
     anthropic.EnforcedSpendLimitReachedError,
     anthropic.ContractSpendLimitReachedError,
-    anthropic.LinkedOrganizationSpendLimitReachedError,
+    anthropic.PaymentRequiredError,
 )
 
 

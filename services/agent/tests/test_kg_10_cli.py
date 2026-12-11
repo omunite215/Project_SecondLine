@@ -148,6 +148,41 @@ def test_KG_10_spend_is_recorded_when_the_run_crashes(tmp_path, exc):
     assert Decimal(led["spent_usd"]) > 0 and led["runs"] == 1
 
 
+def test_KG_10_spend_is_recorded_even_if_the_telemetry_flush_raises(tmp_path, monkeypatch):
+    """Review #122 follow-up 1: the spend is recorded before `tel.shutdown()`, so an OTLP flush that raises can't
+    skip it and leave the cap undercounting."""
+    import sl_agent.__main__ as cli
+
+    class BadTel:
+        def __getattr__(self, name):
+            return getattr(real, name)
+
+        def shutdown(self):
+            raise Boom("otlp flush failed")
+
+    real = cli.configure("sl-agent")
+    monkeypatch.setattr(cli, "configure", lambda _name: BadTel())
+    bundle = json.loads(Path(BUNDLE).read_text())
+    spend = tmp_path / "spend.json"
+    args = [
+        "run-dev",
+        "--bundle",
+        BUNDLE,
+        "--out",
+        str(tmp_path / "o"),
+        "--profile",
+        "frontier",
+        "--profiles",
+        str(profiles(tmp_path, cap="10")),
+        "--spend-file",
+        str(spend),
+    ]
+    with pytest.raises(Boom, match="otlp"):
+        main(args, profile_factory=lambda p: FakeLlm(scripted(bundle), settings=p.settings()))
+    led = json.loads(spend.read_text())
+    assert Decimal(led["spent_usd"]) > 0 and led["runs"] == 1
+
+
 def test_KG_10_usage_cost_survives_the_kg13_instrumentation(tmp_path):
     """Review #122: run_agent wraps the client in KG-13's InstrumentedLlm; the KG-10 meter and the client's
     usage status must survive the wrapping, and both cost blocks must agree on tokens."""

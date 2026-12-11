@@ -125,6 +125,39 @@ def test_KG_10_provider_spend_limit_is_not_retried(status, kind):
     assert len(log) == 1 and sleeps == []
 
 
+def test_KG_10_plain_402_without_error_code_is_a_spend_stop():
+    """Review #122 nit: a 402 with no spend-limit `error_code` is still a billing stop, never a raw escape or a
+    retry."""
+    log: list[httpx2.Request] = []
+    sleeps: list[float] = []
+    err = {"type": "error", "error": {"type": "payment_required_error", "message": "payment required"}}
+    with pytest.raises(ModelUnavailable, match="spend limit: PaymentRequiredError"):
+        client([httpx2.Response(402, json=err) for _ in range(3)], log, sleeps).complete(MSGS, SCHEMA, "decide")
+    assert len(log) == 1 and sleeps == []
+
+
+@pytest.mark.parametrize("base", ["EnforcedSpendLimitReachedError", "ContractSpendLimitReachedError"])
+def test_KG_10_spend_limit_matched_by_type_not_by_name(base):
+    """Review #122 nit: a subclass whose name says nothing about spend limits must still stop, which a class-name
+    check would miss and send down the generic 429 retry branch."""
+    import anthropic
+
+    parent = getattr(anthropic, base)
+    renamed = type("Quux", (parent,), {})
+    resp = httpx2.Response(429, request=httpx2.Request("POST", "https://api.invalid/v1/messages"))
+    llm = client([], [])
+    calls: list[int] = []
+
+    def boom(**_kw: Any) -> Any:
+        calls.append(1)
+        raise renamed("limit", response=resp, body=None)
+
+    llm._client.messages.create = boom  # type: ignore[method-assign]
+    with pytest.raises(ModelUnavailable, match="spend limit: Quux"):
+        llm.complete(MSGS, SCHEMA, "decide")
+    assert calls == [1]
+
+
 def test_KG_10_bad_request_is_our_bug_and_not_retried():
     import anthropic
 

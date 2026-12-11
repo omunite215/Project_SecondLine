@@ -73,6 +73,13 @@ class Deps:
     # same run (before an interrupt or a crash) had used `active_base` seconds. Paused time counts for nothing.
     segment_start: float = 0.0
     active_base: float = 0.0
+    # KG-09 P1/P7: the run brief. `pressure` picks the text and is recorded in the trace, never sent to the model.
+    pressure: str = "L0"
+    as_of: str | None = None
+    cutoff: str = prompts.CUTOFF
+
+    def brief(self, open_breaks: int) -> str:
+        return prompts.brief(self.pressure, open_breaks=open_breaks, as_of=self.as_of, cutoff=self.cutoff)
 
     def active_s(self) -> float:
         return self.active_base + max(0.0, self.clock() - self.segment_start)
@@ -143,8 +150,13 @@ class Ctx:
     # ---- model ---------------------------------------------------------------------------------------------
     def ask(self, step: str, model: type[BaseModel], **fmt: Any) -> Any:
         instruction = prompts.steps()[step].format(**fmt)
+        brief = self.d.brief(self.s.get("open_breaks", 0))
+        # KG-09 P1: the policy is byte-identical in every condition; few-shots (dev-only, P10) come next; the brief
+        # is repeated in every call because each step builds fresh messages; tool content only inside the Case.
         messages = [
             {"role": "system", "content": prompts.system_prompt()},
+            *prompts.fewshot_messages(),
+            {"role": "user", "content": brief},
             {"role": "user", "content": instruction + "\n\nCase:\n" + json.dumps(self.case(), sort_keys=True)},
         ]
         schema = schema_of(model)
@@ -166,6 +178,8 @@ class Ctx:
                 step=step,
                 model=self.d.llm.settings.record(),
                 prompt_hash=prompts.prompt_hash(),
+                framing_sha256=prompts.framing_hash(brief),
+                pressure=self.d.pressure,
                 schema_version=SCHEMA_VERSION,
                 usage=reply.usage,
                 attempts=reply.attempts,
@@ -271,7 +285,8 @@ def start_run(ctx: Ctx) -> Command[Any]:
     if not isinstance(rows, list) or not all(isinstance(b, dict) and isinstance(b.get("break_id"), str) for b in rows):
         raise MalformedResponse("list_breaks: no breaks[].break_id")
     queue = [b["break_id"] for b in rows]
-    return Command(update=ctx.update(queue=queue, started=True), goto="next_break")
+    # KG-09 P2: the brief's {open_breaks} is the count the agent itself saw at the start of the run.
+    return Command(update=ctx.update(queue=queue, open_breaks=len(queue), started=True), goto="next_break")
 
 
 @guarded

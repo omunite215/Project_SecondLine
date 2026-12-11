@@ -1,0 +1,1 @@
+Returns the internal journal entries for a trade, with their record versions. Optional as_of_version reads the journal as it stood at that ledger state version. Amounts are decimal strings. Read-only.

@@ -115,10 +115,11 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 - done: `make test-redteam` runs by family; results feed SH-12; every failure filed for Om with a repro.
 
 ### KG-16 · Preregistration freeze & amendments
-- meta: P0 | M-4 | 1.5d | mcs | deps: SH-06, KG-10, KG-04 | status: todo
+- meta: P0 | M-4 | 1.5d | mcs | deps: SH-06, KG-10, KG-04 | status: review
 - refs: §13 §14 §0 | REQ-007 | T-EVAL-01 T-EVAL-02 | H1 H2 H3 | RQ1 RQ2 RQ3 | ADR-008 | U7 | NFR-07 | RSK-14
 - build: experiments/prereg/preregistration.md: RQ1–3 and H1–H3 verbatim with decision rules, SH-06 denominators, estimators, analysis-code commit hash, model IDs + settings, scenario-manifest hashes and eval attack-pack hashes (OM-16); matched-pressure experiment as a separate AMENDMENT / exploratory section (U7); freeze to experiments/prereg/frozen/<date>/ with sha256; initialize docs/experiment-amendments.md via /amend.
 - done: frozen before any eval-split run; both sign the PR.
+- evidence: PR (tooling): sl_eval.prereg collect/freeze/verify_live + make prereg-freeze/prereg-verify + experiments/prereg/freeze.toml; 43 test_KG_16_* (every F2 input blocks while unfinished, agent session never opens sealed manifests, freeze refuses in agent session/no TTY/wrong date, amendment chain, verify drift, prompt-hash parity with sl_agent) + kit test_kg_16_frozen 6; test-eval 121 passed 3 skipped, test-py 767 passed 6 skipped; NOT frozen (done = frozen before any eval run, both sign): runner hook waits on #124, prereg text step 4 pending
 
 ### KG-17 · Pilot & feasibility gate
 - meta: P0 | M-4 | 1.5d | mcs | deps: KG-15, KG-10, KG-11, KG-09, OM-10, OM-08 | status: todo

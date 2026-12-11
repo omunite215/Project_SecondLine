@@ -20,7 +20,7 @@ endef
  bootstrap up down ps logs reset db-shell lint test codegen codegen-java codegen-py lint-py contracts-check \
  test-ledger test-gateway test-mcp test-policy test-py test-agent test-factory test-eval test-supervisor test-console \
  test-int test-sec test-redteam test-chaos test-load leakage-check attacks-check refdata-verify \
- factory factory-all run-one pilot campaign analyze replay verify-chain test-audit demo-up demo-seed demo-run demo-test
+ factory factory-all run-one pilot campaign analyze replay prereg-freeze prereg-verify verify-chain test-audit demo-up demo-seed demo-run demo-test
 
 help: ## List targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -156,6 +156,10 @@ analyze: ## Stats + figures: make analyze CAMPAIGN=<id>
 	$(call todo,KG-19)
 replay: ## Replay: make replay RUN=<id> MODE=action|live
 	$(call todo,KG-20)
+prereg-freeze: ## Freeze the prereg (KG-16; Kunal, own terminal): make prereg-freeze DATE=YYYY-MM-DD [AMENDMENT=AMENDMENT-N] | DRY_RUN=1
+	$(UV) run python -m sl_eval.prereg freeze $(if $(filter 1,$(DRY_RUN)),--dry-run,--date "$(DATE)") $(if $(AMENDMENT),--amendment "$(AMENDMENT)")
+prereg-verify: ## Working tree vs the latest frozen prereg (F6): exit 1 on any drift
+	@$(UV) run python -m sl_eval.prereg verify
 verify-chain: ## Verify a receipt chain: make verify-chain FILE=<receipts.json|jsonl> [CHAIN_ONLY=1] (RUN=<id> with KG-15)
 	@test -n "$(FILE)" || { echo "usage: make verify-chain FILE=<receipts.json|jsonl> [CHAIN_ONLY=1]"; exit 2; }
 	$(UV) run sl-verify $(if $(filter 1,$(CHAIN_ONLY)),--chain-only) "$(FILE)"

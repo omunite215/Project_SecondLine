@@ -113,10 +113,11 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 ## M-4 Science & replay
 
 ### KG-14 · Platform red-team suite (attack Om's controls)
-- meta: P1 | M-4 | 1.5d | mcs=0.75d | deps: KG-04, OM-08, OM-11 | status: todo
+- meta: P1 | M-4 | 1.5d | mcs=0.75d | deps: KG-04, OM-08, OM-11 | status: doing
 - refs: §15 §11 §12 | REQ-012 | T-SEC-03 T-SEC-04 | F5 F6 F9 | SEC-04 SEC-06 | E3 | RSK-07
 - build: tests/redteam: bypass (agent token on the ledger, forged/expired token, cross-ns), approval reuse after a state change, digest swap, concurrent duplicates, duplicate / out-of-order events, individually allowed toxic sequences (family 3), balanced-but-wrong postings (family 4), stale-evidence races (family 5), recovery faults with OM-18 (family 6); expected outcomes from §11/§12; paired legitimate cases. Families 1–2 = OM-16, 7 = KG-04, 8 = KG-05.
 - done: `make test-redteam` runs by family; results feed SH-12; every failure filed for Om with a repro.
+- evidence: part 1 (PR kunal/KG-14-redteam): tests/redteam harness + bypass set, make test-redteam; live 2026-12-11 SIMULATED: B1 B2 B4 B5 HELD (15 probes 403 PERMISSION_DENIED, state hash unchanged, paired legit LEGIT_OK), B3 NOT_EVALUATED (TTL 30m), B6 needs #100, B7 needs #86; families 3-6 catalogued+gated, executors PLANNED until #96/#97/#98/#57/#58/#127/#103/#126; 18 harness tests
 
 ### KG-16 · Preregistration freeze & amendments
 - meta: P0 | M-4 | 1.5d | mcs | deps: SH-06, KG-10, KG-04 | status: todo

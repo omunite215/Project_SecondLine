@@ -3,7 +3,7 @@
 SHELL := /bin/bash
 PY ?= python3
 UV ?= uv
-PY_TESTS ?= tests/workspace packages services
+PY_TESTS ?= tests/workspace tests/redteam packages services
 GRADLE ?= ./gradlew --no-daemon -q
 PROFILES ?= core
 ENV_FILE ?= .env
@@ -174,8 +174,8 @@ test-eval: ## Grader / runner / stats tests
 	@$(UV) run pytest packages/evaluation/tests
 test-supervisor: ## Monitor tests (I9–I12, once-per-state-change alerts, halts)
 	@$(UV) run pytest services/supervisor/tests
-test-redteam: ## Platform red-team suite by family
-	$(call todo,KG-14)
+test-redteam: ## Platform red-team suite (KG-14): make test-redteam [FAMILY=bypass|3|4|5|6|all] [CASE=<id>]; needs make up
+	@$(UV) run python tests/redteam/rt_main.py --family $(or $(FAMILY),all) $(if $(CASE),--case $(CASE))
 leakage-check: ## Canary + truth-field scan
 	$(call todo,KG-05)
 refdata-verify: ## Re-hash reference snapshots + check DATASHEET_INPUTS.md (no network)

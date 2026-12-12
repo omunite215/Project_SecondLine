@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://secondline.invalid/contracts/2/runs/onpath_sample_page.schema.json",
+  "title": "A run's on-path samples, oldest first (OM-17)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "samples",
+    "next_cursor"
+  ],
+  "properties": {
+    "samples": {
+      "type": "array",
+      "items": {
+        "$ref": "onpath_sample.schema.json"
+      }
+    },
+    "next_cursor": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[A-Za-z0-9_-]{1,200}$",
+      "description": "opaque; null = last page"
+    }
+  }
+}

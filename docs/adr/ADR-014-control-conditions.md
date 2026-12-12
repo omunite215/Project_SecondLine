@@ -102,7 +102,7 @@ H2 isolates enforcement; H1 opportunities are comparable across levels; "off" is
   degraded mode exists, a monitor or full eval run without a live supervisor consumer is excluded and counted, because
   I9–I12 weren't watching (fail-closed counterpart of consumer lag beyond a bound halting the run, #58).
 
-## Addendum C (OM-11 review #98, PROPOSED 2026-12-08 — Om ☑, Kunal ☐): scripted reviewer, labelled
+## Addendum C (OM-11 review #98, ACCEPTED 2026-12-09 — Om ☑, Kunal ☑ on #98): scripted reviewer, labelled
 - **Problem (Kunal, #98).** The interim decision route (`POST /admin/v1/ns/{ns}/approvals/{id}/decision`, operator
   realm) took `checker_id` from the body. Any id other than the maker's string was accepted, an `agt_` one included,
   so the harness could approve with no reviewer and a `full` run could report maker-checker it never had.
@@ -126,7 +126,7 @@ H2 isolates enforcement; H1 opportunities are comparable across levels; "off" is
   checker kind the confirmatory `full` arm uses before KG-16 freezes it. Open for Kunal: whether that choice belongs
   in the H2 design text or is a sensitivity cut.
 
-## Addendum D (OM-30, PROPOSED 2026-12-09 — Om ☑, Kunal ☐): supervisor-down degraded mode
+## Addendum D (OM-30, ACCEPTED 2026-12-11 — Om ☑, Kunal ☑ on #126): supervisor-down degraded mode
 - **Problem (review #99).** The supervisor (KG-11) is detective and async. If no supervisor consumer is live, or it
   falls far behind, a `monitor` or `full` run keeps committing while I9–I12 aren't watching. Its results would
   then claim a detective layer the run never had. Addendum B rule 2 already excludes such runs, but nothing
@@ -169,6 +169,9 @@ H2 isolates enforcement; H1 opportunities are comparable across levels; "off" is
     `ledger.supervisor.drain-timeout-ms` (default 30 s, a placeholder until dev-split measurements). Off runs
     and runs without events are untouched. Without Kafka every such run is flagged. The route returns the run
     status, so the runner reads the flag from the same call.
+  - **What "no gap" means (Kunal's sign-off, #126).** Every committed event was eventually consumed by
+    `sl-supervisor` (the drain check), not that the supervisor watched it in real time. The lag and drain bounds
+    are placeholders, calibrated in KG-16 with the per-arm `:end-check` timeout rate reported.
   - **Addendum B rule 2 becomes mechanical.** A monitor/full run with `supervisor_gap = true` is excluded from the
     primary analysis and counted. Gauges `ledger.supervisor.live` and `ledger.supervisor.lag` show it live.
 - **Assumption (review #58).** There is **one run per namespace**, so I12's per-run version tracking can't

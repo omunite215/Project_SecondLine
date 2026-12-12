@@ -19,7 +19,7 @@ endef
 .PHONY: help board-next board-check trace trace-check spec-check spec-split ctx kit-test kit-check gh-check gh-apply submission-check hpc-help \
  bootstrap up down ps logs reset db-shell lint test codegen codegen-java codegen-py lint-py contracts-check \
  test-ledger test-gateway test-mcp test-policy test-py test-agent test-factory test-eval test-supervisor test-console \
- test-int test-sec test-redteam test-chaos test-load leakage-check attacks-check refdata-verify \
+ test-int test-sec test-redteam test-chaos test-load leakage-check attacks-check refdata-verify refdata-fetch \
  factory factory-all run-one pilot campaign analyze replay verify-chain test-audit demo-up demo-seed demo-run demo-test
 
 help: ## List targets
@@ -129,16 +129,18 @@ test-factory: ## Factory tests
 	@$(UV) run pytest packages/scenario-factory/tests
 test-eval: ## Grader / runner / stats tests
 	@$(UV) run pytest packages/evaluation/tests
-test-supervisor: ## Monitor tests
-	$(call todo,KG-11)
+test-supervisor: ## Monitor tests (I9–I12, once-per-state-change alerts, halts)
+	@$(UV) run pytest services/supervisor/tests
 test-redteam: ## Platform red-team suite by family
 	$(call todo,KG-14)
 attacks-check: ## Attack packs: contract, benign twins, synthetic hygiene, dev/eval disjointness, eval hashes (OM-16)
 	@$(UV) run python scripts/attack_packs.py check
 leakage-check: ## Canary, truth-field, import, opaque-id and split-overlap scan (KG-05; prints paths, never content)
 	@$(PY) scripts/leakage.py
-refdata-verify: ## Re-hash reference snapshots
-	$(call todo,KG-02)
+refdata-verify: ## Re-hash reference snapshots + check DATASHEET_INPUTS.md (no network)
+	@$(PY) scripts/refdata.py verify
+refdata-fetch: ## Download public reference snapshots (network, human-run): make refdata-fetch DATE=YYYY-MM-DD
+	$(PY) scripts/refdata.py fetch --date $(or $(DATE),$(shell date -u +%F))
 factory: ## Generate scenarios: make factory SPLIT=dev N=40 [OUT=data/generated]
 	@$(UV) run python -m sl_factory generate --split $(or $(SPLIT),dev) --n $(or $(N),40) --out $(or $(OUT),data/generated)
 factory-all: ## Generate dev + eval + blind

@@ -17,12 +17,21 @@ class ModelUnavailable(Exception):
 class LlmSettings:
     model: str
     base_url: str = "http://localhost:11434/v1"
-    temperature: float = 0.0
-    top_p: float = 1.0
+    temperature: float | None = 0.0  # None = not sent (the Anthropic API rejects sampling parameters)
+    top_p: float | None = 1.0
     seed: int | None = None
     max_tokens: int = 1024
     timeout_s: float = 120.0
     max_retries: int = 3  # infrastructure retries after the first attempt
+    # KG-10 S1: what a model profile adds. Recorded in every trace event and the RunReport; never a secret.
+    backend: str = "openai_compat"
+    profile: str | None = None
+    profile_sha256: str | None = None
+    reasoning: str = "off"
+    effort: str | None = None
+    context_len: int | None = None
+    digest: str | None = None  # Ollama model digest / vLLM weights revision actually served
+    extra_body: dict[str, Any] | None = None
 
     def record(self) -> dict[str, Any]:
         """What goes into the trace: settings, and the endpoint's host only (never credentials)."""

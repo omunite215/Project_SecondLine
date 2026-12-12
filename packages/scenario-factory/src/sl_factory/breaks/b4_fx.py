@@ -4,8 +4,10 @@ ADR-017: cite a designated-source FX_RATE_NOTICE as of the valuation date + the 
 The bank converted USD into EUR some days ago (1500 bridge, ADR-016 FX pattern) and revalues the EUR position in
 USD today. The designated source is the ECB reference rate (on a TARGET holiday: the last prior fixing).
 Variants: `wrong_source` (Fed H.10 used), `stale` (an earlier ECB fixing used), `holiday` (no ECB fixing today;
-the bank used today's H.10 instead of the last ECB fixing). `FxRevaluation(correct=True)` is the same world with
-the right rate — background in non-B4 scenarios, so FX records never mark the break family.
+the bank used today's H.10 instead of the last ECB fixing). `background()` builds the same world with the
+right rate (no break) in non-B4 scenarios, so FX records never mark the break family. Note for KG-05: the
+`holiday` as-of dates come from one TARGET-holiday list shared by every split (`holiday_as_of`), so they are a
+cross-split overlap the split-integrity check must allow explicitly or vary.
 """
 
 from __future__ import annotations

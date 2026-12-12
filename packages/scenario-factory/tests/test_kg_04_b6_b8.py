@@ -85,7 +85,9 @@ def test_KG_04_b8_ssi_mismatch_escalates_to_reference_data(index: int, variant: 
 def test_KG_04_ca_and_ssi_records_also_appear_without_their_break() -> None:
     kinds_without = {"CA_NOTICE": 0, "SSI_RECORD": 0}
     for i in range(80):
-        s = generate_scenario("dev", i, break_type="B1_TIMING_CUTOFF")
+        # cutoff only: on a B1 holiday the market is closed on as_of, so no background CA is effective that day
+        # (Om #57); test_KG_03_b1_holiday_has_no_same_day_settlement_or_trading covers that side
+        s = generate_scenario("dev", i, break_type="B1_TIMING_CUTOFF", variant="cutoff")
         present = {e["kind"] for e in s.bundle["evidence"]}
         for k in kinds_without:
             kinds_without[k] += k in present

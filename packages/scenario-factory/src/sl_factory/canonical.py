@@ -12,10 +12,15 @@ import hashlib
 import json
 from typing import Any
 
+_MAX_SAFE_INT = 2**53 - 1
+
 
 def _reject_floats(obj: Any) -> None:
     if isinstance(obj, float):
         raise TypeError(f"float in factory output: {obj!r} (use a decimal string)")
+    # JCS serialises numbers as IEEE-754 doubles: an int outside ±(2^53 - 1) would hash differently (Om #57)
+    if isinstance(obj, int) and not isinstance(obj, bool) and abs(obj) > _MAX_SAFE_INT:
+        raise TypeError(f"int beyond the IEEE-754 safe range in factory output: {obj!r} (use a decimal string)")
     if isinstance(obj, dict):
         for v in obj.values():
             _reject_floats(v)

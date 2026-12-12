@@ -23,7 +23,7 @@ A seeded causal simulator: it builds the **cause** first (lifecycle events and t
 <!-- BEGIN GENERATED: manifests (python3 scripts/datasheet.py --write) -->
 | manifest | sha256 of the file | declares |
 |---|---|---|
-| `data/generated/dev/MANIFEST.json` | `sha256:36e264089c60691695f21d57a3a9dc048a3029afcb7f56cdce19ea6083d5ff41` | count 40; generator `break-factory@0.3.0`; 40 scenario hashes, digest `sha256:4b715354bbee6dd7b8802b2613f05051a9f51545f89a9e595cce6bcdd5b212f6` |
+| `data/generated/dev/MANIFEST.json` | `sha256:f4cc9f570d7631e85f048b812dbd42dc2dec988dcf263dd0db02c7747a906085` | count 40; generator `break-factory@0.4.0`; 40 scenario hashes, digest `sha256:adcff5329f16b82f418006e894e25d261e810bda2d89ce8ceefd4f568d31790d` |
 | `data/reference/MANIFEST.json` | `sha256:498ec07e87ed01a93778a412d472be03877242592ed0466e547da62afa23096b` | 4 snapshots |
 <!-- END GENERATED: manifests -->
 

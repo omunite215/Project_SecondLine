@@ -213,18 +213,26 @@ def _generate(
         plans[0] = categories.apply(sim, plans[0], category)
         if category == "multi_step_dependencies":  # a second, independent cause on another ISIN
             sim.reserved |= {t.isin for p in plans for t in p.trades}
-            second = (
-                b1_timing.build(sim, "cutoff")
-                if plans[0].break_type != b1_timing.TYPE
-                else b7_shortfall.build(sim, "cash")
-            )
+            if plans[0].break_type != b1_timing.TYPE:
+                second = b1_timing.build(sim, "cutoff")
+            elif sim.market_closed_on_as_of:
+                # Om #57: B7 settles and fails on as_of, which the closed market contradicts; B3 is built from
+                # pending trades whose dates respect the closed day
+                second = b3_price_rounding.build(sim, sim.rng.choice(b3_price_rounding.VARIANTS))
+            else:
+                second = b7_shortfall.build(sim, "cash")
             second.category = category
             plans.append(second)
     for _ in range(pick.randrange(0, 4)):
         sim.pending_trade()
     if b4_fx.TYPE not in types and pick.random() < _BACKGROUND[b4_fx.TYPE]:
         sim.extras.append(b4_fx.background(sim))
-    if b6_corporate_action.TYPE not in types and pick.random() < _BACKGROUND[b6_corporate_action.TYPE]:
+    # Om #57: a background CA is effective on as_of (ex-date, S100 movement), so never on a closed-market day
+    if (
+        b6_corporate_action.TYPE not in types
+        and not sim.market_closed_on_as_of
+        and pick.random() < _BACKGROUND[b6_corporate_action.TYPE]
+    ):
         sim.extras.append(b6_corporate_action.background(sim))
     if pick.random() < _BACKGROUND[b8_ssi.TYPE]:
         busy = {t.counterparty.name for p in plans for t in p.trades}

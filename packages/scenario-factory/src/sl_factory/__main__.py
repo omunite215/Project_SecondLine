@@ -2,8 +2,8 @@
 
 Writes <out>/<split>/{bundles,truth,manifests}/<scenario_id>.json, truth/explanations/<scenario_id>.json
 (privileged sidecar, plan D1), truth/INDEX.json (truth hashes, privileged) and <out>/<split>/MANIFEST.json
-(scenario ids + bundle hashes only). Only `dev` for now: eval and blind need KG-04's split fingerprints and
-sealed seeds, so they are refused rather than generated unsafely.
+(scenario ids + bundle hashes only). Every split uses KG-04's split plans and fingerprints; eval and blind
+are generated from their sealed seeds on the operator's machine, and Claude never reads their output.
 """
 
 from __future__ import annotations

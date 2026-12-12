@@ -37,6 +37,7 @@ from sl_audit.verify import (
     AFTER_LAST_CHECKPOINT,
     ANCHOR_MISMATCH,
     ANCHOR_MISSING,
+    ANCHOR_NOT_IN_EXPORT,
     NO_CHECKPOINT_YET,
     NOT_ANCHORED,
     RUN_ID_MISMATCH,
@@ -422,6 +423,46 @@ def test_KG_12_anchor_checks_the_ledger_written_file_not_the_export() -> None:
     assert anchor_bytes(CP)[:-1] != anchor_bytes(CP)  # the trailing newline is part of the file
     v = verify(GOOD, keys=TEST_KEY, checkpoints=_cps(CP), anchors={5: anchor_bytes(CP)[:-1]})
     assert v["detail"] == ANCHOR_MISMATCH
+
+
+def test_KG_12_an_anchor_the_export_dropped_is_truncation() -> None:
+    """Re-review #135 (A3, DB superuser without the signing key): the ledger anchored checkpoints 2 and 5; the
+    attacker deletes receipts 3-5 and the count-5 checkpoint row, then exports. The anchor directory is the source of
+    truth, so the left-out anchor 5 is TRUNCATED, not a clean `checkpointed` at 2."""
+    cp2 = _signed_cp(count=2, last_receipt_hash=GOOD[1]["receipt_hash"])
+    anchors = {2: anchor_bytes(cp2), 5: anchor_bytes(CP)}
+    v = verify(GOOD[:2], keys=TEST_KEY, checkpoints=_cps(cp2), anchors=anchors)
+    assert v == {"ok": False, "reason": "TRUNCATED", "detail": ANCHOR_NOT_IN_EXPORT, "anchored_count": 5}
+    # the full chain with only checkpoint 2 exported: anchor 5 is still missing from the export
+    assert verify(GOOD, keys=TEST_KEY, checkpoints=_cps(cp2), anchors=anchors)["detail"] == ANCHOR_NOT_IN_EXPORT
+    # an empty export with anchors on disk ignores nothing
+    empty = {"run_id": RUN, "items": []}
+    assert verify(GOOD[:2], keys=TEST_KEY, checkpoints=empty, anchors={2: anchor_bytes(cp2)}) == {
+        "ok": False,
+        "reason": "TRUNCATED",
+        "detail": ANCHOR_NOT_IN_EXPORT,
+        "anchored_count": 2,
+    }
+    # everything anchored is exported and matches: clean
+    ok = verify(GOOD, keys=TEST_KEY, checkpoints=_cps(cp2, CP), anchors=anchors)
+    assert ok["ok"] and ok["checkpointed_receipts"] == 5
+
+
+def test_KG_12_cli_reads_every_anchor_in_the_run_directory(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    cp2 = _signed_cp(count=2, last_receipt_hash=GOOD[1]["receipt_hash"])
+    r, k, c = _files(tmp_path, GOOD[:2], _cps(cp2))
+    a = _anchor_dir(tmp_path, cp2, CP)
+    (a / RUN / "notes.txt").write_text("not an anchor")  # other names are ignored
+    code = main([str(r), "--keys", str(k), "--checkpoints", str(c), "--anchor-dir", str(a), "--allow-test-key"])
+    out = json.loads(capsys.readouterr().out)
+    assert code == 1 and out["reason"] == "TRUNCATED" and out["detail"] == ANCHOR_NOT_IN_EXPORT
+    assert out["anchored_count"] == 5
+    empty = tmp_path / "empty.checkpoints.json"
+    empty.write_text(json.dumps({"run_id": RUN, "items": []}))
+    assert (
+        main([str(r), "--keys", str(k), "--checkpoints", str(empty), "--anchor-dir", str(a), "--allow-test-key"]) == 1
+    )
+    assert json.loads(capsys.readouterr().out)["detail"] == ANCHOR_NOT_IN_EXPORT
 
 
 def test_KG_12_run_id_binds_the_export() -> None:

@@ -60,23 +60,28 @@ def _load(path: Path) -> Any:
     return out
 
 
+_ANCHOR_NAME = re.compile(r"[1-9][0-9]*\.json")
+
+
 def _read_anchors(root: Path, checkpoints: Any) -> dict[int, bytes | None]:
-    """Anchor file bytes per checkpoint count (None if missing). The run directory comes from the export's run_id;
-    verify() rejects a run_id that isn't a uuid before anchors are compared, so a malformed one is never joined here."""
+    """Every anchor file in `<root>/<run_id>/` (the source of truth for which checkpoints exist), plus None for each
+    count the export lists without a file. Names other than `<count>.json` are not anchors and are ignored. The run
+    directory comes from the export's run_id; a run_id that isn't a uuid is never joined (verify() rejects it)."""
     out: dict[int, bytes | None] = {}
     if not isinstance(checkpoints, dict) or not isinstance(checkpoints.get("items"), list):
         return out
     run_id = checkpoints.get("run_id")
     if not isinstance(run_id, str) or re.fullmatch(PATTERNS["uuid"], run_id) is None:
         return out
+    run_dir = root / run_id
+    if run_dir.is_dir():
+        for f in run_dir.iterdir():
+            if _ANCHOR_NAME.fullmatch(f.name) and f.is_file():
+                out[int(f.name[: -len(".json")])] = f.read_bytes()
     for cp in checkpoints["items"]:
         count = cp.get("count") if isinstance(cp, dict) else None
-        if not isinstance(count, int) or isinstance(count, bool) or count < 1:
-            continue
-        try:
-            out[count] = (root / run_id / f"{count}.json").read_bytes()
-        except OSError:
-            out[count] = None
+        if isinstance(count, int) and not isinstance(count, bool) and count >= 1:
+            out.setdefault(count, None)
     return out
 
 

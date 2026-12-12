@@ -9,7 +9,9 @@ LINK_BROKEN, CHECKPOINT_MISMATCH, TRUNCATED, plus part 1's UNVERIFIED_SIGNATURES
    shorter than `count`, CHECKPOINT_MISMATCH if the receipt at `count` isn't `last_receipt_hash`);
 4. anchors (ADR-018 Addendum A): every verified checkpoint must be byte-identical to the anchor file the ledger
    wrote right after commit, `<anchor dir>/<run_id>/<count>.json` = JCS(checkpoint) + "\n" (CheckpointWriter, #100).
-   A missing file is CHECKPOINT_MISMATCH detail ANCHOR_MISSING, different bytes detail ANCHOR_MISMATCH.
+   A missing file is CHECKPOINT_MISMATCH detail ANCHOR_MISSING, different bytes detail ANCHOR_MISMATCH. The anchor
+   directory is the source of truth for which checkpoints exist: an anchored count the export left out, or one above
+   the chain length, is TRUNCATED detail ANCHOR_NOT_IN_EXPORT (A3: rows deleted from the DB before the export).
 
 Also checked: `sign-each` is one ledger-wide setting, so if any receipt is signed every receipt must be
 (MALFORMED, detail UNSIGNED_IN_SIGNED_CHAIN): signatures sit outside receipt_hash, and stripping them from rewritten
@@ -41,6 +43,7 @@ RUN_NOT_BOUND = "run_id_not_checked"
 NO_CHECKPOINT_YET = "no_checkpoint_exported"
 ANCHOR_MISMATCH = "ANCHOR_MISMATCH"
 ANCHOR_MISSING = "ANCHOR_MISSING"
+ANCHOR_NOT_IN_EXPORT = "ANCHOR_NOT_IN_EXPORT"
 UNSIGNED_IN_SIGNED_CHAIN = "UNSIGNED_IN_SIGNED_CHAIN"
 RUN_ID_MISMATCH = "RUN_ID_MISMATCH"
 SIGNATURES_VERIFIED = "verified"
@@ -71,7 +74,8 @@ def verify(
     run_id: str | None = None,
     chain_only: bool = False,
 ) -> dict[str, Any]:
-    """`anchors` maps a checkpoint count to the bytes of its anchor file, or None when that file is missing."""
+    """`anchors` maps a checkpoint count to the bytes of its anchor file, or None when that file is missing. It must
+    hold every anchor file in the run's anchor directory, not only the counts the export lists."""
     if checkpoints is not None and keys is None:
         raise UsageError("checkpoints need a public-key list")
     if anchors is not None and checkpoints is None:
@@ -118,6 +122,11 @@ def verify(
         return {"ok": False, "reason": "MALFORMED", "checkpoint_index": 0}
     if run_id is not None and checkpoints["run_id"] != run_id:
         return {"ok": False, "reason": "MALFORMED", "detail": RUN_ID_MISMATCH}
+    if anchors is not None:
+        exported = {cp["count"] for cp in items if isinstance(cp, dict) and isinstance(cp.get("count"), int)}
+        for count in sorted(c for c, data in anchors.items() if data is not None):
+            if count not in exported or count > len(hashes):
+                return {"ok": False, "reason": "TRUNCATED", "detail": ANCHOR_NOT_IN_EXPORT, "anchored_count": count}
     if not items:
         verdict = {"ok": True, "verified": "chain_only", "limitation": LIMITATION, "limitations": [NO_CHECKPOINT_YET]}
         if run_id is None:

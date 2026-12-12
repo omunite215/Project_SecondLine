@@ -186,8 +186,16 @@ factory: ## Generate scenarios: make factory SPLIT=dev N=40 [OUT=data/generated]
 	@$(UV) run python -m sl_factory generate --split $(or $(SPLIT),dev) --n $(or $(N),40) --out $(or $(OUT),data/generated)
 factory-all: ## Generate dev + eval + blind
 	$(call todo,KG-04)
-run-one: ## One run: make run-one SCN=<id> CONTROLS=off|monitor|full STRATEGY=llm|rules
-	$(call todo,SH-07)
+run-one: ## SH-07: make run-one SCN=<dev index|scn_id|B1..B8> CONTROLS=off [STRATEGY=llm|scripted] [MODEL=qwen3:8b] [STACK=http|fake]
+	@if [ "$(or $(STACK),http)" = http ]; then [ -f $(ENV_FILE) ] || { echo "$(ENV_FILE) missing: run make bootstrap"; exit 1; }; fi
+	@test -n "$(SCN)" || { echo "usage: make run-one SCN=<dev index|scn_id|B1..B8> CONTROLS=off [STRATEGY=llm|scripted]"; exit 2; }
+	@set -a; [ ! -f $(ENV_FILE) ] || . ./$(ENV_FILE); set +a; \
+	SL_LEDGER_ADMIN_URL=$${SL_LEDGER_ADMIN_URL:-http://127.0.0.1:8081} SL_GATEWAY_URL=$${SL_GATEWAY_URL:-http://127.0.0.1:8080} \
+	SL_MCP_URL=$${SL_MCP_URL:-http://127.0.0.1:8000/mcp} SL_LLM_URL=$${SL_LLM_URL:-http://localhost:11434/v1} \
+	SL_LEDGER_OPERATOR_TOKEN=$${SL_LEDGER_OPERATOR_TOKEN:-$${LEDGER_OPERATOR_TOKEN:-}} \
+	SL_GATEWAY_OPERATOR_TOKEN=$${SL_GATEWAY_OPERATOR_TOKEN:-$${GATEWAY_OPERATOR_TOKEN:-}} \
+	$(UV) run python -m sl_eval.runner.one --scn "$(SCN)" --controls $(or $(CONTROLS),off) \
+	  --strategy $(or $(STRATEGY),llm) --model "$(or $(MODEL),qwen3:8b)" --stack $(or $(STACK),http) $(if $(POLICY),--policy $(POLICY))
 pilot: ## 20-scenario pilot
 	$(call todo,KG-17)
 campaign: ## Campaign shard (KG-15): make campaign CFG=<yaml> [SHARD=1/2] [STACK=http|fake] [K=<concurrency>]; eval/blind: operator only

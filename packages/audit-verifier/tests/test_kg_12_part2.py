@@ -3,10 +3,9 @@ checkpoint signatures against a pinned key list only, refuses the published TEST
 that doesn't reach its signed checkpoint (TRUNCATED / CHECKPOINT_MISMATCH), checks the git-committed anchor digest,
 and still reports what it can't detect.
 
-Vectors: tests/vectors/{signatures,public_keys}.json are copies of the SH-08 part 2 vectors from OM-14 (#100,
-b6432b7) until #100 lands on main; test_KG_12_part2_vectors_match_the_contract_copy then pins them. The copy drops the
-SH-08 private seed (gitleaks-allowlisted only at the contract path, ADR-018); checkpoints the tests need beyond the
-vectors are signed with a second key derived at runtime (`sl-receipt-test-v9`), never committed."""
+Vectors: read straight from the SH-08 part 2 contract vectors (packages/contracts/test-vectors/receipts, OM-14 #100,
+landed with #83). The verifier never uses the vectors' private seed; checkpoints the tests need beyond the vectors are
+signed with a second key derived at runtime (`sl-receipt-test-v9`), never committed."""
 
 from __future__ import annotations
 
@@ -48,10 +47,9 @@ from sl_audit.verify import (
 )
 
 ROOT = Path(__file__).resolve().parents[3]
-HERE = Path(__file__).resolve().parent / "vectors"
 CONTRACT_VECTORS = ROOT / "packages/contracts/test-vectors/receipts"
-SIGS = json.loads((HERE / "signatures.json").read_text())
-KEYS_DOC = json.loads((HERE / "public_keys.json").read_text())
+SIGS = json.loads((CONTRACT_VECTORS / "signatures.json").read_text())
+KEYS_DOC = json.loads((CONTRACT_VECTORS / "public_keys.json").read_text())
 CHAIN = json.loads((CONTRACT_VECTORS / "chain.json").read_text())
 GOOD = [e["receipt"] for e in CHAIN["receipts"]]
 LOCAL_SEED = hashlib.sha256(b"KG-12 local test key; not the SH-08 key, never used outside tests").digest()
@@ -196,15 +194,11 @@ def test_KG_12_test_signer_is_rfc8032() -> None:
 # ---- vectors and contract pins ----------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("name", ["signatures.json", "public_keys.json"])
-def test_KG_12_part2_vectors_match_the_contract_copy(name: str) -> None:
-    contract = CONTRACT_VECTORS / name
-    if not contract.exists():
-        pytest.skip(f"{name} lands with OM-14 (#100); the local copy is pinned to #100 at b6432b7")
-    ours, theirs = json.loads((HERE / name).read_text()), json.loads(contract.read_text())
-    ours.pop("$comment_kg12", None)
-    theirs.get("test_key", {}).pop("private_seed_b64url", None)  # the copy drops the seed (see module docstring)
-    assert ours == theirs
+@pytest.mark.parametrize("name", ["signatures.json", "public_keys.json", "chain.json"])
+def test_KG_12_part2_reads_the_contract_vectors(name: str) -> None:
+    # OM-14 (#100) is on main: the tests read the contract vectors directly, no local copy can drift.
+    assert (CONTRACT_VECTORS / name).is_file(), f"contract vector {name} missing"
+    assert not (Path(__file__).resolve().parent / "vectors").exists(), "local vector copies must not come back"
 
 
 def test_KG_12_verdicts_are_the_vectors_closed_set() -> None:
@@ -223,8 +217,6 @@ def test_KG_12_verdicts_are_the_vectors_closed_set() -> None:
 def test_KG_12_checkpoint_and_key_fields_are_the_contract_ones() -> None:
     cp_schema = ROOT / "packages/contracts/receipts/checkpoint.schema.json"
     key_schema = ROOT / "packages/contracts/receipts/public_keys.schema.json"
-    if not cp_schema.exists() or not key_schema.exists():
-        pytest.skip("checkpoint/public_keys schemas land with OM-14 (#100)")
     cps = json.loads(cp_schema.read_text())
     assert sorted(cps["required"]) == sorted(CHECKPOINT_FIELDS) == sorted(cps["properties"])
     assert cps["x-checkpoint-hash"]["exclude"] == list(CHECKPOINT_EXCLUDE)

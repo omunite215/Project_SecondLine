@@ -143,7 +143,7 @@ def default_plan_digest(split: str) -> str | None:
     """sha256 of the factory's stratified scenario plan for a split (KG-04 K8–K10). Plans are pure functions of the
     split, so this never reads generated eval/blind output. None while the factory has no plans (KG-04 #57)."""
     try:
-        from sl_factory import splits  # type: ignore[attr-defined]  # privileged; plan() lands with KG-04
+        from sl_factory import splits  # privileged (KG-04, #57)
     except ImportError:
         return None
     plan = getattr(splits, "plan", None)

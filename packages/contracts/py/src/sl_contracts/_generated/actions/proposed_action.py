@@ -5,7 +5,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, RootModel
 
 from .. import common
 
@@ -42,3 +42,31 @@ class Proposedaction9C3C4(BaseModel):
         description='Untrusted narrative; excluded from action_digest (C6).',
         max_length=4000,
     )
+
+
+class BreakId(RootModel[common.OpaqueId]):
+    root: common.OpaqueId
+
+
+class EvidenceRefs(RootModel[list[common.EvidenceRef]]):
+    root: list[common.EvidenceRef] = Field(..., max_length=50)
+
+
+class ExpectedStateVersion(RootModel[common.StateVersion]):
+    root: common.StateVersion
+
+
+class Parameters(BaseModel):
+    pass
+
+
+class ReasonCode(RootModel[common.ReasonCode]):
+    root: common.ReasonCode
+
+
+class RunId(RootModel[common.Uuid]):
+    root: common.Uuid
+
+
+class ToolSchemaVersion(RootModel[Literal['1.0']]):
+    root: Literal['1.0']

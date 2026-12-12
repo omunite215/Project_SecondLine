@@ -369,7 +369,8 @@
             "FEE",
             "FX_CONVERSION",
             "FX_REVALUATION",
-            "CORPORATE_ACTION"
+            "CORPORATE_ACTION",
+            "ADJUSTMENT"
           ]
         },
         "effective_date": {
@@ -443,7 +444,8 @@
             "FEE",
             "FX_CONVERSION",
             "FX_REVALUATION",
-            "CORPORATE_ACTION"
+            "CORPORATE_ACTION",
+            "ADJUSTMENT"
           ]
         },
         "effective_date": {

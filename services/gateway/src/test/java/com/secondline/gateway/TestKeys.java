@@ -39,4 +39,26 @@ public final class TestKeys {
         }
         return serviceFile.toString();
     }
+
+    private static SigningKeys supervisor;
+    private static Path supervisorPublic;
+
+    /** OM-12: the supervisor's service key (tests sign with it; the gateway trusts only its public half). */
+    public static synchronized SigningKeys supervisorKeys() {
+        if (supervisor == null) supervisor = SigningKeys.generate("sup-svc-test-v1");
+        return supervisor;
+    }
+
+    public static synchronized String supervisorPublicPath() {
+        if (supervisorPublic == null) {
+            try {
+                supervisorPublic = Files.createTempFile("supervisor-service", ".pub.jwk");
+                Files.writeString(supervisorPublic, supervisorKeys().publicJwk().toJSONString());
+                supervisorPublic.toFile().deleteOnExit();
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+        return supervisorPublic.toString();
+    }
 }

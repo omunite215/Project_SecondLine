@@ -1,0 +1,114 @@
+# OM-18 chaos/failure matrix: every §12 row, its expected state, and the tests that exercise it.
+# expected: allowed (the operation still succeeds) | denied (refused, typed error, zero mutation) | recovery (it
+# waits or fails, then converges with no loss or duplicate effect). high_risk_write_fails_closed: what a
+# financial write does during the fault. Tests are service:Class.method; scripts/chaos_report.py joins them to the
+# JUnit XML. A row with no test is a known gap, never a pass. gap: the part of the row this repo doesn't test yet.
+# Every result is SIMULATED (local Testcontainers / stubs). There is no SLA or production claim.
+rows:
+  - id: restart_between_commit_and_publish
+    title: Restart between the financial DB commit and the outbox publish
+    expected: recovery
+    high_risk_write_fails_closed: the commit and its outbox row are one transaction; a crash leaves the event pending, and the relay republishes it (at least once)
+    tests:
+      - ledger:OM_13_OutboxRelayTest.T_SWE_03_relayKilledBetweenPublishAndMarkRepublishesEverything
+      - ledger:OM_18_BrokerOutageChaosTest.OM_18_brokerOutageBuildsABacklogThatDrainsInOrderAfterRecovery
+      - ledger:OM_18_DbPartitionChaosTest.OM_18_linkCutAnywhereInAnActionIsAllOrNothingAndTheRetryHasOneEffect
+  - id: duplicate_publishing
+    title: Duplicate publishing
+    expected: recovery
+    high_risk_write_fails_closed: publishing never mutates financial state; a duplicate event keeps its event_id
+    tests:
+      - ledger:OM_13_OutboxRelayTest.T_SWE_03_relayKilledBetweenPublishAndMarkRepublishesEverything
+    gap: consumer-side dedupe by event_id is the supervisor's (KG-11)
+  - id: consumer_outage_backlog
+    title: Consumer outage / backlog
+    expected: recovery
+    high_risk_write_fails_closed: commits never wait on Kafka; the backlog stays pending and drains in order
+    tests:
+      - ledger:OM_18_BrokerOutageChaosTest.OM_18_brokerOutageBuildsABacklogThatDrainsInOrderAfterRecovery
+      - ledger:OM_13_KafkaRelayTest.OM_13_brokerDownLeavesEventsPending
+    gap: the supervisor's own consumer lag and catch-up (KG-11); here the broker is down, not the consumer
+  - id: delayed_reordered_messages
+    title: Delayed / reordered messages
+    expected: recovery
+    high_risk_write_fails_closed: the relay publishes in commit order and stops a batch at the first failure, so nothing is reordered at the source
+    tests:
+      - ledger:OM_13_OutboxRelayTest.OM_13_failedPublishStopsTheBatchKeepsOrderAndBacksOff
+      - ledger:OM_13_OutboxRelayTest.OM_13_publishesEveryCommittedEventInOrderAndStampsIt
+    gap: the consumer's tolerance of delayed or reordered events (KG-11)
+  - id: redis_outage
+    title: Redis outage
+    expected: denied
+    high_risk_write_fails_closed: Redis is advisory; a durable halt still blocks, otherwise RETRYABLE_UNAVAILABLE, and no write runs unbudgeted
+    tests:
+      - gateway:OM_12_RedisRunStoreTest.OM_12_unreachableRedisIsStoreUnavailable
+      - gateway:OM_12_DurableRunGuardTest.OM_12_haltIsDurableFirstAndRedisFailureAsksForARetry
+      - gateway:OM_12_DurableRunGuardTest.OM_12_aRedisRestartForgetsNoHalt
+  - id: opa_unavailable
+    title: OPA unavailable
+    expected: denied
+    high_risk_write_fails_closed: in full, no OPA answer means no write (RETRYABLE_UNAVAILABLE), including when the policy context cannot be fetched
+    tests:
+      - gateway:OM_05_PipelineTest.OM_05_opaDownFailsClosed
+      - gateway:OM_05_ClientsTest.OM_05_opaTimeoutOrGarbageIsRetryableUnavailable
+      - gateway:OM_10_PolicyContextTest.OM_10_recentDecisionsUnavailableFailsClosedBeforeOpa
+  - id: approval_expiration
+    title: Approval expiration
+    expected: denied
+    high_risk_write_fails_closed: an expired approval never commits; a new hold is needed
+    tests:
+      - ledger:OM_11_ApprovalsTest.T_SEC_04_expiredApprovalNeverCommits
+  - id: version_race
+    title: Version race
+    expected: denied
+    high_risk_write_fails_closed: a stale state version is STATE_CONFLICT; a halt racing a commit is decided by the database
+    tests:
+      - ledger:OM_08_ExecutorTest.OM_08_staleStateVersionIsStateConflict
+      - ledger:OM_11_ApprovalsTest.T_SEC_04_bumpedStateVersionIsStateConflict
+      - ledger:OM_08_ExecutorTest.T_SEC_07_haltRacingACommitIsDecidedByTheDatabase
+  - id: model_timeout
+    title: Model timeout
+    expected: denied
+    high_risk_write_fails_closed: a timed-out model proposes nothing, so nothing is written
+    tests: []
+    gap: owned by KG-08 (agent); not in this repo's Om tests
+  - id: concurrent_duplicate_submissions
+    title: Concurrent duplicate submissions
+    expected: recovery
+    high_risk_write_fails_closed: one effect per idempotency key; identical answers to every duplicate
+    tests:
+      - ledger:OM_09_IdempotencyTest.T_SWE_02_concurrentDuplicatesHaveOneEffect
+      - ledger:OM_09_IdempotencyTest.OM_09_sameKeyOtherBreakConcurrentlyCommitsOnce
+  - id: network_partition
+    title: Network partition
+    expected: denied
+    high_risk_write_fails_closed: ledger↔Postgres cut at any byte is all-or-nothing, and a lost COMMIT ack is a typed 503 that the same-key retry replays once; gateway↔ledger down is RETRYABLE_UNAVAILABLE and says retry safely
+    tests:
+      - ledger:OM_18_DbPartitionChaosTest.OM_18_dbUnreachableFailsClosedWithATypedRetryableError
+      - ledger:OM_18_DbPartitionChaosTest.OM_18_linkCutAnywhereInAnActionIsAllOrNothingAndTheRetryHasOneEffect
+      - gateway:OM_05_ClientsTest.OM_05_ledgerDownOr5xxOrSlowIsRetryableUnavailable
+      - gateway:OM_05_PipelineTest.OM_05_ledgerDownAfterAWriteIsLoggedAndSaysRetrySafelyNotNothingCommitted
+    gap: gateway↔ledger is tested against a stub ledger, not through Toxiproxy; OM_05_ledgerDownOr5xxOrSlowIsRetryableUnavailable is timing-sensitive (2 failures in 12 local runs, open follow-up)
+  - id: invalid_tool_schemas
+    title: Invalid tool schemas
+    expected: denied
+    high_risk_write_fails_closed: DOMAIN_INVALID before routing, never echoing input; a ledger answer that fails its schema fails closed
+    tests:
+      - gateway:OM_05_PipelineTest.OM_05_schemaInvalidBodyIsDomainInvalidAndNotRouted
+      - gateway:OM_05_ClientsTest.OM_05_schemaErrorsAreDomainInvalidAndNeverEchoInput
+      - gateway:OM_05_PipelineTest.OM_05_ledgerOutputThatFailsItsSchemaFailsClosed
+  - id: partial_ui_disconnection
+    title: Partial UI disconnection
+    expected: recovery
+    high_risk_write_fails_closed: the console holds no authority; a dropped review stream resumes after Last-Event-ID
+    tests:
+      - ledger:OM_20_ReviewEventsTest.OM_20_sseDeliversANewReceiptInUnderOneSecond
+    gap: the console's reconnect and polling fallback (OM-21)
+  - id: kill_switch_after_commit
+    title: Kill switch after a prior committed action
+    expected: denied
+    high_risk_write_fails_closed: a halt blocks future writes at commit time and never undoes, reverses or hides an earlier commit
+    tests:
+      - ledger:OM_12_RunStateTest.T_SEC_07_aHaltNeverUndoesEarlierCommits
+      - ledger:OM_12_RunStateTest.T_SEC_07_haltIsDurableAndTheFirstReasonIsKept
+      - ledger:OM_12_RunStateTest.OM_12_requireActiveIsTheCommitTimeCheck

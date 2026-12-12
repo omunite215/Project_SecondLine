@@ -1,0 +1,12 @@
+{
+ "x-validates": "runs/onpath_sample.schema.json",
+ "request_id": "5b8f2c1a-3d4e-4f60-8a9b-0c1d2e3f4a5b",
+ "run_id": "3f2e1d0c-4b5a-4968-8776-655443322110",
+ "tool": "read_trade",
+ "http_status": 200,
+ "controls": "full",
+ "onpath_ms": "7.412",
+ "ledger_ms": "-0.001",
+ "decision_log_ms": "1.870",
+ "at": "2026-12-08T10:00:00.123Z"
+}

@@ -14,7 +14,10 @@ class Approvalrequest8Step4Adr011(BaseModel):
     approval_id: common.Uuid
     action_id: common.Uuid
     action_digest: common.Sha256Ref
-    evidence_versions: list[common.EvidenceRef] = Field(..., min_length=1)
+    evidence_versions: list[common.EvidenceRef] = Field(
+        ...,
+        description='evidence record versions the held action cited; empty for an action that cites none (e.g. ESCALATE) — 2.12.0',
+    )
     state_version: common.StateVersion
     maker_id: common.OpaqueId
     requested_at: common.UtcTimestamp

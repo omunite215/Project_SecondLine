@@ -1,5 +1,5 @@
 {
- "contracts_version": "2.19.0",
+ "contracts_version": "2.20.0",
  "error_codes": [
   "APPROVAL_EXPIRED",
   "DOMAIN_INVALID",

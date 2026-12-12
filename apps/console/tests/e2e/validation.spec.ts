@@ -169,6 +169,12 @@ test("OM_22_a_replay_that_has_not_completed_states_no_snapshot_or_diff_conclusio
   await expect(page.getByRole("table", { name: "State diff" })).toHaveCount(0);
 });
 
+test("OM_22_KG_20_a_replay_caveat_is_shown_when_the_job_carries_one", async ({ page }) => {
+  await login(page);
+  await page.goto(`/lab/replays/${QUEUED}`);
+  await expect(page.getByTestId("replay-caveat")).toContainText("says nothing about what the model would do now");
+});
+
 test("OM_22_SEC_a_forged_session_cookie_reaches_no_eval_data", async ({ page, context }) => {
   // The eval API takes no token, so the console must verify the reviewer token with the ledger before calling it.
   await context.addCookies([

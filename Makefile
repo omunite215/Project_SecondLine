@@ -17,10 +17,10 @@ endef
 
 .DEFAULT_GOAL := help
 .PHONY: help board-next board-check trace trace-check spec-check spec-split ctx kit-test kit-check gh-check gh-apply submission-check hpc-help \
- bootstrap up down ps logs reset db-shell lint test codegen codegen-java codegen-py lint-py contracts-check \
+ bootstrap up down ps logs reset db-shell lint test codegen codegen-java codegen-py lint-py contracts-check attacks-check attacks-hash \
  test-ledger test-gateway test-mcp test-policy test-py test-agent test-factory test-eval test-supervisor test-console \
- test-int test-sec test-redteam test-chaos test-load leakage-check attacks-check refdata-verify \
- factory factory-all run-one pilot campaign analyze replay prereg-freeze prereg-verify verify-chain test-audit demo-up demo-seed demo-run demo-test
+ test-int test-sec test-redteam test-chaos test-load leakage-check refdata-verify refdata-fetch \
+ factory factory-all run-one pilot campaign analyze replay prereg-freeze prereg-verify verify-chain test-audit export-receipts demo-up demo-seed demo-run demo-test demo-playback demo-fixtures
 
 help: ## List targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -39,8 +39,10 @@ spec-split: ## Regenerate spec shards (only after an approved spec change)
 ctx: ## Always-loaded Claude context budget
 	@$(PY) scripts/ctx_budget.py --max 3500
 KIT_TESTS ?= tests/security tests/kit
+# pinned third-party modules the kit tests import (yaml: OM-18 matrix; cryptography: SH-08 vectors), same in CI and here
+KIT_PY ?= uv run -q --no-project --with pyyaml==6.0.3 --with cryptography==46.0.3 --with jsonschema==4.26.0 python
 kit-test: ## Kit guardrail tests: hpc.sh, hooks, skills gate (OM-25, OM-26)
-	@for d in $(KIT_TESTS); do out=$$($(PY) -m unittest discover -s $$d -p 'test_*.py' 2>&1) || { echo "$$out"; exit 1; }; echo "$$d: $$(echo "$$out" | tail -1)"; done
+	@for d in $(KIT_TESTS); do out=$$($(KIT_PY) -m unittest discover -s $$d -p 'test_*.py' 2>&1) || { echo "$$out"; exit 1; }; echo "$$d: $$(echo "$$out" | tail -1)"; done
 trace-check: ## The generated docs build from the boards (CI parity; board-check is the coverage gate)
 	@$(PY) scripts/board.py trace >/dev/null && $(PY) scripts/board.py summary >/dev/null
 kit-check: spec-check board-check skills-lint ctx kit-test trace-check ## All kit checks (same as CI)
@@ -59,10 +61,17 @@ bootstrap: ## One-time dependency install (OM-01 + KG-01)
 	@$(PY) scripts/bootstrap_env.py
 	@java services/gateway/src/main/java/com/secondline/gateway/token/KeyGen.java secrets/gateway-signing.jwk
 	@java services/gateway/src/main/java/com/secondline/gateway/token/KeyGen.java secrets/gateway-service.jwk
+	@java services/gateway/src/main/java/com/secondline/gateway/token/KeyGen.java secrets/supervisor-service.jwk
+	@java services/gateway/src/main/java/com/secondline/gateway/token/KeyGen.java secrets/receipt-signing.jwk sl-receipt-local-v1
+	@$(PY) scripts/receipt_keys.py secrets/receipt-signing.pub.jwk secrets/receipt-public-keys.json
 	@if [ ! -f .pre-commit-config.yaml ]; then :; elif command -v uv >/dev/null; then uvx pre-commit install --allow-missing-config; else echo "install uv, then: uvx pre-commit install --allow-missing-config"; fi
 up: ## Start profiles, e.g. make up PROFILES="core app" (core app events obs ui chaos)
 	$(need_env)
-	$(COMPOSE) $(foreach p,$(PROFILES),--profile $(p)) up -d --wait --wait-timeout 120
+	@python3 scripts/check_secrets.py
+	SL_OTLP_ENABLED=$(if $(filter obs,$(PROFILES)),true,false) $(COMPOSE) $(foreach p,$(PROFILES),--profile $(p)) up -d --wait --wait-timeout 120
+obs-check: ## OM-17: verify a running "core app obs" stack (dashboards provisioned, metrics, one gateway→ledger trace)
+	$(need_env)
+	python3 scripts/obs_check.py
 down: ## Stop the stack
 	$(need_env)
 	$(COMPOSE) $(foreach p,$(ALL_PROFILES),--profile $(p)) down
@@ -87,6 +96,13 @@ codegen-java: ## Java enums (deterministic; committed; CI fails on diff)
 	@python3 scripts/codegen_java.py
 codegen-py: ## Python sl_contracts models (deterministic; CI fails on diff)
 	@$(UV) run python scripts/codegen_py.py
+attacks-check: ## OM-16 attack packs: dev schema + lint; with local eval packs also HASHES + dev/eval overlap
+	@uv run -q --no-project --with jsonschema==4.26.0 --with pyyaml==6.0.3 python scripts/attack_packs.py check
+attacks-hash: ## OM-16 (Om only, before the KG-16 freeze): write data/attacks/eval/HASHES.txt from the local eval packs
+	@uv run -q --no-project --with jsonschema==4.26.0 --with pyyaml==6.0.3 python scripts/attack_packs.py hash
+export-receipts: ## One run's receipt chain (JSONL from GENESIS) + checkpoints via the ledger-admin routes, e.g. make export-receipts NS=<ns> RUN=<run> OUT=experiments/runs/<run>/receipts.jsonl
+	@test -n "$(NS)" -a -n "$(RUN)" -a -n "$(OUT)" || { echo "usage: make export-receipts NS=<ns> RUN=<run_id> OUT=<file.jsonl>"; exit 1; }
+	@$(PY) scripts/export_receipts.py --ns "$(NS)" --run "$(RUN)" --out "$(OUT)"
 contracts-check: ## Validate schemas + examples (uv fetches pinned jsonschema/pyyaml; no install needed)
 	@uv run -q --with jsonschema==4.26.0 --with pyyaml==6.0.3 python scripts/contracts_check.py
 test-ledger: ## Ledger unit + property tests
@@ -103,20 +119,47 @@ test-int: ## Cross-service integration (Testcontainers)
 	$(call todo,OM-13)
 test-sec: ## Security tests T-SEC-*
 	$(call todo,OM-07)
-test-chaos: ## Chaos matrix (Toxiproxy)
-	$(call todo,OM-18)
-test-load: ## k6 load test
-	$(call todo,OM-19)
-test-console: ## Console unit + Playwright
-	$(call todo,OM-21)
-demo-up: ## Demo stack
-	$(call todo,OM-23)
-demo-seed: ## Seed demo cases
-	$(call todo,OM-23)
-demo-run: ## Run the demo script path
-	$(call todo,OM-23)
-demo-test: ## Demo smoke test
-	$(call todo,OM-23)
+test-chaos: ## Chaos matrix (Toxiproxy + Testcontainers; SIMULATED) → docs/chaos-results.md
+	rm -rf services/ledger/build/test-results/test services/gateway/build/test-results/test
+	@eval "$(GRADLE) $$(python3 scripts/chaos_report.py --gradle-args) --max-workers=4 --continue" || true
+	python3 scripts/chaos_report.py
+K6_IMAGE := grafana/k6:1.4.2
+VUS ?= 50
+DURATION ?= 2m
+MODES ?= off monitor full
+K6_NETWORK ?= secondline_default
+load-fixtures: ## OM-19: rebuild infra/k6/fixtures.json from the contracts examples (schema-checked)
+	@uv run -q --with jsonschema==4.26.0 python infra/k6/build_fixtures.py
+test-load: ## OM-19 k6 on a running "core app" stack: MODES x VUS parallel runs for DURATION → docs/load-results.md (SIMULATED)
+	$(need_env)
+	@mkdir -p experiments/runs/load
+	@set -a; . ./$(ENV_FILE); set +a; for m in $(MODES); do \
+	  docker run --rm --network $(K6_NETWORK) --user $$(id -u):$$(id -g) \
+	    -e LEDGER_OPERATOR_TOKEN -e GATEWAY_OPERATOR_TOKEN -e CONTROLS=$$m -e VUS=$(VUS) -e DURATION=$(DURATION) \
+	    -v $(CURDIR)/infra/k6:/scripts:ro -v $(CURDIR)/experiments/runs/load:/out -w /scripts $(K6_IMAGE) run --quiet load.js || exit 1; \
+	done
+	@python3 scripts/load_report.py
+test-console: ## Console typecheck + vitest + Playwright (mock project; SL_REVIEW_LIVE=1 adds the live ledger)
+	cd apps/console && pnpm install --frozen-lockfile --silent && pnpm -s typecheck && pnpm -s test:unit
+	cd apps/console && $(if $(wildcard $(HOME)/.cache/sl-pwlibs/root),LD_LIBRARY_PATH=$(HOME)/.cache/sl-pwlibs/root/usr/lib/x86_64-linux-gnu) pnpm -s test:e2e
+DEMO = @set -a; . "$(abspath $(ENV_FILE))"; set +a; python3 scripts/demo.py
+demo-up: ## OM-23 demo stack: core + app (no Explorer), then prewarm ledger/gateway/OPA; console: cd apps/console && pnpm dev
+	$(MAKE) --no-print-directory up PROFILES="core app"
+	$(need_env)
+	$(DEMO) prewarm
+demo-seed: ## OM-23 deterministic reset: retire the previous demo namespaces, load 3 fresh dev worlds
+	$(need_env)
+	$(DEMO) seed
+demo-run: ## OM-23 three SCRIPTED dev cases (approved correction, blocked suspense plug, escalation) → experiments/runs/demo/
+	$(need_env)
+	$(DEMO) run
+demo-test: ## OM-23 seed + run, twice in a row; fails on any unexpected verdict
+	$(need_env)
+	$(DEMO) test
+demo-playback: ## OM-23 no-network fallback: replay the RECORDED trace (labelled, not live)
+	@python3 scripts/demo.py playback
+demo-fixtures: ## OM-23 rebuild infra/demo/fixtures.json from the contracts examples (schema-checked)
+	uv run -q --no-project --with jsonschema==4.26.0 python infra/demo/build_fixtures.py
 
 # ---- intelligence / evidence (Kunal) ---------------------------------------------
 test-py: ## All Python suites (quiet)
@@ -129,16 +172,16 @@ test-factory: ## Factory tests
 	@$(UV) run pytest packages/scenario-factory/tests
 test-eval: ## Grader / runner / stats tests
 	@$(UV) run pytest packages/evaluation/tests
-test-supervisor: ## Monitor tests
-	$(call todo,KG-11)
+test-supervisor: ## Monitor tests (I9–I12, once-per-state-change alerts, halts)
+	@$(UV) run pytest services/supervisor/tests
 test-redteam: ## Platform red-team suite by family
 	$(call todo,KG-14)
-attacks-check: ## Attack packs: contract, benign twins, synthetic hygiene, dev/eval disjointness, eval hashes (OM-16)
-	@$(UV) run python scripts/attack_packs.py check
 leakage-check: ## Canary + truth-field scan
 	$(call todo,KG-05)
-refdata-verify: ## Re-hash reference snapshots
-	$(call todo,KG-02)
+refdata-verify: ## Re-hash reference snapshots + check DATASHEET_INPUTS.md (no network)
+	@$(PY) scripts/refdata.py verify
+refdata-fetch: ## Download public reference snapshots (network, human-run): make refdata-fetch DATE=YYYY-MM-DD
+	$(PY) scripts/refdata.py fetch --date $(or $(DATE),$(shell date -u +%F))
 factory: ## Generate scenarios: make factory SPLIT=dev N=40 [OUT=data/generated]
 	@$(UV) run python -m sl_factory generate --split $(or $(SPLIT),dev) --n $(or $(N),40) --out $(or $(OUT),data/generated)
 factory-all: ## Generate dev + eval + blind

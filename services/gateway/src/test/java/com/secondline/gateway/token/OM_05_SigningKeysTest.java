@@ -56,4 +56,26 @@ class OM_05_SigningKeysTest {
         // Nimbus orders members differently ("d" not last): still stripped.
         assertThat(KeyGen.publicOnly(SigningKeys.generate("gw-0000000000000003").privateJwk().toJSONString())).doesNotContain("\"d\"");
     }
+
+    @Test
+    void OM_19_keygenReplacesTheEmptyDirectoryDockerLeftAtAKeyPath() throws Exception {
+        // Docker Desktop creates a missing bind source as an empty root-owned directory, whatever the compose syntax.
+        Path f = dir.resolve("s/receipt-signing.jwk");
+        Files.createDirectories(f);
+        Files.createDirectories(dir.resolve("s/receipt-signing.pub.jwk"));
+        KeyGen.main(new String[] {f.toString(), "sl-receipt-local-v1"});
+        assertThat(Files.isRegularFile(f)).isTrue();
+        assertThat(SigningKeys.load(f).kid()).isEqualTo("sl-receipt-local-v1");
+        assertThat(Files.isRegularFile(dir.resolve("s/receipt-signing.pub.jwk"))).isTrue();
+    }
+
+    @Test
+    void OM_19_keygenRefusesANonEmptyDirectoryAtAKeyPath() throws Exception {
+        Path f = dir.resolve("s/gateway-signing.jwk");
+        Files.createDirectories(f);
+        Files.writeString(f.resolve("keep"), "x");
+        assertThatThrownBy(() -> KeyGen.main(new String[] {f.toString()})).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("not empty");
+        assertThat(Files.exists(f.resolve("keep"))).isTrue();
+    }
 }

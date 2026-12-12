@@ -42,6 +42,25 @@ class BoardInTempCopy(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("uncovered", r.stdout)
 
+    def _owners(self, cid: str) -> str:
+        code = f"import board; c = board.load()[0]['{cid}']; print(c.owners, c.est)"
+        return subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                              cwd=self.tmp / "scripts").stdout.strip()
+
+    def test_KG_21_owner_token_reassigns_a_card_without_renumbering_it(self):
+        p = self.team / "KUNAL.md"
+        text, n = re.subn(r"(### KG-21 .*\n- meta: [^\n]*?)( \| status:)", r"\1 | owner: om\2", p.read_text())
+        self.assertEqual(n, 1, "fixture: KG-21 meta line not found")
+        p.write_text(text)
+        self.assertEqual(self.board("check").returncode, 0, self.board("check").stdout)
+        self.assertEqual(self._owners("KG-21"), "['om'] {'om': 1.5}")
+        self.assertEqual(self._owners("KG-20"), "['kg'] {'kg': 3.0}")
+
+    def test_KG_21_owner_token_rejects_unknown_owner(self):
+        p = self.team / "KUNAL.md"
+        p.write_text(re.sub(r"(### KG-21 .*\n- meta: [^\n]*?)( \| status:)", r"\1 | owner: bob\2", p.read_text()))
+        self.assertNotEqual(self.board("check").returncode, 0)
+
     def test_OM_26_set_fails_when_meta_has_no_status(self):
         p = self.team / "OM.md"
         text, n = re.subn(r"(### OM-26 .*\n- meta: [^\n]*?) \| status: \w+", r"\1", p.read_text())

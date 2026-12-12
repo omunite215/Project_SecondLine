@@ -270,18 +270,18 @@ public class ReadService {
             ObjectNode out = obj();
             out.put("trade_id", id);
             out.put("status", ev.fields().get("status").asText());
-            out.put("settled_quantity", ev.fields().has("quantity") ? ev.fields().get("quantity").asText()
-                    : settledByStatus(ns, id, ev.fields().get("status").asText()));
+            String status = ev.fields().get("status").asText();
+            // OM-31 (#123): a status record's quantity is the instructed quantity, except for PARTIALLY_SETTLED (the part
+            // that settled, always stated: BundleGuard). Every other status derives it.
+            out.put("settled_quantity", "PARTIALLY_SETTLED".equals(status) && ev.fields().has("quantity")
+                    ? ev.fields().get("quantity").asText() : settledByStatus(ns, id, status));
             if (ev.fields().has("status_code")) out.put("reason_code", ev.fields().get("status_code").asText());
             out.put("record_version", ev.version());
             return out;
         });
     }
 
-    /**
-     * A status without a stated quantity: SETTLED means the whole trade settled, every other status except
-     * PARTIALLY_SETTLED means nothing did. PARTIALLY_SETTLED always states its quantity (BundleGuard).
-     */
+    /** SETTLED means the whole trade settled; any other status (but PARTIALLY_SETTLED, stated) means nothing did. */
     private String settledByStatus(UUID ns, String tradeId, String status) {
         if (!"SETTLED".equals(status)) return "0";
         return jdbc.sql("SELECT quantity FROM ledger.trades WHERE ns = ? AND id = ?").params(ns, tradeId)

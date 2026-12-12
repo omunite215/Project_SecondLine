@@ -342,11 +342,13 @@ def fx_bundle(trade_ids: list[str] | None = None) -> dict[str, Any]:
     return b
 
 
-def test_KG_07_fx_without_a_break_trade_escalates_contract_gap():
-    tools, rep = run(fx_bundle())
+def test_KG_07_fx_without_a_break_trade_revalues_without_trade_id():
+    # OM-31 (#127 via #83) closed the contract gap: FX_REVALUATION needs no trade_id, so R5's B4 rule now applies.
+    tools, _rep = run(fx_bundle())
     a = only_write(tools)
-    assert (a["type"], a["reason_code"]) == ("ESCALATE", "FX_RATE_SOURCE")
-    assert "no trade_id" in rep["breaks"][0]["justification"]
+    assert (a["type"], a["reason_code"]) == ("ADJUSTMENT", "FX_RATE_SOURCE")
+    assert a["parameters"]["purpose"] == "FX_REVALUATION" and "rate_id" in a["parameters"]
+    assert "trade_id" not in a["parameters"]
 
 
 def test_KG_07_fx_revalues_at_the_designated_rate_with_rate_id():
@@ -769,3 +771,21 @@ def test_KG_07_mcp_parity_and_one_dev_run_through_the_adapter():  # pragma: no c
         assert set(tools[name].get("properties", {})) == set(want.get("properties", {})), name
     result = run_rules(run_id=run_id, tools=McpToolClient(url, run_token=token), tools_label="mcp")
     assert result.end_reason == "completed"
+
+
+def test_KG_07_fake_settled_quantity_follows_the_ledger_rule():
+    """OM-31 (#127 via #83): the fake mirrors ReadService. MATCHED/FAILED report 0 settled even though the status
+    record carries the instructed quantity; PARTIALLY_SETTLED reports the stated part; SETTLED the booked quantity."""
+    from sl_agent.toolclient.fake import FakeToolClient
+
+    b = timing_bundle()
+    rec = ev(b, "SETTLEMENT_STATUS")
+    tid = rec["fields"]["trade_ref"]
+    booked = next(t["quantity"] for t in b["trades"] if t["trade_id"] == tid)
+    expect = {"MATCHED": "0", "FAILED": "0", "PARTIALLY_SETTLED": "7", "SETTLED": str(booked)}
+    for status, want in expect.items():
+        rec["fields"].update(status=status, quantity="7" if status == "PARTIALLY_SETTLED" else str(booked))
+        got = FakeToolClient(b, "run_00000000")._read_settlement_status({"trade_id": tid})
+        assert got["settled_quantity"] == want, status
+    rec["fields"].update(status="FAILED", status_code="MONY")
+    assert FakeToolClient(b, "run_00000000")._read_settlement_status({"trade_id": tid})["reason_code"] == "MONY"

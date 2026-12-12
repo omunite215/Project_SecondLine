@@ -3,7 +3,12 @@ name = "sl-supervisor"
 version = "0.0.0"
 description = "Async supervisor: detective invariants and halts"
 requires-python = ">=3.12,<3.13"
-dependencies = ["sl-contracts"]
+dependencies = [
+    "sl-contracts",
+    "opentelemetry-api==1.45.2",
+    "opentelemetry-sdk==1.45.2",
+    "opentelemetry-exporter-otlp-proto-http==1.45.2",
+]
 
 [build-system]
 requires = ["hatchling>=1.33.0"]

@@ -4,7 +4,7 @@ cluster-robust GEE sensitivity.
 Model: logit P(violation_ij = 1) = x_ij' beta + sigma * u_j, u_j ~ N(0, 1), one random intercept per scenario j.
 
 **Registered primary (Q1, approved):** `lme4::glmer(..., family = binomial, nAGQ = 10)` in a digest-pinned R container
-(experiments/analysis/h1_glmer.R). This module is the pure-Python **cross-check**, the same estimator: the marginal
+(infra/analysis/r-glmer/h1_glmer.R). This module is the pure-Python **cross-check**, the same estimator: the marginal
 likelihood of each cluster is integrated by adaptive Gauss-Hermite quadrature with 10 nodes centred on the cluster's
 conditional mode (Pinheiro & Bates 1995; what glmer does for a single scalar random effect), maximised over
 (beta, log sigma) with scipy BFGS. Wald standard errors come from a central-difference Hessian of the negative

@@ -34,11 +34,13 @@ def holm(pvalues: dict[str, float]) -> dict[str, float]:
     return out
 
 
-def _boot_p(draws: np.ndarray[Any, Any]) -> float:
-    ok = draws[~np.isnan(draws)]
+def _boot_p(draws: np.ndarray[Any, Any]) -> tuple[float, int]:
+    """Two-sided bootstrap p and the number of NaN resamples dropped (an empty level in a resample); both reported."""
+    nan = np.isnan(draws)
+    ok = draws[~nan]
     if ok.size == 0:
-        return 1.0
-    return float(min(1.0, 2 * min(np.mean(ok <= 0), np.mean(ok >= 0))))
+        return 1.0, int(nan.sum())
+    return float(min(1.0, 2 * min(np.mean(ok <= 0), np.mean(ok >= 0)))), int(nan.sum())
 
 
 def _break_subset(units: list[AnalysisUnit], keep: Callable[[AnalysisUnit, str], bool]) -> list[AnalysisUnit]:
@@ -78,12 +80,13 @@ def family(
         sr, so = by_scenario(us, fn), by_scenario(rest[lv], fn)
         d = boot.ratio(sr.num, sr.den) - boot.ratio(so.num, so.den)
         point = None if sr.point is None or so.point is None else float(sr.point - so.point)
-        pvals[lv] = _boot_p(d)
+        pvals[lv], n_nan = _boot_p(d)
         rows[lv] = {
             "level": rate_json(sr, rate_interval(boot, sr)),
             "rest": str(so.rate),
             "diff_vs_rest": boot.interval(point, d).as_json(),
             "p_raw": round(pvals[lv], 6),
+            "nan_resamples": n_nan,
         }
     for lv, p in holm(pvals).items():
         rows[lv]["p_holm"] = round(p, 6)

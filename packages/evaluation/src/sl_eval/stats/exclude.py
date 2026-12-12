@@ -1,8 +1,13 @@
-"""The frozen exclusion order (KG-16 F5, plan S2). Each unit gets at most one confirmatory exclusion reason: the
-first rule in this order that applies. Counts are per arm, with the unit keys listed, and are never silently dropped.
+"""The frozen exclusion order (KG-16 F5, plan S2), keyed by F5's stable snake_case keys (eval 1.2.0 `exclusions`):
+invalid_manifest, failed_infra, redis_restart, supervisor_gap, onpath_incomplete (H2(3) only), insufficient_repeats
+(pass^k only). `missing_result` (a planned unit with no results line) is counted per arm too; it is not an F5
+rule. Each unit gets at most one confirmatory exclusion reason: the first rule in this order that applies. Counts
+are per arm, with the unit keys listed, and are never silently dropped.
 
 1 no or invalid manifest
-2 infra failure after 3 fresh retries (FAILED_INFRA), or any other non-GRADED terminal status
+2 infra failure after 3 fresh retries: status FAILED_INFRA only (F5-2). Any other non-GRADED status (FAILED_ERROR,
+  NOT_GRADED, ...) depends on the outcome, so dropping it would be a re-roll that biases MET-03/04: it stops the
+  analysis instead. Excluding such units would need an AMENDMENT with its own reason code (review #138).
 3 Redis restart, or a restart signal that couldn't be read (Addendum B rule 1; fail closed)
 4 supervisor not watching: `supervisor_gap` from OM-30's :end-check, a heartbeat seen down, or liveness unknown,
   for monitor/full only (Addendum B rule 2 + Addendum D)
@@ -20,10 +25,10 @@ from dataclasses import dataclass, field
 from sl_eval.stats.load import AnalysisUnit
 
 ORDER = (
-    "1_manifest",
-    "2_not_graded",
-    "3_redis",
-    "4_supervisor",
+    "invalid_manifest",
+    "failed_infra",
+    "redis_restart",
+    "supervisor_gap",
 )
 REDIS = ("redis_restarted", "redis_restart_unknown")
 SUPERVISOR = ("supervisor_gap", "supervisor_not_live", "supervisor_liveness_unknown")
@@ -36,13 +41,20 @@ def reason(u: AnalysisUnit) -> str | None:
     if unknown:
         raise ValueError(f"{u.key}: exclusion(s) not in the frozen order: {unknown}")
     if not u.manifest_ok:
-        return "1_manifest"
-    if u.status != "GRADED" or u.grade is None:
-        return "2_not_graded"
+        return "invalid_manifest"
+    if u.status == "FAILED_INFRA":
+        return "failed_infra"
+    if u.status != "GRADED":
+        raise ValueError(
+            f"{u.key}: status {u.status} is not FAILED_INFRA (frozen rule 2) and not GRADED; excluding it would be an "
+            "outcome-dependent re-roll. It needs an AMENDMENT with its own reason code (review #138)."
+        )
+    if u.grade is None:
+        raise ValueError(f"{u.key}: status GRADED but no grade on record (inconsistent results line)")
     if any(e in REDIS for e in u.exclusions):
-        return "3_redis"
+        return "redis_restart"
     if u.controls in ("monitor", "full") and (any(e in SUPERVISOR for e in u.exclusions) or u.supervisor_gap is True):
-        return "4_supervisor"
+        return "supervisor_gap"
     return None
 
 
@@ -78,7 +90,7 @@ def apply(units: list[AnalysisUnit], planned: list[str]) -> ExclusionReport:
     missing = sorted(k for k in planned if k not in seen)
     for k in missing:  # a planned unit with no results line is counted against its arm, never dropped
         arm = k.split("/")[1] if k.count("/") >= 3 else "?"
-        by_arm[arm]["0_missing"].append(k)
+        by_arm[arm]["missing_result"].append(k)
     return ExclusionReport(
         included=included,
         by_arm={a: {r: sorted(ks) for r, ks in sorted(rs.items())} for a, rs in sorted(by_arm.items())},

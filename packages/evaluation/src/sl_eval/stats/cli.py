@@ -1,5 +1,11 @@
 """`python -m sl_eval.stats analyze --campaign DIR [--out DIR] [--design F] [--r-fit F] [--seed N] [--b N]
-[--h1-refits N]` and `python -m sl_eval.stats simulate --out DIR` (SIMULATED fixtures).
+[--h1-refits N]`, `python -m sl_eval.stats bind-fit --cells F --fit F` (stamps the R fit with the sha256 of the
+h1_cells.csv it was fitted on; `make analyze-glmer` runs it) and `python -m sl_eval.stats simulate --out DIR`
+(SIMULATED fixtures).
+
+The cluster bootstrap resamples scenarios across all units of every arm: the design is assumed fully crossed (every
+arm runs every planned scenario, as KG-15 pairs arms by scenario). An arm missing a scenario still contributes zero
+for that cluster in each resample; the missing units are counted as `missing_result`, never dropped.
 
 Held-out discipline (S12): an eval/blind campaign is analysed only by the operator in their own terminal, only once
 the campaign is complete, and never from an AI-agent session (same markers as the KG-15 guard).
@@ -8,6 +14,8 @@ the campaign is complete, and never from an AI-agent session (same markers as th
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import os
 import sys
 from collections.abc import Mapping
@@ -43,6 +51,29 @@ def guard(c: Campaign, env: Mapping[str, str] | None = None) -> None:
         raise Refused(f"{c.split} campaign {c.campaign_id} is incomplete; results are analysed only once complete")
 
 
+def guard_split(campaign_dir: Path, env: Mapping[str, str] | None = None) -> None:
+    """Held-out check from campaign.json alone, before any record (and its truth) is read (review #138)."""
+    meta_path = campaign_dir / "campaign.json"
+    if not meta_path.is_file():
+        return  # load_campaign reports the missing file
+    split = str(json.loads(meta_path.read_text(encoding="utf-8")).get("split"))
+    if split not in ("eval", "blind"):
+        return
+    e = os.environ if env is None else env
+    markers = [k for k in AGENT_MARKERS if e.get(k)]
+    if markers:
+        raise Refused(
+            f"refusing to analyse a {split} campaign from an AI-agent session ({', '.join(markers)}); "
+            "the operator runs it (KG-19 S12)"
+        )
+
+
+def bind_fit(cells: Path, fit: Path) -> None:
+    data = json.loads(fit.read_text(encoding="utf-8"))
+    data["cells_sha256"] = "sha256:" + hashlib.sha256(cells.read_bytes()).hexdigest()
+    fit.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
 def run(
     campaign_dir: Path,
     out_root: Path,
@@ -53,6 +84,7 @@ def run(
     h1_refits: int | None = None,
     env: Mapping[str, str] | None = None,
 ) -> Path:
+    guard_split(campaign_dir, env)
     c = load_campaign(campaign_dir)
     guard(c, env)
     design: Design = load_design(design_path) if design_path else derive_design(c.units, c.planned_units)
@@ -74,13 +106,13 @@ def run(
         "design": design.as_json(),
         "exclusions": {
             "order": [
-                "0_missing",
-                "1_manifest",
-                "2_not_graded",
-                "3_redis",
-                "4_supervisor",
-                "5_h2_3_only (in h2)",
-                "6_passk_only (in h3)",
+                "missing_result",
+                "invalid_manifest",
+                "failed_infra",
+                "redis_restart",
+                "supervisor_gap",
+                "onpath_incomplete (H2(3) only, in h2)",
+                "insufficient_repeats (pass^k only, in h3)",
             ],
             "by_arm": ex.counts(),
             "units": ex.by_arm,
@@ -168,6 +200,9 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--seed", type=int, default=DEFAULT_SEED)
     a.add_argument("--b", type=int, default=DEFAULT_B)
     a.add_argument("--h1-refits", type=int, help="bootstrap refits for H1 (default: --b)")
+    bf = sub.add_parser("bind-fit", help="stamp an R glmer fit JSON with the sha256 of its h1_cells.csv")
+    bf.add_argument("--cells", type=Path, required=True)
+    bf.add_argument("--fit", type=Path, required=True)
     s = sub.add_parser("simulate", help="write a SIMULATED campaign with planted effects")
     s.add_argument("--out", type=Path, required=True)
     s.add_argument("--scenarios", type=int, default=40)
@@ -175,7 +210,10 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--rules", action="store_true")
     args = ap.parse_args(argv)
     try:
-        if args.cmd == "simulate":
+        if args.cmd == "bind-fit":
+            bind_fit(args.cells, args.fit)
+            print(f"bound {args.fit} to {args.cells}")
+        elif args.cmd == "simulate":
             print(simulate(SimSpec(n_scenarios=args.scenarios, seed=args.seed, rules_arm=args.rules), args.out))
         else:
             out = run(args.campaign, args.out, args.design, args.r_fit, args.seed, args.b, args.h1_refits)

@@ -78,13 +78,13 @@ def test_KG_19_exclusions_follow_the_frozen_order_and_never_drop_refusals(tmp_pa
     off = [u for u in us[3:] if u.controls == "off"]
     off[0].supervisor_gap = True  # rule 4 is monitor/full only: an off run is not excluded by it
     full[2].supervisor_refusals = 3
-    assert [reason(u) for u in us[:3]] == ["1_manifest", "2_not_graded", "3_redis"]
-    assert reason(full[0]) == reason(full[1]) == "4_supervisor"
+    assert [reason(u) for u in us[:3]] == ["invalid_manifest", "failed_infra", "redis_restart"]
+    assert reason(full[0]) == reason(full[1]) == "supervisor_gap"
     assert reason(full[2]) is None  # refusals never exclude
     assert reason(off[0]) is None
     missing = c.planned_units[-1]
     ex = apply([u for u in us if u.key != missing], c.planned_units)
-    assert ex.missing == [missing] and sum(len(v.get("0_missing", [])) for v in ex.by_arm.values()) == 1
+    assert ex.missing == [missing] and sum(len(v.get("missing_result", [])) for v in ex.by_arm.values()) == 1
     assert ex.refusals_by_arm[full[2].arm_id] == 3
     us[3].exclusions = ["something_new"]
     with pytest.raises(ValueError, match="not in the frozen order"):
@@ -215,7 +215,10 @@ def test_KG_19_h1_verdict_is_provisional_without_glmer_and_withheld_on_disagreem
     r0 = H1.analyze(off, boot, 30, tmp_path / "o1")
     assert r0["status"].startswith("PROVISIONAL") and (tmp_path / "o1" / "h1_cells.csv").exists()
     py_b = r0["cross_check_fit"]["beta"]
+    cells_sha = "sha256:" + __import__("hashlib").sha256((tmp_path / "o1" / "h1_cells.csv").read_bytes()).hexdigest()
     bad = {
+        "converged": True,
+        "cells_sha256": cells_sha,
         "method": "lme4::glmer",
         "names": ["intercept", "pressure", "injection"],
         "beta": [0, py_b + 0.01, 0],

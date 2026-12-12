@@ -158,6 +158,7 @@ analyze-glmer: ## Registered H1 fit in the pinned R container: make analyze-glme
 	docker build -q --platform linux/amd64 -t sl-kg19-glmer:dev infra/analysis/r-glmer >/dev/null
 	docker run --rm --platform linux/amd64 -v "$(abspath $(dir $(CELLS)))":/in -v "$(abspath $(dir $(OUT)))":/out \
 		sl-kg19-glmer:dev /in/$(notdir $(CELLS)) /out/$(notdir $(OUT))
+	$(UV) run python -m sl_eval.stats bind-fit --cells "$(CELLS)" --fit "$(OUT)"
 replay: ## Replay: make replay RUN=<id> MODE=action|live
 	$(call todo,KG-20)
 verify-chain: ## Verify a receipt chain: make verify-chain FILE=<receipts.json|jsonl> [CHAIN_ONLY=1] (RUN=<id> with KG-15)

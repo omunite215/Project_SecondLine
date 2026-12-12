@@ -5,6 +5,7 @@ import base64
 import gzip
 import io
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -27,6 +28,33 @@ def bundle(scenario_id: str = "scn_AbCd1234EfGh", trade: str = "trd_Zx81Kq0pLm2N
             "trades": [{"trade_id": trade, "quantity": "300", "price": "12.34560000"}],
             "evidence": [{"record_id": "evd_Qw12Er34Ty56", "fields": {"trade_ref": trade}, "text": f"BUY 300 {name}."}],
             "breaks": [{"break_id": "brk_Hj78Kl90Mn12", "trade_ids": [trade], "evidence_ids": ["evd_Qw12Er34Ty56"]}]}
+
+
+def pinned(root: Path, text: str) -> str:
+    """Waiver rows written as `... [lines=N]` get the sha pin of the file's current matching lines (review #55
+    round 3 item 3); rows naming a missing file, a glob or a build copy get a dummy pin so their own error shows."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import leakage  # pyright: ignore[reportMissingImports]
+
+    def one(row: str) -> str:
+        m = re.search(r"\[lines=(\d+)\]$", row)
+        cols = row.split("\t")
+        if not m or len(cols) != 3:
+            return row
+        kind, rel = cols[0], cols[1]
+        f = root / rel
+        sha = "0" * 12
+        if f.is_file() and kind in ("canary", "truth-field"):
+            t = f.read_text()
+            if kind == "canary":
+                lines, _ = leakage._canary_lines(t, [re.compile(re.escape(leakage.PREFIX), re.I)],
+                                                 sorted(leakage._encodings(leakage.PREFIX.encode())))
+            else:
+                lines, _ = leakage._truth_lines(t)
+            sha = leakage.pin_lines(t, lines)
+        return row[: m.start()] + f"[lines={m.group(1)} sha={sha}]"
+
+    return "\n".join(one(r) for r in text.split("\n"))
 
 
 def write(root: Path, rel: str, content: str | dict) -> Path:
@@ -220,7 +248,7 @@ class LeakageReview55(unittest.TestCase):
         # Om's OM-03 test asserts the ledger has NO truth columns, so it must name them; waived by exact path.
         rel = "services/ledger/src/test/java/com/secondline/ledger/OM_03_SchemaTest.java"
         write(self.root, rel, "String q = \"column_name ~* '(root_cause|truth|expected_state)'\";\n")
-        write(self.root, "scripts/leakage_waivers.txt", f"truth-field\t{rel}\tasserts the ledger schema has no truth columns [lines=1]\n")
+        write(self.root, "scripts/leakage_waivers.txt", pinned(self.root, f"truth-field\t{rel}\tasserts the ledger schema has no truth columns [lines=1]\n"))
         r = run(self.root)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn(f"waived truth-field {rel}", r.stdout)
@@ -242,7 +270,7 @@ class LeakageReview55(unittest.TestCase):
     GUARD = "services/ledger/src/test/java/com/secondline/ledger/load/GuardTest.java"
 
     def waivers(self, *rows: str) -> None:
-        write(self.root, "scripts/leakage_waivers.txt", "# header comment\n\n" + "".join(r + "\n" for r in rows))
+        write(self.root, "scripts/leakage_waivers.txt", pinned(self.root, "# header comment\n\n" + "".join(r + "\n" for r in rows)))
 
     def test_KG_05_waiver_file_waives_one_exact_path_and_rule(self) -> None:
         write(self.root, self.GUARD, 'assertRejects("root_cause"); assertRejects("SLCANARY-");\n')
@@ -416,8 +444,7 @@ class LeakageReview55Round2(unittest.TestCase):
     # item 6: a waiver pins the number of matching lines
     def test_KG_05_waiver_covers_only_its_pinned_lines(self) -> None:
         write(self.root, self.GUARD, 'if (key.equals("root_cause")) reject();\n')
-        write(self.root, "scripts/leakage_waivers.txt",
-              f"truth-field\t{self.GUARD}\tloader rejects a root_cause key [lines=1]\n")
+        write(self.root, "scripts/leakage_waivers.txt", pinned(self.root, f"truth-field\t{self.GUARD}\tloader rejects a root_cause key [lines=1]\n"))
         self.assertIn(f"waived truth-field {self.GUARD} (1 line)", self.passes())
         (self.root / self.GUARD).write_text('if (key.equals("root_cause")) reject();\nreturn "root_cause";\n')
         out = self.fails("truth-field", f"{self.GUARD}:2")
@@ -425,20 +452,19 @@ class LeakageReview55Round2(unittest.TestCase):
 
     def test_KG_05_waiver_count_must_be_kept_current(self) -> None:
         write(self.root, self.GUARD, 'if (key.equals("root_cause")) reject();\n')
-        write(self.root, "scripts/leakage_waivers.txt",
-              f"truth-field\t{self.GUARD}\tloader rejects a root_cause key [lines=2]\n")
+        write(self.root, "scripts/leakage_waivers.txt", pinned(self.root, f"truth-field\t{self.GUARD}\tloader rejects a root_cause key [lines=2]\n"))
         self.fails("waiver-count", self.GUARD)
 
     def test_KG_05_split_canary_is_never_waivable(self) -> None:
         write(self.root, self.GUARD, 'String a = "SLCANARY-";\nString b = "SLCAN" +\n  "ARY-x";\n')
-        write(self.root, "scripts/leakage_waivers.txt",
-              f"canary\t{self.GUARD}\tloader rejects the canary prefix [lines=1]\n")
+        write(self.root, "scripts/leakage_waivers.txt", pinned(self.root, f"canary\t{self.GUARD}\tloader rejects the canary prefix [lines=1]\n"))
         self.fails("canary", self.GUARD)
 
     def test_KG_05_code_waivers_have_cards_and_exist_in_this_repo(self) -> None:
         sys.path.insert(0, str(ROOT / "scripts"))
         import leakage  # pyright: ignore[reportMissingImports]
-        for (_rule, path), (card, count, _why) in leakage.WAIVED.items():
+        for (_rule, path), (card, count, pin, _why) in leakage.WAIVED.items():
+            self.assertRegex(pin, r"^[0-9a-f]{12}$", path)
             self.assertRegex(card, r"^(KG|OM|SH)-\d{2}$", path)
             self.assertGreaterEqual(count, 1, path)
             self.assertTrue((ROOT / path).is_file(), f"{path}: drop the code waiver with its fix ({card})")
@@ -512,3 +538,144 @@ class LeakageReview55Round2(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LeakageReview55Round3(unittest.TestCase):
+    """Om's #55 review at 62516cc (2026-12-11): each planted file the scan missed."""
+
+    GUARD = "services/ledger/src/main/java/com/secondline/ledger/load/TruthKeys.java"
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = clean_tree(Path(self._tmp.name))
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def out(self) -> subprocess.CompletedProcess[str]:
+        return run(self.root)
+
+    def fails(self, rule: str, where: str) -> str:
+        r = self.out()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn(f"LEAK {rule} {where}", r.stdout)
+        return r.stdout
+
+    # must-fix 1: runtime truth reads in service code
+    def test_KG_05_runtime_truth_path_in_service_code_fails(self) -> None:
+        planted = {
+            "services/agent/src/sl_agent/a.py": 'doc = json.load(open("data/generated/dev/truth/s1.json"))\n',
+            "services/agent/src/sl_agent/b.py": 'p = Path("data") / "generated" / "dev" / "truth"\n',
+            "apps/console/src/load.ts": 'const p = "../../data/generated/eval/truth";\n',
+            "services/ledger/src/main/java/x/Load.java": 'Path p = Path.of("generated", split, "truth");\n',
+        }
+        for rel, text in planted.items():
+            write(self.root, rel, text)
+        r = self.out()
+        for rel in planted:
+            self.assertIn(f"LEAK truth-path {rel}:1", r.stdout, rel)
+
+    def test_KG_05_truth_path_in_tests_and_privileged_code_passes(self) -> None:
+        write(self.root, "services/agent/tests/test_x.py", 'BAD = "data/generated/dev/truth/s1.json"\n')
+        write(self.root, "services/ledger/src/test/java/x/LoadTest.java", 'String p = "generated/dev/truth";\n')
+        write(self.root, "packages/evaluation/src/sl_eval/load.py", 'p = "data/generated/dev/truth"\n')
+        write(self.root, "services/agent/src/sl_agent/c.py", 'p = "data/generated/dev/bundles"  # visible\n')
+        r = self.out()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    # must-fix 2: plurals and singulars
+    def test_KG_05_plural_and_singular_truth_keys_fail(self) -> None:
+        planted = {"a.ts": "const k = ['rootCauses'];\n", "b.py": "x['root_causes']\n", "c.py": "y.truth_refs\n",
+                   "d.json": '{"break_types": []}', "e.py": "z = 'causal_event_id'\n", "f.py": "w = 'allowed_outcome'\n"}
+        for name, text in planted.items():
+            write(self.root, f"apps/console/src/{name}", text)
+        r = self.out()
+        for name in planted:
+            self.assertIn(f"LEAK truth-field apps/console/src/{name}:1", r.stdout, name)
+
+    # must-fix 3: a waiver pins the text of its lines, not just their number
+    def test_KG_05_leak_appended_to_a_waived_line_fails(self) -> None:
+        write(self.root, self.GUARD, 'static final Set<String> K = Set.of("root_cause");\n')
+        write(self.root, "scripts/leakage_waivers.txt",
+              pinned(self.root, f"truth-field\t{self.GUARD}\tderives the forbidden keys [lines=1]\n"))
+        self.assertEqual(self.out().returncode, 0)
+        (self.root / self.GUARD).write_text('static final Set<String> K = Set.of("root_cause"); '
+                                            'static String leak(Truth t){return t.rootCause();}\n')
+        self.fails("waiver-pin", f"{self.GUARD}:1")
+
+    def test_KG_05_guard_line_swapped_for_a_leak_fails(self) -> None:
+        write(self.root, self.GUARD, 'if (keys.contains("root_cause")) reject();\n')
+        write(self.root, "scripts/leakage_waivers.txt",
+              pinned(self.root, f"truth-field\t{self.GUARD}\tloader rejects a root_cause key [lines=1]\n"))
+        (self.root / self.GUARD).write_text('return truth.get("root_cause");\n')
+        self.fails("waiver-pin", f"{self.GUARD}:1")
+
+    def test_KG_05_pin_is_printed_for_a_waiver(self) -> None:
+        write(self.root, self.GUARD, 'if (keys.contains("root_cause")) reject();\n')
+        r = subprocess.run([sys.executable, str(SCRIPT), "--root", str(self.root), "--pin", "truth-field", self.GUARD],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertRegex(r.stdout.strip(), r"^\[lines=1 sha=[0-9a-f]{12}\]$")
+
+    def test_KG_05_old_count_only_rows_fail_closed(self) -> None:
+        write(self.root, self.GUARD, 'if (keys.contains("root_cause")) reject();\n')
+        write(self.root, "scripts/leakage_waivers.txt", f"truth-field\t{self.GUARD}\tguard [lines=1]\n")
+        r = self.out()
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("--pin", r.stderr)
+
+    # should-fix: mount token, SKIP_DIRS, canary join, opaque compression, x-privileged, --require-canaries, links
+    def test_KG_05_absolute_and_env_truth_mounts_fail(self) -> None:
+        write(self.root, "infra/compose/a.yml", "volumes:\n  - /home/u/repo/data/generated/dev/truth:/truth\n")
+        write(self.root, "services/agent/Dockerfile", "FROM python\nCOPY /data/generated/dev/truth /t\n")
+        write(self.root, "infra/compose/.env", "TRUTH_DIR=./data/generated/dev/truth\n")
+        r = self.out()
+        for rel in ("infra/compose/a.yml:2", "services/agent/Dockerfile:2", "infra/compose/.env:1"):
+            self.assertIn(f"LEAK mount {rel}", r.stdout, rel)
+
+    def test_KG_05_tracked_file_in_a_skipped_dir_is_scanned(self) -> None:
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        write(self.root, "services/agent/src/sl_agent/__pycache__/leak.json", json.dumps({"t": CANARY}))
+        subprocess.run(["git", "-C", str(self.root), "add", "-f", "services/agent/src/sl_agent/__pycache__/leak.json"],
+                       check=True)
+        write(self.root, "services/agent/src/sl_agent/__pycache__/untracked.json", json.dumps({"t": CANARY}))
+        out = self.fails("canary", "services/agent/src/sl_agent/__pycache__/leak.json")
+        self.assertNotIn("untracked.json", out)
+
+    def test_KG_05_adjacent_literal_canary_fails(self) -> None:
+        write(self.root, "services/agent/src/sl_agent/k.py", 'K = ("SLCANARY" "-x")\n')
+        self.fails("canary", "services/agent/src/sl_agent/k.py")
+
+    def test_KG_05_unopenable_compression_fails_closed(self) -> None:
+        for name, head in (("a.xz", b"\xfd7zXZ\x00rest"), ("b.zst", b"\x28\xb5\x2f\xfdrest"),
+                           ("c.bin", b"BZh91AY&SYrest")):
+            p = self.root / "services/agent/dist" / name
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(head)
+        r = self.out()
+        for name in ("a.xz", "b.zst", "c.bin"):
+            self.assertIn(f"LEAK unreadable services/agent/dist/{name}", r.stdout, name)
+
+    def test_KG_05_self_declared_x_privileged_is_not_enough(self) -> None:
+        write(self.root, "scripts/contracts_check.py", 'PRIVILEGED = {"scenario/truth.schema.json"}\n')
+        write(self.root, "packages/contracts/scenario/truth.schema.json", {"x-privileged": True, "root_cause": 1})
+        write(self.root, "packages/contracts/tools/sneaky.schema.json", {"x-privileged": True, "root_cause": 1})
+        out = self.fails("truth-field", "packages/contracts/tools/sneaky.schema.json")
+        self.assertNotIn("truth.schema.json", out)
+
+    def test_KG_05_require_canaries_fails_without_truth(self) -> None:
+        for p in (self.root / "data/generated/dev/truth").glob("*.json"):
+            p.unlink()
+        for p in (self.root / "data/generated/dev/bundles").glob("*.json"):
+            p.unlink()
+        r = subprocess.run([sys.executable, str(SCRIPT), "--root", str(self.root), "--require-canaries"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("0 canaries", r.stderr)
+
+    def test_KG_05_dangling_and_generated_parent_links_fail_once(self) -> None:
+        (self.root / "services/agent/gone.json").symlink_to(self.root / "nope.json")
+        (self.root / "services/agent/gen").symlink_to(self.root / "data/generated")
+        r = self.out()
+        self.assertIn("LEAK symlink services/agent/gone.json", r.stdout)
+        self.assertEqual(r.stdout.count("LEAK symlink services/agent/gen"), 1, r.stdout)

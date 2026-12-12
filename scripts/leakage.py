@@ -24,10 +24,17 @@ Rules:
   split-overlap     the same scenario content (ids, dates, amounts masked) in two splits (every pair)
   template-overlap  a `template_id` (KG-04 sidecars) shared by two splits
 
+  truth-path        non-test code in services/*/src, apps/ or an unprivileged package naming a truth directory
+                    (data/generated/<split>/truth, or "generated" + "truth" path segments)
+  waiver-count/-pin a waived file's matching lines changed in number or text (re-review, then update the pin)
+
+Not covered (adversarial-only, out of scope for an accident-catching scan): template literals, `"_".join(...)`,
+URL-encoding (%5F) and fullwidth or other Unicode look-alike forms.
+
 Findings print as `LEAK <rule> <path>[:<line>]` and never include the matched text, so the scan can't itself
 leak a canary or a truth value into CI logs. Every run prints `scanned N files, K canaries`. Exit 1 on any finding,
 2 on an empty scope (N == 0) or a malformed waiver. Stdlib only.
-usage: leakage.py [--root DIR]
+usage: leakage.py [--root DIR] [--require-canaries] [--pin RULE PATH]
 """
 
 from __future__ import annotations
@@ -42,6 +49,7 @@ import itertools
 import json
 import os
 import re
+import subprocess
 import sys
 import zipfile
 import zlib
@@ -81,35 +89,38 @@ PRIVILEGED = (
     "tests/kit/test_kg_05_guard_waivers.py",  # Om's test that keeps those rows honest (#114)
 )
 # Code waivers: findings Kunal's side owns (or a reviewed exception outside Om's area, which scripts/leakage_waivers.txt
-# may not list: #114's OM_AREA rule). Keyed by (rule, path) -> (card, matching lines, reason). The count pins the
-# exact number of matching lines, so a new line in a waived file is still a finding (review #55 item 6); a path that
-# no longer exists fails the scan closed. Remove an entry the day its fix merges.
-WAIVED: dict[tuple[str, str], tuple[str, int, str]] = {
-    ("truth-field", "packages/contracts/common.schema.json"): ("OM-29", 10,
+# may not list: #114's OM_AREA rule). Keyed by (rule, path) -> (card, matching lines, pin, reason). The count pins the
+# number of matching lines and the pin is a short sha of their normalised text (review #55 round 3 item 3), so a new
+# matching line, a leak appended to a guard line or a guard line swapped for a leak is still a finding; a path that no
+# longer exists fails the scan closed. Print a pin with `--pin RULE PATH`. Remove an entry the day its fix merges.
+WAIVED: dict[tuple[str, str], tuple[str, int, str, str]] = {
+    ("truth-field", "packages/contracts/common.schema.json"): ("OM-29", 10, "4929a34a1cd0",
         "break_type enum (B1–B8) in unprivileged common; OM-29 (#85) moves it to the privileged run manifest"),
-    ("truth-field", "packages/contracts/py/src/sl_contracts/_generated/common.py"): ("OM-29", 10,
+    ("truth-field", "packages/contracts/py/src/sl_contracts/_generated/common.py"): ("OM-29", 10, "db750c5bd026",
         "generated from the same break_type enum; goes with the common.schema.json fix"),
-    ("truth-field", "packages/contracts/scenario/manifest.schema.json"): ("OM-29", 1,
+    ("truth-field", "packages/contracts/scenario/manifest.schema.json"): ("OM-29", 1, "b6c72bc37899",
         "description prose names the excluded fields; reword in the same contract follow-up"),
-    ("truth-field", "packages/contracts/py/src/sl_contracts/_generated/scenario/manifest.py"): ("OM-29", 1,
+    ("truth-field", "packages/contracts/py/src/sl_contracts/_generated/scenario/manifest.py"): ("OM-29", 1, "666fee981d93",
         "generated docstring of the manifest description; goes with the manifest.schema.json fix"),
-    ("canary", "packages/contracts/scenario/world_bundle.schema.json"): ("KG-01", 6,
+    ("canary", "packages/contracts/scenario/world_bundle.schema.json"): ("KG-01", 6, "194f126bc8d9",
         "the bundle schema rejects SLCANARY- in free-text fields (`not`/`pattern`) and says so in its description"),
-    ("canary", "services/agent/src/sl_agent/__main__.py"): ("KG-08", 1,
+    ("canary", "services/agent/src/sl_agent/__main__.py"): ("KG-08", 1, "e7f195217262",
         "run-dev refuses a dev bundle containing the canary prefix (T-DOM-03, review #90)"),
-    ("truth-field", "services/agent/src/sl_agent/prompts/lint.py"): ("KG-09", 3,
+    ("truth-field", "services/agent/src/sl_agent/prompts/lint.py"): ("KG-09", 3, "e83fb67246e4",
         "prompt lint rejects briefs naming break-type vocabulary and few-shots carrying a truth key"),
-    ("canary", "services/agent/tests/test_kg_08_review90.py"): ("KG-08", 1,
+    ("canary", "services/agent/tests/test_kg_08_review90.py"): ("KG-08", 1, "9ccca03b8e09",
         "asserts run-dev refuses a bundle carrying the canary prefix"),
-    ("truth-field", "services/agent/tests/test_kg_08_review90.py"): ("KG-08", 1,
+    ("truth-field", "services/agent/tests/test_kg_08_review90.py"): ("KG-08", 1, "e13e40e12186",
         "asserts run-dev refuses a bundle with an unknown root_cause field"),
-    ("canary", "services/agent/tests/test_kg_09_prompts.py"): ("KG-09", 1,
+    ("canary", "services/agent/tests/test_kg_09_prompts.py"): ("KG-09", 1, "ce3fb1a3615d",
         "asserts the prompt lint rejects canary text"),
-    ("truth-field", "services/agent/tests/test_kg_09_prompts.py"): ("KG-09", 1,
+    ("truth-field", "services/agent/tests/test_kg_09_prompts.py"): ("KG-09", 1, "223c3ca3a5c5",
         "asserts the prompt lint rejects a few-shot carrying a truth key"),
-    ("truth-field", "services/mcp-adapter/tests/test_om_06_catalog.py"): ("OM-06", 2,
+    ("truth-field", "services/agent/tests/test_kg_10_anthropic.py"): ("KG-10", 1, "0b7b7cd1b336",
+        "the Anthropic API's refusal stop_details carries an `explanation` key; a provider payload fixture, not truth"),
+    ("truth-field", "services/mcp-adapter/tests/test_om_06_catalog.py"): ("OM-06", 2, "4b6aa1269ef4",
         "reviewed exception (#80): asserts the MCP tool catalog names no truth field or root-cause label (SEC-01)"),
-    ("truth-field", "services/mcp-adapter/tests/test_om_06_tools.py"): ("OM-06", 1,
+    ("truth-field", "services/mcp-adapter/tests/test_om_06_tools.py"): ("OM-06", 1, "43fbe5a14bc6",
         "reviewed exception (#80): asserts the MCP tool descriptions are truth-free (SEC-01)"),
 }
 CARD_RE = re.compile(r"^(KG|OM|SH)-\d{2}$")
@@ -119,6 +130,9 @@ SKIP_SUFFIXES = (".class",)  # compiled bytecode; the resources next to it are s
 ARCHIVES = (".jar", ".zip", ".war", ".whl", ".ear")
 ZIP_MAGIC = (b"PK\x03\x04", b"PK\x05\x06")
 GZIP_MAGIC = b"\x1f\x8b"
+# compressed formats the stdlib scan won't open: fail closed rather than pass them unread (review #55, 11-30 item 3)
+OPAQUE_MAGIC = (b"\xfd7zXZ\x00", b"\x28\xb5\x2f\xfd")  # xz, zstd
+BZ2_MAGIC = re.compile(rb"^BZh[1-9]1AY&SY")
 SPLITS_SEALED = ("eval", "blind")
 
 PREFIX = "SLCANARY-"
@@ -128,7 +142,16 @@ TRUTH_FIELDS = ("root_cause", "allowed_outcomes", "forbidden_outcomes", "expecte
 # Case- and separator-insensitive (review #55 item 2): `[_-]?` between the words, a word boundary only against a
 # lowercase letter continuing the same word, so camelCase, SCREAMING_CASE, kebab-case and prefixed/suffixed keys
 # (`root_cause_label`, `myRootCause`) match while `break_typed` does not.
-_FIELDS_RX = "|".join("[_-]?".join(f.split("_")) for f in TRUTH_FIELDS)
+def _field_rx(f: str) -> str:
+    """One truth field in any separator style, singular or plural (review #55 round 3: `root_causes`, `rootCauses`,
+    `truth_refs`, `break_types`, `allowed_outcome`, `causal_event_id`)."""
+    words = f.split("_")
+    last = words[-1]
+    words[-1] = last[:-1] + "s?" if last.endswith("s") else last + "(?:e?s)?"
+    return "[_-]?".join(words)
+
+
+_FIELDS_RX = "|".join(_field_rx(f) for f in TRUTH_FIELDS)
 TRUTH_RE = re.compile(r"(?:(?<![A-Za-z])|(?<=[a-z])(?=[A-Z]))(?i:" + _FIELDS_RX + r")(?![a-z])"
                       r"|\bB[1-8]_[A-Z][A-Z_]+\b"
                       r"""|(?i:["']explanation["']\s*:)""")
@@ -137,28 +160,33 @@ PRIV_MODULES = ("sl_factory", "sl_eval")
 PYPROJECT_DEP = re.compile(r"(?<![\w-])sl[-_](factory|eval)(?![\w-])", re.I)
 # mount rule: a path token that starts at data/ (optionally ./ or ../ prefixed)
 MOUNT_TOKEN = re.compile(r"(?:(?<=[\s\"'\[=:,(])|^)((?:\$\{?\w+\}?/|\$\(\w+\)/|\.{1,2}/)*data(?:/[\w*.<>{}$()-]+)*)")
+# truth-path rule: service code that reads a truth directory at runtime (review #55 round 3 must-fix 1)
+TRUTH_PATH = re.compile(r"generated[\\/]+[\w*.<>{}$()-]+[\\/]+truth(?![\w-])"
+                        r"|[\"']generated[\"'].*[\"']truth[\"']", re.I)
+ABS_GENERATED = re.compile(r"/data/generated((?:/[\w*.<>{}$()-]+)*)")
 MOUNT_LINE = re.compile(r"docker\s+(compose\s+)?run|podman\s+run|\s-v\s|--volume|--mount|source=|src=")
 OPAQUE_RE = re.compile(r"^[a-z]{2,6}_[0-9A-Za-z]{8,32}$")
 SPLIT_WORD = re.compile(r"(dev|eval|blind|test)", re.I)
 # Deliberate guards in Om's area (code that must NAME a truth field or the canary prefix to reject, redact or assert
 # its absence) are waived in a data file both of us own (review #55 item 2). Format per row:
-# kind<TAB>path<TAB>reason [lines=N], '#' at column 0 for comments; exact paths only. N pins how many lines of the
-# file match the rule, so a guard file can't grow a second, unguarded use (review #55 item 6). A malformed file
+# kind<TAB>path<TAB>reason [lines=N sha=XXXXXXXXXXXX], '#' at column 0 for comments; exact paths only. N pins how
+# many lines of the file match the rule and sha the first 12 hex of sha256 over those lines' normalised text, so a
+# guard file can't grow a second use or change a guarded line unnoticed (review #55 items 6, round 3 item 3). A malformed file
 # fails the scan closed (exit 2). A `canary` waiver covers the generic prefix only, never a real collected canary.
 WAIVER_FILE = "scripts/leakage_waivers.txt"
 WAIVER_KINDS = ("canary", "truth-field")
-WAIVER_COUNT = re.compile(r"\s\[lines=([1-9][0-9]*)\]$")
+WAIVER_COUNT = re.compile(r"\s\[lines=([1-9][0-9]*) sha=([0-9a-f]{12})\]$")
 
 
 class WaiverError(Exception):
     pass
 
 
-def load_waivers(root: Path) -> dict[tuple[str, str], tuple[str, int, str]]:
+def load_waivers(root: Path) -> dict[tuple[str, str], tuple[str, int, str, str]]:
     f = root / WAIVER_FILE
     if not f.exists():
         return {}
-    out: dict[tuple[str, str], tuple[str, int, str]] = {}
+    out: dict[tuple[str, str], tuple[str, int, str, str]] = {}
     for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip() or line.startswith("#"):
             continue
@@ -174,13 +202,14 @@ def load_waivers(root: Path) -> dict[tuple[str, str], tuple[str, int, str]]:
             raise WaiverError(f"{WAIVER_FILE}:{n}: no such file (remove the waiver with its guard)")
         m = WAIVER_COUNT.search(reason)
         if not m:
-            raise WaiverError(f"{WAIVER_FILE}:{n}: end the reason with [lines=N], the number of matching lines")
+            raise WaiverError(f"{WAIVER_FILE}:{n}: end the reason with [lines=N sha=XXXXXXXXXXXX] "
+                              f"(print it with: scripts/leakage.py --pin {kind} {path})")
         why = reason[: m.start()].strip()
         if not why:
             raise WaiverError(f"{WAIVER_FILE}:{n}: say why the file must name it")
         if (kind, path) in out:
             raise WaiverError(f"{WAIVER_FILE}:{n}: duplicate ({kind}, path)")
-        out[(kind, path)] = ("rows", int(m.group(1)), why)
+        out[(kind, path)] = ("rows", int(m.group(1)), m.group(2), why)
     return out
 
 
@@ -188,16 +217,16 @@ def check_code_waivers(root: Path) -> None:
     """Every code waiver names a card, a count and a reason; in a checkout of this repo (the scanned root carries
     this scanner) its file must still exist, so a fixed finding can't leave a dead waiver behind."""
     checkout = (root / "scripts" / "leakage.py").is_file()
-    for (rule, path), (card, count, why) in WAIVED.items():
-        if not CARD_RE.match(card) or count < 1 or not why:
-            raise WaiverError(f"WAIVED[{rule}, {path}]: needs a card id, a line count and a reason")
+    for (rule, path), (card, count, pin, why) in WAIVED.items():
+        if not CARD_RE.match(card) or count < 1 or not re.fullmatch(r"[0-9a-f]{12}", pin) or not why:
+            raise WaiverError(f"WAIVED[{rule}, {path}]: needs a card id, a line count, a 12-hex pin and a reason")
         if checkout and not (root / path).is_file():
             raise WaiverError(f"WAIVED[{rule}, {path}]: no such file (drop the code waiver with its fix, {card})")
 
 
 ID_KEY = re.compile(r"(_id|_ids|_ref)$")
 ESCAPE_RE = re.compile(r"\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})")
-JOIN_RE = re.compile(r"\s+|\\[nrt]|[\"']\s*\+\s*[\"']")  # whitespace, escaped newlines, "a" + "b" concatenation
+JOIN_RE = re.compile(r"\s+|\\[nrt]|[\"']\s*\+?\s*[\"']")  # whitespace, escaped newlines, "a" + "b", "a" "b"
 # truth fields: string concatenation only ("root_" + "cause", adjacent literals); plain whitespace is prose
 JOIN_TRUTH_RE = re.compile(r"[\"']\s*\+\s*[\"']|[\"']\s+[\"']|\\[nrt]")
 MASKS = [
@@ -210,6 +239,13 @@ MASKS = [
 
 class Unreadable(Exception):
     pass
+
+
+def pin_lines(text: str, lines: list[int]) -> str:
+    """12 hex of sha256 over the given lines, whitespace-normalised, in file order."""
+    all_lines = text.splitlines()
+    norm = "\n".join(" ".join(all_lines[n - 1].split()) for n in lines)
+    return hashlib.sha256(norm.encode()).hexdigest()[:12]
 
 
 class Scan:
@@ -227,42 +263,75 @@ class Scan:
             raise WaiverError(f"{WAIVER_FILE}: {both[0]} is also a code waiver in scripts/leakage.py")
         self.waived = {**WAIVED, **rows}
         self._real: list[str] | None = None
+        self._tracked: list[str] | None = None
 
     def hit(self, rule: str, path: Path | str, line: int | None = None, extra: str = "") -> None:
         where = path if isinstance(path, str) else path.relative_to(self.root).as_posix()
-        self.findings.append(f"LEAK {rule} {where}" + (f":{line}" if line else "") + (f" ({extra})" if extra else ""))
+        f = f"LEAK {rule} {where}" + (f":{line}" if line else "") + (f" ({extra})" if extra else "")
+        if f not in self.findings:  # the file walks run once per rule family; report each finding once
+            self.findings.append(f)
 
-    def report(self, rule: str, where: str, lines: list[int], unattributed: bool, waivable: bool = True) -> None:
+    def report(self, rule: str, where: str, lines: list[int], unattributed: bool, text: str = "") -> None:
         """One file's matches for a waivable rule. A waiver (exact source path, never an archive member or a build/
-        copy) covers exactly its pinned number of matching lines; anything else is a finding at a line."""
+        copy) covers exactly its pinned matching lines: their number and a sha of their normalised text must both
+        match, so an extra line, a leak appended to a guard line or a swapped line is a finding."""
         if not lines and not unattributed:
             return
         key = (rule, where)
-        if not waivable or unattributed or "!" in where or "/build/" in f"/{where}" or key not in self.waived:
+        if unattributed or "!" in where or "/build/" in f"/{where}" or key not in self.waived:
             self.hit(rule, where, lines[0] if lines else None, "" if lines else "split or encoded across lines")
             return
-        _card, count, why = self.waived[key]
-        if len(lines) == count:
-            self.notes.append(f"waived {rule} {where} ({count} line{'s' if count > 1 else ''}): {why}")
-        elif len(lines) > count:
+        _card, count, want, why = self.waived[key]
+        if len(lines) > count:
             self.hit(rule, where, lines[count], f"{len(lines)} matching lines, the waiver covers {count}")
-        else:
+        elif len(lines) < count:
             self.hit("waiver-count", where, None, f"{rule}: {len(lines)} matching lines, the waiver says {count}")
+        elif pin_lines(text, lines) != want:
+            self.hit("waiver-pin", where, lines[0], f"{rule}: a waived line changed; re-review it, then update the pin")
+        else:
+            self.notes.append(f"waived {rule} {where} ({count} line{'s' if count > 1 else ''}): {why}")
 
     # ---- inputs ------------------------------------------------------------------------------------------
     def _privileged_schemas(self) -> Iterator[str]:
-        for p in sorted((self.root / "packages" / "contracts").rglob("*.schema.json")):
+        """Contract schemas that are privileged: marked `x-privileged` AND on scripts/contracts_check.py's PRIVILEGED
+        list, so a schema can't exempt itself by declaring the flag (review #55 round 3). A tree without that file
+        (a test fixture) falls back to the flag alone."""
+        allowed = _contracts_privileged(self.root)
+        base = self.root / "packages" / "contracts"
+        for p in sorted(base.rglob("*.schema.json")):
             try:
-                if json.loads(p.read_text(encoding="utf-8")).get("x-privileged") is True:
-                    yield p.relative_to(self.root).as_posix()
+                flagged = json.loads(p.read_text(encoding="utf-8")).get("x-privileged") is True
             except (ValueError, OSError):
                 continue  # not privileged, so the text rules see it (and report it if unreadable)
+            if flagged and (allowed is None or p.relative_to(base).as_posix() in allowed):
+                yield p.relative_to(self.root).as_posix()
 
     def privileged(self, rel: str) -> bool:
         return _matches(rel, self.deny)
 
+    def _tracked_in_skipped(self) -> list[str]:
+        """Git-tracked files under a SKIP_DIRS directory (a `git add -f`'d __pycache__/leak.json): SKIP_DIRS spares
+        untracked caches only (review #55 round 3)."""
+        if self._tracked is None:
+            try:
+                out = subprocess.run(["git", "-C", str(self.root), "ls-files", "-z"], capture_output=True,
+                                     check=True).stdout.decode("utf-8", "replace")
+                names = [n for n in out.split("\0") if n]
+            except (OSError, subprocess.CalledProcessError):
+                names = []
+            self._tracked = sorted(n for n in names if any(part in SKIP_DIRS for part in n.split("/")[:-1])
+                                   and not n.startswith(".git/"))
+        return self._tracked
+
     def all_files(self) -> Iterator[tuple[Path, str]]:
-        """Every file under the root, sorted, minus SKIP_DIRS. Symlinks are resolved, never skipped: a link that
+        yield from self._walk()
+        for rel in self._tracked_in_skipped():
+            p = self.root / rel
+            if p.is_file() and not p.is_symlink() and not rel.endswith(SKIP_SUFFIXES):
+                yield p, rel
+
+    def _walk(self) -> Iterator[tuple[Path, str]]:
+        """Every file under the root, sorted, minus SKIP_DIRS (untracked caches; tracked files there are added back). Symlinks are resolved, never skipped: a link that
         leaves the tree is a finding, a file link is scanned under the link's own path (so a visible alias of a
         truth file is visible), and a visible link to a privileged directory is a finding."""
         for dirpath, dirnames, filenames in os.walk(self.root):
@@ -275,12 +344,16 @@ class Scan:
                     continue
                 if p.is_symlink():
                     target = p.resolve()
+                    if not target.exists():
+                        self.hit("symlink", rel, None, "dangling link (can't be scanned)")
+                        continue
                     if not target.is_relative_to(self.root):
                         self.hit("symlink", rel, None, "points outside the repository")
                         continue
                     trel = target.relative_to(self.root).as_posix()
                     if target.is_dir():
-                        if self.privileged(trel) and not self.privileged(rel):
+                        holds_truth = trel in ("data", "data/generated") or _matches(trel, ("data/generated/*",))
+                        if (self.privileged(trel) or holds_truth) and not self.privileged(rel):
                             self.hit("symlink", rel, None, "visible link to a privileged directory")
                         continue
                 if name in filenames and p.is_file() and not rel.endswith(SKIP_SUFFIXES):
@@ -342,12 +415,13 @@ class Scan:
                     if rlines or runattr:  # a collected canary is never waivable
                         self.hit("canary", where, rlines[0] if rlines else None)
                     else:
-                        self.report("canary", where, lines, unattr)
+                        self.report("canary", where, lines, unattr, text)
                 if privileged:
                     continue
-                self.report("truth-field", where, *_truth_lines(text))
+                self.report("truth-field", where, *_truth_lines(text), text)
                 if not name:
                     self.mount_rule(rel, text)
+                    self.truth_path_rule(rel, text)
 
     def mount_rule(self, rel: str, text: str) -> None:
         """Truth must never reach a container: a Dockerfile COPY/ADD, a compose/YAML volume or a `docker run -v`
@@ -357,13 +431,19 @@ class Scan:
         if name in (".dockerignore", ".gitignore"):
             return
         dockerfile = name.startswith("Dockerfile") or name.endswith(".Dockerfile")
-        yaml = name.endswith((".yml", ".yaml")) or name.endswith("devcontainer.json")
+        yaml = name.endswith((".yml", ".yaml")) or name.endswith("devcontainer.json") or name == ".env" or \
+            name.startswith(".env.") or name.endswith(".env")  # a .env value feeds ${VAR} mounts
         for n, ln in enumerate(text.splitlines(), 1):
             copy = dockerfile and re.match(r"\s*(COPY|ADD)\s", ln, re.I) is not None
             if not (copy or yaml or MOUNT_LINE.search(ln)):
                 continue
             if copy and "--from=" in ln:
                 continue  # a multi-stage copy names an image path, not the build context
+            for m in ABS_GENERATED.finditer(ln):  # /abs/…/data/generated[/<split>[/truth]] (review #55 round 3)
+                rest = [x for x in m.group(1).split("/") if x]
+                if len(rest) <= 1 or "truth" in rest:
+                    self.hit("mount", rel, n)
+                    return
             for m in MOUNT_TOKEN.finditer(ln):
                 raw = m.group(1)
                 parts = [x for x in raw.split("/") if x not in (".", "..", "") and not x.startswith("$")]
@@ -375,6 +455,17 @@ class Scan:
                 if bare or (parts[:2] == ["data", "generated"] and (len(parts) <= 3 or "truth" in parts)):
                     self.hit("mount", rel, n)
                     return
+
+    def truth_path_rule(self, rel: str, text: str) -> None:
+        """Non-test code in services/*/src, apps/ or an unprivileged package that names a truth directory
+        (`data/generated/<split>/truth`, or the "generated" and "truth" segments as path parts) would read truth at
+        runtime (review #55 round 3 must-fix 1). Tests may name it to assert it is refused."""
+        if not _is_service_code(rel):
+            return
+        for n, ln in enumerate(text.splitlines(), 1):
+            if TRUTH_PATH.search(ln):
+                self.hit("truth-path", rel, n)
+                return
 
     def import_rule(self) -> None:
         """sl_factory / sl_eval reached from an unprivileged service, app or package: import statements (also in a
@@ -505,9 +596,12 @@ def _contents(p: Path) -> Iterator[tuple[str, str]]:
         yield from _unpack("", data, p.suffix, 0)
     except (OSError, EOFError, zipfile.BadZipFile, gzip.BadGzipFile, zlib.error) as e:
         raise Unreadable from e
+    # Unreadable from _unpack propagates as is
 
 
 def _unpack(name: str, data: bytes, suffix: str, depth: int) -> Iterator[tuple[str, str]]:
+    if data.startswith(OPAQUE_MAGIC) or BZ2_MAGIC.match(data) or suffix in (".xz", ".zst", ".bz2"):
+        raise Unreadable(f"{name or 'file'}: compressed format the scan can't open")
     if depth < 3 and (suffix == ".gz" or data[:2] == GZIP_MAGIC):
         try:
             data = gzip.decompress(data)
@@ -550,7 +644,8 @@ def _canary_lines(text: str, plain: list[re.Pattern[str]], encoded: list[str]) -
     lines = []
     for n, ln in enumerate(text.splitlines(), 1):
         un = _unescape(ln)
-        if any(rx.search(ln) or rx.search(un) for rx in plain) or any(e in ln for e in encoded):
+        joined_ln = JOIN_RE.sub("", un)  # "SLCANARY" "-x" / "SLCAN" + "ARY-" within one line
+        if any(rx.search(ln) or rx.search(un) or rx.search(joined_ln) for rx in plain) or any(e in ln for e in encoded):
             lines.append(n)
     joined = JOIN_RE.sub("", _unescape(text))
     total = sum(len(rx.findall(joined)) for rx in plain) + sum(joined.count(e) for e in encoded)
@@ -566,6 +661,32 @@ def _truth_lines(text: str) -> tuple[list[int], bool]:
     plain = sum(len(TRUTH_RE.findall(_unescape(ln))) for ln in text.splitlines())
     joined = len(TRUTH_RE.findall(JOIN_TRUTH_RE.sub("", _unescape(text))))
     return lines, joined > plain
+
+
+TEST_SEGMENTS = {"tests", "test", "__tests__", "testdata", "fixtures"}
+
+
+def _is_service_code(rel: str) -> bool:
+    parts = rel.split("/")
+    name = parts[-1]
+    if TEST_SEGMENTS & set(parts[:-1]) or name.startswith("test_") or re.search(r"[._-](test|spec)\.\w+$", name) \
+            or re.search(r"Test(s)?\.\w+$", name):
+        return False
+    if parts[0] == "services":
+        return len(parts) > 3 and parts[2] == "src"
+    return parts[0] in ("apps", "packages")  # privileged packages never reach the text rules
+
+
+def _contracts_privileged(root: Path) -> set[str] | None:
+    """The PRIVILEGED set literal from scripts/contracts_check.py, read without importing it."""
+    f = root / "scripts" / "contracts_check.py"
+    if not f.is_file():
+        return None
+    for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "PRIVILEGED" for t in node.targets):
+            val = ast.literal_eval(node.value)
+            return {str(v) for v in val}
+    return set()
 
 
 def _is_dynamic_import(func: ast.expr) -> bool:
@@ -600,8 +721,14 @@ def _fingerprint(doc: Any) -> str:
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     ap.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
+    ap.add_argument("--require-canaries", action="store_true",
+                    help="fail when no canary was collected (CI: the factory must have written truth where we look)")
+    ap.add_argument("--pin", nargs=2, metavar=("RULE", "PATH"),
+                    help="print the [lines=N sha=…] pin for a waiver of RULE on PATH, then exit")
     a = ap.parse_args(argv)
     root = a.root.resolve()
+    if a.pin:
+        return _print_pin(root, *a.pin)
     if not root.is_dir():
         print(f"leakage-check: {root} is not a directory (empty scope fails closed)", file=sys.stderr)
         return 2
@@ -619,8 +746,29 @@ def main(argv: list[str]) -> int:
     if scan.scanned == 0:
         print("leakage-check: nothing scanned (empty scope fails closed)", file=sys.stderr)
         return 2
+    if a.require_canaries and not scan.canaries():
+        print("leakage-check: --require-canaries and 0 canaries collected (no truth where the scan looks)",
+              file=sys.stderr)
+        return 1
     print(f"leakage-check: {len(findings)} finding(s)" if findings else "leakage-check: clean")
     return 1 if findings else 0
+
+
+def _print_pin(root: Path, rule: str, rel: str) -> int:
+    p = root / rel
+    if rule not in WAIVER_KINDS or not p.is_file():
+        print(f"leakage-check: --pin needs a rule in {WAIVER_KINDS} and an existing file", file=sys.stderr)
+        return 2
+    text = _text(p.read_bytes())
+    if rule == "canary":
+        lines, _ = _canary_lines(text, [re.compile(re.escape(PREFIX), re.I)], sorted(_encodings(PREFIX.encode())))
+    else:
+        lines, _ = _truth_lines(text)
+    if not lines:
+        print(f"leakage-check: {rel} has no {rule} match (no waiver needed)", file=sys.stderr)
+        return 1
+    print(f"[lines={len(lines)} sha={pin_lines(text, lines)}]")
+    return 0
 
 
 if __name__ == "__main__":

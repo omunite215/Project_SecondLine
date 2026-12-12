@@ -136,7 +136,7 @@ test-redteam: ## Platform red-team suite by family
 attacks-check: ## Attack packs: contract, benign twins, synthetic hygiene, dev/eval disjointness, eval hashes (OM-16)
 	@$(UV) run python scripts/attack_packs.py check
 leakage-check: ## Canary, truth-field, import, opaque-id and split-overlap scan (KG-05; prints paths, never content)
-	@$(PY) scripts/leakage.py
+	@$(PY) scripts/leakage.py $(LEAKAGE_ARGS)
 refdata-verify: ## Re-hash reference snapshots + check DATASHEET_INPUTS.md (no network)
 	@$(PY) scripts/refdata.py verify
 refdata-fetch: ## Download public reference snapshots (network, human-run): make refdata-fetch DATE=YYYY-MM-DD

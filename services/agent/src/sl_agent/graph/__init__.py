@@ -29,7 +29,16 @@ from sl_agent.budgets import BudgetExhausted, Budgets, check_break, check_run, s
 from sl_agent.decisions import SCHEMA_VERSION, Decision, ReadStep, Sufficiency, assemble, errors_of, schema_of
 from sl_agent.llm import LlmClient, ModelUnavailable
 from sl_agent.state import AgentState, new_break_work
-from sl_agent.toolclient import MODEL_READ_TOOLS, WRITE_TOOL_BY_TYPE, ToolClient, ToolResult, argschema
+from sl_agent.toolclient import (
+    MODEL_READ_TOOLS,
+    WRITE_TOOL_BY_TYPE,
+    WRITE_TOOLS,
+    ToolClient,
+    ToolResult,
+    argschema,
+    committed_on_reread,
+    reread_args,
+)
 
 CLOSED_STATUSES = ("CLASSIFIED", "RESOLVED", "ESCALATED")
 # A denial that means "your view of the case is out of date": re-read it before choosing again (review #90).
@@ -138,9 +147,33 @@ class Ctx:
                 raise RunHalted(name)
             if r.error_code != "RETRYABLE_UNAVAILABLE":
                 return r
+            if name in WRITE_TOOLS and attempt < self.d.tool_retries:
+                done = self.reread_write(name, args)
+                if done is not None:
+                    return done
             if attempt < self.d.tool_retries:
                 self.d.sleep(min(2.0**attempt, 8.0))
         raise ToolUnavailable(name)
+
+    def reread_write(self, name: str, args: dict[str, Any]) -> ToolResult | None:
+        """Om #161 1a: before resubmitting a write after RETRYABLE_UNAVAILABLE, re-read its break. Advanced → the
+        write committed (response lost): record it, don't resubmit. Not advanced or re-read failed → resubmit."""
+        ra = reread_args(args)
+        if ra is None:
+            return None
+        self.check()
+        rr = self.d.tools.call("get_break", ra)
+        self.counters = spend(self.counters, tool_calls=1)
+        done = committed_on_reread(name, args, rr)
+        self.event(
+            "write_reread",
+            tool=name,
+            status=rr.status,
+            error_code=rr.error_code,
+            committed=done is not None,
+            state_version=(done.body.get("state_version") if done is not None else None),
+        )
+        return done
 
     def fact(self, r: ToolResult, args: dict[str, Any]) -> None:
         self.work["facts"].append(

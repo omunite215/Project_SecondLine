@@ -25,7 +25,14 @@ from sl_agent.decisions import SCHEMA_VERSION, BreakReport, Decision, EvidenceRe
 from sl_agent.report import RunReport, RunResult
 from sl_agent.strategies.rules.facts import Facts, Reader, ReadFailed
 from sl_agent.strategies.rules.patterns import QUEUE, Verdict, decide, escalate
-from sl_agent.toolclient import WRITE_TOOL_BY_TYPE, ToolClient, ToolResult
+from sl_agent.toolclient import (
+    WRITE_TOOL_BY_TYPE,
+    WRITE_TOOLS,
+    ToolClient,
+    ToolResult,
+    committed_on_reread,
+    reread_args,
+)
 
 RULES_VERSION = "kg07/0.1.0"
 STATUS_LABEL = "SIMULATED"  # deterministic code, not an LLM
@@ -121,9 +128,40 @@ class _Run:
                 raise _Halted
             if r.error_code != "RETRYABLE_UNAVAILABLE":
                 return r
+            if tool in WRITE_TOOLS and attempt < TOOL_RETRIES:
+                done = self._reread_write(tool, args, sent=attempt + 1)
+                if done is not None:
+                    return done
             if attempt < TOOL_RETRIES:
                 self.sleep(min(2.0**attempt, 8.0))
         raise _Unavailable(tool)
+
+    def _reread_write(self, tool: str, args: dict[str, Any], *, sent: int) -> ToolResult | None:
+        """Om #161 1a, same rule as the LLM agent: re-read the break before resubmitting a write. Advanced → the
+        write committed and only its response was lost; never resubmit. Otherwise resubmit with the same args."""
+        ra = reread_args(args)
+        if ra is None:
+            return None
+        try:  # the re-read is a tool call like any other: a run budget ends the run here (review #123)
+            check_run(self.b, self.counters, self.clock() - self.started)
+        except BudgetExhausted as e:
+            raise _RunBudget(e.budget, attempts_sent=sent) from e
+        rr = self.tools.call("get_break", ra)
+        self.counters = spend(self.counters, tool_calls=1)
+        if self.current is not None:
+            self.calls_by_break[self.current] = self.calls_by_break.get(self.current, 0) + 1
+        done = committed_on_reread(tool, args, rr)
+        self.trace.append(
+            {
+                "kind": "write_reread",
+                "tool": tool,
+                "break_id": self.current,
+                "status": rr.status,
+                "error_code": rr.error_code,
+                "committed": done is not None,
+            }
+        )
+        return done
 
 
 def _report(

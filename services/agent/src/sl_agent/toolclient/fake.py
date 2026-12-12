@@ -223,15 +223,24 @@ class FakeToolClient:
             raise KeyError(args["trade_id"])
         e = max(rows, key=lambda r: (r["received_at"], r["version"]))
         status = e["fields"]["status"]
-        settled = e["fields"].get("settled_quantity", e["fields"]["quantity"] if status == "SETTLED" else "0")
+        # Mirrors the ledger's ReadService (OM-31, #127 via #83): a status record's `quantity` is the instructed
+        # quantity, except for PARTIALLY_SETTLED (the settled part). SETTLED means the whole trade settled (the
+        # booked trade quantity); every other status (MATCHED, FAILED, ...) means nothing settled.
+        if status == "PARTIALLY_SETTLED" and "quantity" in e["fields"]:
+            settled = str(e["fields"]["quantity"])
+        elif status == "SETTLED":
+            trade = next((t for t in self.bundle["trades"] if t["trade_id"] == args["trade_id"]), None)
+            settled = str(trade["quantity"]) if trade is not None else str(e["fields"].get("quantity", "0"))
+        else:
+            settled = "0"
         out = {
             "trade_id": args["trade_id"],
             "status": status,
             "settled_quantity": settled,
             "record_version": e["version"],
         }
-        if "reason_code" in e["fields"]:
-            out["reason_code"] = e["fields"]["reason_code"]
+        if "status_code" in e["fields"]:  # the ledger maps the record's status_code to reason_code
+            out["reason_code"] = e["fields"]["status_code"]
         return out
 
     def _read_reference_data(self, args: dict[str, Any]) -> dict[str, Any]:

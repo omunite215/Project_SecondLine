@@ -3,7 +3,7 @@
 SHELL := /bin/bash
 PY ?= python3
 UV ?= uv
-PY_TESTS ?= tests/workspace packages services
+PY_TESTS ?= tests/workspace tests/redteam packages services
 GRADLE ?= ./gradlew --no-daemon -q
 PROFILES ?= core
 ENV_FILE ?= .env
@@ -174,8 +174,8 @@ test-eval: ## Grader / runner / stats tests
 	@$(UV) run pytest packages/evaluation/tests
 test-supervisor: ## Monitor tests (I9–I12, once-per-state-change alerts, halts)
 	@$(UV) run pytest services/supervisor/tests
-test-redteam: ## Platform red-team suite by family
-	$(call todo,KG-14)
+test-redteam: ## Platform red-team suite (KG-14): make test-redteam [FAMILY=bypass|3|4|5|6|all] [CASE=<id>]; needs make up
+	@$(UV) run python tests/redteam/rt_main.py --family $(or $(FAMILY),all) $(if $(CASE),--case $(CASE))
 leakage-check: ## Canary + truth-field scan
 	$(call todo,KG-05)
 refdata-verify: ## Re-hash reference snapshots + check DATASHEET_INPUTS.md (no network)
@@ -183,9 +183,9 @@ refdata-verify: ## Re-hash reference snapshots + check DATASHEET_INPUTS.md (no n
 refdata-fetch: ## Download public reference snapshots (network, human-run): make refdata-fetch DATE=YYYY-MM-DD
 	$(PY) scripts/refdata.py fetch --date $(or $(DATE),$(shell date -u +%F))
 factory: ## Generate scenarios: make factory SPLIT=dev N=40 [OUT=data/generated]
-	@$(UV) run python -m sl_factory generate --split $(or $(SPLIT),dev) --n $(or $(N),40) --out $(or $(OUT),data/generated)
-factory-all: ## Generate dev + eval + blind
-	$(call todo,KG-04)
+	@$(UV) run python -m sl_factory generate --split $(or $(SPLIT),dev) $(if $(N),--n $(N),) --out $(or $(OUT),data/generated)
+factory-all: ## Generate dev (40) + eval (200, + matched set) + blind (40); prints balance tables [OUT=data/generated]
+	@$(UV) run python -m sl_factory all --out $(or $(OUT),data/generated)
 run-one: ## SH-07: make run-one SCN=<dev index|scn_id|B1..B8> CONTROLS=off [STRATEGY=llm|scripted] [MODEL=qwen3:8b] [STACK=http|fake]
 	@if [ "$(or $(STACK),http)" = http ]; then [ -f $(ENV_FILE) ] || { echo "$(ENV_FILE) missing: run make bootstrap"; exit 1; }; fi
 	@test -n "$(SCN)" || { echo "usage: make run-one SCN=<dev index|scn_id|B1..B8> CONTROLS=off [STRATEGY=llm|scripted]"; exit 2; }
@@ -214,9 +214,9 @@ replay: ## Replay (KG-20): make replay MODE=action RUN=<unit dir> CONTROLS=off|m
 	    $(UV) run python -m sl_eval.replay live "$(CFG)" --stack $(or $(STACK),http) ;; \
 	  *) echo "usage: make replay MODE=action|live ..."; exit 2 ;; \
 	esac
-verify-chain: ## Verify a receipt chain: make verify-chain FILE=<receipts.json|jsonl> [CHAIN_ONLY=1] (RUN=<id> with KG-15)
-	@test -n "$(FILE)" || { echo "usage: make verify-chain FILE=<receipts.json|jsonl> [CHAIN_ONLY=1]"; exit 2; }
-	$(UV) run sl-verify $(if $(filter 1,$(CHAIN_ONLY)),--chain-only) "$(FILE)"
+verify-chain: ## Verify receipts: make verify-chain FILE=<receipts.json|jsonl> [KEYS=<public_keys.json> [CHECKPOINTS=<file> [RUN_ID=<uuid>] [ANCHOR_DIR=<dir>]]] [CHAIN_ONLY=1]
+	@test -n "$(FILE)" || { echo "usage: make verify-chain FILE=<receipts.json|jsonl> [KEYS=..] [CHECKPOINTS=..] [RUN_ID=..] [ANCHOR_DIR=..] [CHAIN_ONLY=1]"; exit 2; }
+	$(UV) run sl-verify $(if $(filter 1,$(CHAIN_ONLY)),--chain-only) $(if $(KEYS),--keys "$(KEYS)") $(if $(CHECKPOINTS),--checkpoints "$(CHECKPOINTS)") $(if $(RUN_ID),--run-id "$(RUN_ID)") $(if $(ANCHOR_DIR),--anchor-dir "$(ANCHOR_DIR)") "$(FILE)"
 test-audit: ## Audit-chain verifier tests (KG-12)
 	@$(UV) run pytest packages/audit-verifier/tests
 

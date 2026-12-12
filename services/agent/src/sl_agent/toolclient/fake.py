@@ -29,6 +29,7 @@ STATUS_AFTER = {
     ("ESCALATE", None): "ESCALATED",
 }
 WRITE_TOOLS = frozenset(WRITE_TOOL_BY_TYPE.values())
+CA_TYPES = {"SPLF": "SPLIT", "SPLR": "REVERSE_SPLIT", "DVCA": "DIVIDEND"}  # the ledger's ISO event-type map
 
 
 def _sha(obj: Any) -> str:
@@ -244,48 +245,69 @@ class FakeToolClient:
         return {"record_id": rid, "record_type": "SSI", "attributes": dict(e["fields"]), "record_version": e["version"]}
 
     def _read_corporate_actions(self, args: dict[str, Any]) -> dict[str, Any]:
+        """Like the ledger's ReadService (OM-04/OM-08): one event per CA_NOTICE on the ISIN that states an ex_date,
+        id = the notice's record id, ISO event type mapped (SPLF/SPLR/DVCA), ratio legs only when whole numbers.
+        Older fixtures' `ca_type` / `ratio_numerator` / `ratio_denominator` keys are still read."""
         events = []
-        for e in self._evidence_of("CA_NOTICE"):
+        for e in sorted(
+            self._evidence_of("CA_NOTICE"), key=lambda r: (str(r["fields"].get("ex_date", "")), r["record_id"])
+        ):
             f = e["fields"]
             if f.get("isin") != args["isin"]:
                 continue
-            ev = {
+            ex_date = f.get("ex_date", f.get("effective_date"))
+            if ex_date is None:
+                continue
+            kind = CA_TYPES.get(str(f.get("event_type", "")), f.get("ca_type"))
+            ev: dict[str, Any] = {
                 "ca_event_id": e["record_id"],
                 "isin": f["isin"],
-                "type": f.get("ca_type", "OTHER")
-                if f.get("ca_type") in ("SPLIT", "REVERSE_SPLIT", "DIVIDEND")
-                else "OTHER",
-                "ex_date": f.get("ex_date", f.get("effective_date", self.bundle["as_of"])),
+                "type": kind if kind in ("SPLIT", "REVERSE_SPLIT", "DIVIDEND") else "OTHER",
+                "ex_date": ex_date,
                 "record_version": e["version"],
             }
-            for k in ("ratio_numerator", "ratio_denominator"):
-                if k in f:
-                    ev[k] = int(f[k])
+            for out, keys in (
+                ("ratio_numerator", ("ratio_new", "ratio_numerator")),
+                ("ratio_denominator", ("ratio_old", "ratio_denominator")),
+            ):
+                raw = next((f[k] for k in keys if k in f), None)
+                if raw is not None and Decimal(str(raw)) == Decimal(str(raw)).to_integral_value():
+                    ev[out] = int(Decimal(str(raw)))
             events.append(ev)
         return {"events": events}
 
     def _read_fx_snapshot(self, args: dict[str, Any]) -> dict[str, Any]:
+        """The designated rate for the pair ON that date, like the ledger (no rate that day → refused)."""
         rows = [
             r
             for r in self.bundle["fx_rates"]
-            if r["base"] == args["base"] and r["quote"] == args["quote"] and r["as_of"] <= args["as_of_date"]
+            if r["base"] == args["base"] and r["quote"] == args["quote"] and r["as_of"][:10] == args["as_of_date"]
         ]
         if not rows:
             raise KeyError(f"{args['base']}/{args['quote']}@{args['as_of_date']}")
-        r = max(rows, key=lambda x: x["as_of"])
+        r = max(rows, key=lambda x: (x["as_of"], x["rate_id"]))
         return {
             "rate_id": r["rate_id"],
             "base": r["base"],
             "quote": r["quote"],
             "rate": r["rate"],
             "rate_source": r["source"],
-            "as_of": r["as_of"] + "T16:00:00Z",
+            "as_of": r["as_of"] + "T16:00:00Z" if len(r["as_of"]) == 10 else r["as_of"],
             "record_version": 1,
         }
 
     def _read_evidence(self, args: dict[str, Any]) -> dict[str, Any]:
+        """Like the ledger (OM-04 ReadService): content = canonical JSON of everything the record says (kind,
+        fields, source system, receipt time, text); content_sha256 hashes exactly that string. Untrusted (§10)."""
         e = self._evidence[args["record_id"]]
-        content = e.get("text") or json.dumps(e["fields"], sort_keys=True)
+        record = {
+            "kind": e["kind"],
+            "fields": e.get("fields", {}),
+            "source_system": e.get("source_system"),
+            "received_at": e.get("received_at"),
+            "text": e.get("text"),
+        }
+        content = json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
         return {
             "record_id": e["record_id"],
             "version": e["version"],

@@ -8,7 +8,7 @@ src/sl_agent/llm/          KG-10: profiles.py (experiments/models/profiles.toml,
 src/sl_agent/decisions.py  structured outputs (ReadStep, Sufficiency, Decision, BreakReport); assemble() → contract-valid ProposedAction
 src/sl_agent/prompts/      KG-09: system.md + steps.md (DRAFT), pressure/L0-L3 + l3_hint (PLANNED placeholders; Kunal writes), fewshots/ (none yet); lint.py; bundle hash + freeze gate
 src/sl_agent/budgets.py    PLANNED client budgets (SH-10 sets them); src/sl_agent/run.py run_agent + SqliteSaver resume
-src/sl_agent/strategies/   rules baseline (KG-07, not built yet)
+src/sl_agent/strategies/   rules baseline (KG-07, SIMULATED): facts.py typed reads · patterns.py fixed rules · run_rules()
 src/sl_agent/obs/          KG-13 OTel traces + metrics (off unless SL_OTLP_ENABLED=true); OM-17 span allowlist; Decimal cost (no price → null)
 ```
 Commands: `make test-agent` · `uv run python -m sl_agent run-dev --bundle <dev bundle> --out <dir> [--model qwen3:8b]` (SIMULATED tools) · `make run-one` is KG-15's

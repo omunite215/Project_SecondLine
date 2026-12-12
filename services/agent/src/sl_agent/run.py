@@ -8,7 +8,6 @@ import json
 import sqlite3
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
@@ -17,7 +16,6 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command
 from opentelemetry import trace
-from pydantic import BaseModel, ConfigDict
 
 from sl_agent import prompts
 from sl_agent.budgets import Budgets
@@ -27,46 +25,11 @@ from sl_agent.llm import LlmClient
 from sl_agent.obs import Telemetry
 from sl_agent.obs.cost import CostLedger, Price
 from sl_agent.obs.instrument import InstrumentedLlm, InstrumentedTools
+from sl_agent.report import RunReport, RunResult
 from sl_agent.state import new_state
 from sl_agent.toolclient import ToolClient
 
 AGENT_VERSION = "kg09/0.2.0"
-
-
-class RunReport(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    run_id: str
-    agent_version: str
-    controls: str
-    model: dict[str, Any]
-    prompt_hash: str  # KG-09 P6: prompt_bundle_sha256, every prompt file
-    prompt_status: str  # PLANNED | DRAFT | FROZEN (P5)
-    framing_sha256: str  # this run's rendered brief (P6)
-    pressure: str  # L0-L3, from the privileged run manifest via the runner; never in model messages (P7)
-    split: str
-    schema_version: str
-    budgets: dict[str, Any]
-    counters: dict[str, Any]
-    end_reason: str
-    cost: dict[str, Any]  # KG-13: tokens, retries, Decimal-string USD or null with the reason, usage status
-    breaks: list[BreakReport]
-    tools: str
-    # KG-10 S6: a model or tunnel outage is an infrastructure failure, not an outcome. The runner (KG-15 E11) gives
-    # it a fresh retry (new ns, same seed, at most 3 attempts), then FAILED_INFRA, excluded and counted. It is never
-    # resumed from the checkpoint (the wall-clock budget counts from run creation) and never graded.
-    infra_failure: bool = False
-    infra_failure_reason: str | None = None
-    # KG-10 S7: tokens and list-price cost for this run (decimal strings), when the client is metered.
-    usage_cost: dict[str, Any] | None = None
-
-
-@dataclass
-class RunResult:
-    end_reason: str
-    reports: list[dict[str, Any]]
-    trace: list[dict[str, Any]]
-    run_report: dict[str, Any]
-    interrupted: Any = None
 
 
 def sqlite_checkpointer(path: Path) -> SqliteSaver:

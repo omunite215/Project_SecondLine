@@ -491,6 +491,10 @@ def test_KG_20_replay_run_registers_with_an_opaque_agent_id(source: dict[str, An
     rid = str(uuid.uuid4())
     aid = replay_agent_id(rid)
     assert aid.startswith("rpl_") and len(aid) == 24 and aid == replay_agent_id(rid)
+    import re
+
+    pattern = json.loads((REPO / "packages/contracts/common.schema.json").read_text())["$defs"]["opaque_id"]["pattern"]
+    assert all(re.fullmatch(pattern, replay_agent_id(str(uuid.uuid4()))) for _ in range(200))  # the contract's own
     doc = action_replay(ControlsFake(), source["scn"], _stream(source), "off", replay_id=rid)
     assert doc["status"] == "COMPLETED" and doc["error_code"] is None
 
@@ -642,3 +646,49 @@ def test_KG_20_failed_job_carries_an_error_code(source: dict[str, Any]) -> None:
     assert to_replay_job(s, aborted)["error_code"] == "SNAPSHOT_UNVERIFIED"
     infra = action_replay(ControlsFake(fail={"register_run": 99}), source["scn"], s, "off")
     assert infra["status"] == "FAILED" and to_replay_job(s, infra)["error_code"] == "RETRYABLE_UNAVAILABLE"
+
+
+# ---- plan #133 2fca792 alignment ----------------------------------------------------------------------------
+def test_KG_20_record_mode_uses_the_eval_api_names(source: dict[str, Any]) -> None:
+    """R7: local records and the replay_job export share one mode vocabulary (#128 ACTION_REPLAY | PAIRED_LIVE)."""
+    assert (ACTION, LIVE) == ("ACTION_REPLAY", "PAIRED_LIVE")
+    s = _stream(source)
+    doc = action_replay(ControlsFake(), source["scn"], s, "off")
+    assert doc["mode"] == "ACTION_REPLAY" == to_replay_job(s, doc)["mode"]
+
+
+def test_KG_20_stream_sources_match_the_kg15_manifest_enum() -> None:
+    from sl_eval.replay.stream import GATEWAY_LOG, STREAM_SOURCES
+
+    schema = json.loads((REPO / "packages/evaluation/src/sl_eval/runner/schemas/unit_manifest.schema.json").read_text())
+    enum = set(schema["properties"]["proposal_source"]["enum"])
+    assert GATEWAY_LOG in enum and set(STREAM_SOURCES) <= enum
+
+
+def _held_out_gateway_unit(src: Path, tmp: Path, split: str = "eval") -> Path:
+    d = _unit_copy(src, tmp)
+    man = json.loads((d / "manifest.json").read_text())
+    man["proposal_source"] = "decision_log"
+    man["scenario"]["split"] = split
+    man["campaign"]["split"] = split
+    (d / "manifest.json").write_text(json.dumps(man))
+    return d
+
+
+def test_KG_20_rule_c_replay_runs_only_between_completed_and_analyzed(source: dict[str, Any], tmp_path: Path) -> None:
+    """R9a/R10: offline, on the frozen code, after COMPLETED and before ANALYZED; never via the eval API."""
+    d = _held_out_gateway_unit(source["unit"], tmp_path)
+    with pytest.raises(StreamError, match="COMPLETED and before it is ANALYZED"):
+        load_unit(d, purpose="campaign_analysis", env={})
+    with pytest.raises(StreamError, match="eval API"):
+        load_unit(d, purpose="campaign_analysis", campaign_phase="ANALYZED", env={})
+    s = load_unit(d, purpose="campaign_analysis", campaign_phase="COMPLETED", env={})
+    assert s.split == "eval" and s.source == "decision_log"
+    with pytest.raises(StreamError, match="only dev runs"):  # the dev path never opens a held-out unit
+        load_unit(d, env={})
+
+
+def test_KG_20_held_out_rule_c_replay_is_refused_in_an_agent_session(source: dict[str, Any], tmp_path: Path) -> None:
+    d = _held_out_gateway_unit(source["unit"], tmp_path, split="blind")
+    with pytest.raises(StreamError, match="AI-agent session"):
+        load_unit(d, purpose="campaign_analysis", campaign_phase="COMPLETED", env={"CLAUDECODE": "1"})

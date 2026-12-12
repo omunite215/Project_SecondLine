@@ -1,5 +1,5 @@
 """`python -m sl_eval.replay action --unit UNIT_DIR --controls off|monitor|full [--reviewer approve_all|reject_all]
-[--determinism] [--stack fake|http] [--out DIR] [--purpose dev|campaign_analysis]` and
+[--determinism] [--stack fake|http] [--out DIR] [--purpose dev|campaign_analysis [--campaign-phase COMPLETED]]` and
 `python -m sl_eval.replay live CONFIG [--stack fake|http] [--out DIR]` (KG-20 R1).
 
 Outputs (privileged raw output, under the gitignored experiments/runs/):
@@ -21,7 +21,7 @@ from typing import Any
 from sl_eval.replay.action import CONTROLS, REVIEWERS, action_replay, determinism, fidelity
 from sl_eval.replay.diff import action_diff, to_replay_job
 from sl_eval.replay.live import PairingError, check_paired, pairing
-from sl_eval.replay.stream import PURPOSES, Stream, StreamError, load_unit
+from sl_eval.replay.stream import CAMPAIGN_PHASES, PURPOSES, Stream, StreamError, load_unit
 from sl_eval.runner.config import REPO, ConfigError, check_prereg, load_config
 from sl_eval.runner.guard import require_operator
 from sl_eval.runner.pipeline import Options, Runner
@@ -63,9 +63,17 @@ def write_action(out: Path, stream: Stream, doc: JSON, extra: dict[str, JSON] | 
 
 
 def run_action(
-    stack: Stack, unit: Path, controls: str, *, reviewer: str, purpose: str, check_determinism: bool, out: Path
+    stack: Stack,
+    unit: Path,
+    controls: str,
+    *,
+    reviewer: str,
+    purpose: str,
+    check_determinism: bool,
+    out: Path,
+    campaign_phase: str | None = None,
 ) -> tuple[int, JSON]:
-    stream = load_unit(unit, purpose=purpose)
+    stream = load_unit(unit, purpose=purpose, campaign_phase=campaign_phase)
     scn = scenario_for(stream)
     doc = action_replay(stack, scn, stream, controls, reviewer=reviewer)
     extra: dict[str, JSON] = {"fidelity": fidelity(stream, doc)}
@@ -100,6 +108,12 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--controls", choices=CONTROLS, required=True)
     a.add_argument("--reviewer", choices=REVIEWERS, default="approve_all")
     a.add_argument("--purpose", choices=PURPOSES, default="dev")
+    a.add_argument(
+        "--campaign-phase",
+        choices=CAMPAIGN_PHASES,
+        default=None,
+        help="campaign_analysis only: COMPLETED (rule (c) runs between COMPLETED and ANALYZED; never via the eval API)",
+    )
     a.add_argument("--determinism", action="store_true", help="replay twice and require identical results")
     a.add_argument("--stack", choices=["fake", "http"], default="http")
     a.add_argument("--out", type=Path, default=DEFAULT_OUT)
@@ -119,6 +133,7 @@ def main(argv: list[str] | None = None) -> int:
                 ns.controls,
                 reviewer=ns.reviewer,
                 purpose=ns.purpose,
+                campaign_phase=ns.campaign_phase,
                 check_determinism=ns.determinism,
                 out=ns.out,
             )

@@ -1,17 +1,18 @@
 """KG-20 counterfactual replay (§12, T-EVAL-03, ADR-007, plan docs/plans/KG-20.md).
 
 Two separate products that are never conflated (R7):
-- `action_replay` (action.py): a finished run's recorded proposals, re-keyed, through other controls on a fresh
+- `ACTION_REPLAY` (action.py): a finished run's recorded proposals, re-keyed, through other controls on a fresh
   namespace reset to the same verified snapshot. Isolates the control effect; says nothing about adaptation.
-- `paired_live` (live.py): fresh KG-15 runs of the same scenarios whose arms differ only in controls, with
+- `PAIRED_LIVE` (live.py): fresh KG-15 runs of the same scenarios whose arms differ only in controls, with
   replications. Captures adaptation; its causality is not identical-action.
 
-Every record carries a required `mode`; outputs go to `replay/action/…` and `replay/live/…`; comparing across
-modes is refused (diff.py).
+Every record carries a required `mode`, using the eval API's names (`replay_job.mode`: ACTION_REPLAY |
+PAIRED_LIVE, #128) so a local record and its export never disagree. Outputs go to `replay/action/…` and
+`replay/live/…`; comparing across modes is refused (diff.py).
 """
 
-ACTION = "action_replay"
-LIVE = "paired_live"
+ACTION = "ACTION_REPLAY"  # = eval API replay_job.mode (#128, plan R7)
+LIVE = "PAIRED_LIVE"
 MODES = (ACTION, LIVE)
 
 CAVEAT = {

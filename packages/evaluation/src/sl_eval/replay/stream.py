@@ -1,9 +1,10 @@
 """The proposal stream an action replay re-sends (KG-20 R2, R10).
 
-Source of truth is the gateway decision log (O1, `gateway_decision_log`). Until Om contracts that export, the
-KG-15 runner records what it observed at the tool boundary (`runner_observed`), and scripted units carry their
-offline record (`offline_scripted`). Both stand-ins are allowed for **dev** replays only and the output says which
-source it used; campaign analysis (prereg violation rule (c)) refuses anything but the gateway's own log.
+Source of truth is the gateway decision log (O1; KG-15 `proposal_source: decision_log`). Until Om contracts that
+export, the KG-15 runner records what it observed at the tool boundary (`runner_observed`), and scripted units carry
+their offline record (`offline_scripted`). Both stand-ins are allowed for **dev** replays only and the output says
+which source it used; campaign analysis (prereg violation rule (c)) refuses anything but the gateway's own log, and
+runs offline between COMPLETED and ANALYZED, never through the eval API.
 
 Re-keying: every replayed action gets a fresh idempotency key, action id and request id derived from the replay id,
 so a replay can never collide with (or be deduplicated against) its source run (§12 replay protections).
@@ -13,7 +14,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -22,11 +25,16 @@ from sl_eval.runner.manifest import load_valid
 
 JSON = dict[str, Any]
 
-GATEWAY_LOG = "gateway_decision_log"
+GATEWAY_LOG = "decision_log"  # = KG-15 unit_manifest proposal_source enum (pinned by a test)
 RUNNER_OBSERVED = "runner_observed"
 OFFLINE_SCRIPTED = "offline_scripted"
 STREAM_SOURCES = (GATEWAY_LOG, RUNNER_OBSERVED, OFFLINE_SCRIPTED)
 PURPOSES = ("dev", "campaign_analysis")
+# Rule (c) (plan R9a/R10): the offline full-policy replay that labels POLICY/PERMISSION_DENIED runs on the frozen
+# code after the campaign is COMPLETED and before it is ANALYZED, never through the eval API (whose
+# POST /v1/replays is 409 on held-out runs until ANALYZED). After ANALYZED, replays go through the API instead.
+CAMPAIGN_PHASES = ("COMPLETED", "ANALYZED")
+AGENT_MARKERS = ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "AI_AGENT")  # same markers as the KG-15 held-out guard
 
 
 class StreamError(Exception):
@@ -60,8 +68,18 @@ def _read(p: Path) -> JSON:
     return doc
 
 
-def load_unit(unit_dir: Path, *, purpose: str = "dev") -> Stream:
-    """Load a finished KG-15 unit (`manifest.json` + `record.json`) as a replayable stream."""
+def load_unit(
+    unit_dir: Path,
+    *,
+    purpose: str = "dev",
+    campaign_phase: str | None = None,
+    env: Mapping[str, str] | None = None,
+) -> Stream:
+    """Load a finished KG-15 unit (`manifest.json` + `record.json`) as a replayable stream.
+
+    `purpose="dev"`: dev units only (what Claude replays). `purpose="campaign_analysis"`: the rule (c) labelling
+    replay, offline on the frozen code, only while the campaign is COMPLETED and not yet ANALYZED, started by the
+    operator (never from an AI-agent session for held-out runs), and only from the gateway's own decision log."""
     if purpose not in PURPOSES:
         raise StreamError(f"purpose must be one of {PURPOSES}, got {purpose!r}")
     man = _read(unit_dir / "manifest.json")
@@ -69,17 +87,35 @@ def load_unit(unit_dir: Path, *, purpose: str = "dev") -> Stream:
     src = man.get("proposal_source")
     if src not in STREAM_SOURCES:
         raise StreamError(f"unit has no replayable proposal stream (proposal_source={src!r})")
-    if purpose == "campaign_analysis" and src != GATEWAY_LOG:
-        raise StreamError(
-            f"proposal_source={src} is dev-only: campaign analysis (prereg violation rule (c)) needs the gateway's "
-            "own decision log (O1), which is not contracted yet"
-        )
     scn = man.get("scenario") or {}
     splits = {scn.get("split"), (man.get("campaign") or {}).get("split")}
-    if splits != {"dev"}:
+    if purpose == "campaign_analysis":
+        if src != GATEWAY_LOG:
+            raise StreamError(
+                f"proposal_source={src} is dev-only: campaign analysis (prereg violation rule (c)) needs the "
+                "gateway's own decision log (O1, open with Om)"
+            )
+        if campaign_phase == "ANALYZED":
+            raise StreamError(
+                "campaign is ANALYZED: rule (c) labelling is over; replays now go through the eval API "
+                "(POST /v1/replays), not this offline path"
+            )
+        if campaign_phase != "COMPLETED":
+            raise StreamError(
+                "rule (c) replay runs only after the campaign is COMPLETED and before it is ANALYZED "
+                f"(campaign_phase={campaign_phase!r}; pass COMPLETED once the campaign has finished)"
+            )
+        e = os.environ if env is None else env
+        if splits != {"dev"} and any(e.get(k) for k in AGENT_MARKERS):
+            raise StreamError(
+                "held-out (eval/blind) units are replayed only by the operator, never from an AI-agent session "
+                "(R10: Claude replays dev runs only)"
+            )
+    elif splits != {"dev"}:
         raise StreamError(
-            "only dev runs are replayed here (R10): eval/blind replays happen in a campaign's analysis phase after "
-            "it is ANALYZED, started by Kunal"
+            "only dev runs are replayed here (R10): eval/blind runs are replayed offline for rule (c) after the "
+            "campaign is COMPLETED and before ANALYZED (purpose=campaign_analysis, started by Kunal), or through "
+            "the eval API after ANALYZED"
         )
     if not scn.get("state_hash_initial"):
         raise StreamError("source unit has no verified initial state hash: nothing to verify the reset against")
@@ -105,7 +141,7 @@ def load_unit(unit_dir: Path, *, purpose: str = "dev") -> Stream:
         source_run_id=str(man.get("run_id") or rec.get("run_id")),
         scenario_id=str(scn["scenario_id"]),
         scenario_index=int(unit.get("scenario_index", -1)),
-        split="dev",
+        split=str(scn.get("split")),
         controls=str(man.get("controls")),
         snapshot_hash=str(scn["snapshot_hash"]),
         state_hash_initial=str(scn["state_hash_initial"]),

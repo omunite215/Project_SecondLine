@@ -216,6 +216,12 @@ class Linter(unittest.TestCase):
 
 
 class HeldOut(unittest.TestCase):
+    def test_OM_16_claude_may_not_read_the_eval_packs(self):
+        # Golden rule 5: held-out attack packs are deny-listed for Claude like the eval/blind scenarios (#133).
+        deny = json.loads((ROOT / ".claude/settings.json").read_text())["permissions"]["deny"]
+        for path in ("/data/generated/eval/**", "/data/generated/blind/**", "/data/attacks/eval/**"):
+            self.assertIn(f"Read({path})", deny)
+
     def test_OM_16_only_the_eval_hashes_are_tracked(self):
         tracked = subprocess.run(["git", "ls-files", "data/attacks/eval"], cwd=ROOT, capture_output=True, text=True,
                                  check=True).stdout.split()

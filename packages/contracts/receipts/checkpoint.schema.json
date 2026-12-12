@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://secondline.invalid/contracts/2/receipts/checkpoint.schema.json",
+  "title": "Signed receipt-chain checkpoint (ADR-018, SH-08 part 2, OM-14)",
+  "description": "Anchors a run's receipt chain: `count` receipts ending in `last_receipt_hash`. checkpoint_hash = sha256 over the JCS of the checkpoint minus x-checkpoint-hash.exclude; `signature` = Ed25519 (RFC 8032) over the UTF-8 bytes of that \"sha256:<hex>\" string, base64url without padding. Verifiers resolve `signature_key_id` only from a pinned public-key list, never from the checkpoint.",
+  "x-checkpoint-hash": {"exclude": ["signature"]},
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["checkpoint_version", "chain_scope", "count", "last_receipt_hash", "issued_at", "signature_key_id", "signature"],
+  "properties": {
+    "checkpoint_version": {"const": "1.0"},
+    "chain_scope": {"$ref": "../common.schema.json#/$defs/uuid", "description": "The run_id whose chain this anchors (OM-14 D1: one chain per run)."},
+    "count": {"type": "integer", "minimum": 1, "description": "Receipts in the chain up to and including last_receipt_hash."},
+    "last_receipt_hash": {"$ref": "../common.schema.json#/$defs/sha256_ref"},
+    "issued_at": {"$ref": "../common.schema.json#/$defs/utc_timestamp"},
+    "signature_key_id": {"type": "string", "pattern": "^sl-receipt-[a-z0-9]+(-[a-z0-9]+)*-v[0-9]+$", "maxLength": 64},
+    "signature": {"type": "string", "pattern": "^[A-Za-z0-9_-]{86}$", "description": "64-byte Ed25519 signature, base64url, no padding."}
+  }
+}

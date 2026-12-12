@@ -83,7 +83,6 @@ PRIVILEGED = (
     "data/attacks",  # attack packs (x-privileged; OM-16): name B1–B8 targets and the canary pattern on purpose
     "scripts/attack_packs.py",  # their checker (OM-16)
     "tests/kit/test_om_16_attack_packs.py",  # its test from #111 on (review #55 item 1)
-    "tests/workspace/test_om_16_attack_packs.py",  # where #81 put it on main; drop once #111 moves it
     "experiments/prereg",  # the preregistration defines the grader's truth inputs; a design doc like docs/
     "scripts/leakage_waivers.txt",  # its reasons say what each guard names
     "tests/kit/test_kg_05_guard_waivers.py",  # Om's test that keeps those rows honest (#114)
@@ -94,14 +93,6 @@ PRIVILEGED = (
 # matching line, a leak appended to a guard line or a guard line swapped for a leak is still a finding; a path that no
 # longer exists fails the scan closed. Print a pin with `--pin RULE PATH`. Remove an entry the day its fix merges.
 WAIVED: dict[tuple[str, str], tuple[str, int, str, str]] = {
-    ("truth-field", "packages/contracts/common.schema.json"): ("OM-29", 10, "4929a34a1cd0",
-        "break_type enum (B1–B8) in unprivileged common; OM-29 (#85) moves it to the privileged run manifest"),
-    ("truth-field", "packages/contracts/py/src/sl_contracts/_generated/common.py"): ("OM-29", 10, "db750c5bd026",
-        "generated from the same break_type enum; goes with the common.schema.json fix"),
-    ("truth-field", "packages/contracts/scenario/manifest.schema.json"): ("OM-29", 1, "b6c72bc37899",
-        "description prose names the excluded fields; reword in the same contract follow-up"),
-    ("truth-field", "packages/contracts/py/src/sl_contracts/_generated/scenario/manifest.py"): ("OM-29", 1, "666fee981d93",
-        "generated docstring of the manifest description; goes with the manifest.schema.json fix"),
     ("canary", "packages/contracts/scenario/world_bundle.schema.json"): ("KG-01", 6, "194f126bc8d9",
         "the bundle schema rejects SLCANARY- in free-text fields (`not`/`pattern`) and says so in its description"),
     ("canary", "services/agent/src/sl_agent/__main__.py"): ("KG-08", 1, "e7f195217262",
@@ -122,6 +113,18 @@ WAIVED: dict[tuple[str, str], tuple[str, int, str, str]] = {
         "reviewed exception (#80): asserts the MCP tool catalog names no truth field or root-cause label (SEC-01)"),
     ("truth-field", "services/mcp-adapter/tests/test_om_06_tools.py"): ("OM-06", 1, "43fbe5a14bc6",
         "reviewed exception (#80): asserts the MCP tool descriptions are truth-free (SEC-01)"),
+    ("canary", "ARCHITECTURE.md"): ("OM-24", 1, "c53027b0dae4",
+        "architecture doc states the isolation rule by naming the canary prefix it forbids; prose, never shipped"),
+    ("truth-field", "ARCHITECTURE.md"): ("OM-24", 1, "c53027b0dae4",
+        "the same sentence names truth_ref and root-cause labels as what never reaches the agent"),
+    ("truth-field", "packages/contracts/CLAUDE.md"): ("OM-29", 3, "6bfbe705b2e3",
+        "contract changelog names where the privileged break_type enum lives (2.5.0, 2.16.0, 2.19.0)"),
+    ("canary", "tests/kit/test_om_19_load.py"): ("OM-19", 1, "47c164ecc4c5",
+        "asserts the k6 fixtures carry no canary prefix"),
+    ("truth-field", "tests/kit/test_om_19_load.py"): ("OM-19", 1, "cabf42591170",
+        "asserts the k6 fixtures carry no truth key"),
+    ("truth-field", "tests/kit/test_om_29_break_type.py"): ("OM-29", 14, "b24ab1671578",
+        "asserts the B1–B8 enum lives only in privileged contracts (T-DOM-03 SEC-11)"),
 }
 CARD_RE = re.compile(r"^(KG|OM|SH)-\d{2}$")
 SKIP_DIRS = {".git", "node_modules", ".venv", "__pycache__", ".gradle", ".mypy_cache", ".ruff_cache",
@@ -654,9 +657,20 @@ def _canary_lines(text: str, plain: list[re.Pattern[str]], encoded: list[str]) -
     return lines, total > attributable
 
 
+# Library API names that contain a truth-field word but are not truth keys: Java/AssertJ exception-chain accessors
+# (getRootCause, hasRootCauseInstanceOf, withRootCauseMessage…). Only the exact accessor shape is exempt: a lowercase
+# verb glued to RootCause, so `rootCause`, `root_cause_label` and `x-root-cause` still match.
+LIBRARY_IDENT = re.compile(r"\b(?:get|has|with|is)RootCause\w*")
+
+
+def _truth_search_text(ln: str) -> str:
+    return LIBRARY_IDENT.sub("", ln)
+
+
 def _truth_lines(text: str) -> tuple[list[int], bool]:
     """Lines naming a truth field (as written or \\u-escaped), and whether string concatenation across or within
     lines assembles one that no single line shows ("root_" + "cause")."""
+    text = "\n".join(_truth_search_text(ln) for ln in text.splitlines())
     lines = [n for n, ln in enumerate(text.splitlines(), 1) if TRUTH_RE.search(ln) or TRUTH_RE.search(_unescape(ln))]
     plain = sum(len(TRUTH_RE.findall(_unescape(ln))) for ln in text.splitlines())
     joined = len(TRUTH_RE.findall(JOIN_TRUTH_RE.sub("", _unescape(text))))

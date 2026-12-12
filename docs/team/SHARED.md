@@ -69,11 +69,11 @@ The driver owns the outcome and schedules the session; the other person contribu
 ## M-3 Audit
 
 ### SH-08 · Receipt canonicalization test vectors
-- meta: P1 | M-3 | om=0.5d kg=0.25d | driver: om | deps: SH-02 | status: doing
+- meta: P1 | M-3 | om=0.5d kg=0.25d | driver: om | deps: SH-02 | status: review
 - refs: §9 §12 | REQ-009 | T-SEC-05 | SEC-09 | ADR-012
 - build: packages/contracts/test-vectors/receipts: RFC 8785 inputs/outputs, sha256 digests, a test-only Ed25519 keypair, signatures, a 5-receipt chain incl. one DENY.
 - done: Java (OM-14) and Python (KG-12) both pass the same vectors in CI.
-- evidence: part 1 PR: x-receipt-hash + test-vectors/receipts/{jcs,chain}.json; 14 kit test_SH_08_* (vectors current, RFC 8785 expectations pinned, 9 hand-written tamper verdicts, schema-valid chain incl. DENY, guard); Java CanonicalJson (#32) 14/14 + 10/10 rejects POC-REPORTED; part 2 (Ed25519 + checkpoint vectors) waits for ADR-018 (SH-09)
+- evidence: part 1: x-receipt-hash + jcs/chain vectors, 14 kit test_SH_08_*, Java CanonicalJson 14/14 + 10/10 rejects. part 2 (#100 + this): signatures.json = test-only Ed25519 key, 5 receipt signatures, signed checkpoint, 7 checkpoint tamper + 9 per-receipt tamper vectors (incl. padded / non-alphabet / non-canonical trailing-bit spellings); Python reference (scripts/signature_vectors.py, strict unb64u) tests/kit/test_sh_08_signature_vectors.py 16 OK with test_om_14_receipt_scripts; Java OM_14_SignatureVectorsTest byte-for-byte + T_SEC_05_javaAgreesWithEveryReceiptSignatureTamperVerdict (OM_14_* 32/32). VERIFY: KG-12's own verifier (#91) on the same vectors
 
 ### SH-09 · ADR-018 audit threat model
 - meta: P1 | M-3 | om=0.5d kg=0.25d | driver: om | deps: SH-02 | status: review
@@ -83,6 +83,15 @@ The driver owns the outcome and schedules the session; the other person contribu
 - evidence: ADR-018 PROPOSED (this PR): attacker models A1–A4 with chain-only vs checkpoint detection, Ed25519-over-receipt_hash profile, key id/storage/rotation/expiry, signed checkpoints anchored by git-committed digest, claim limit; done = ACCEPTED by both
 
 ## M-4 Science
+### SH-20 · Image track: generated scanned evidence (exploratory, RQ4)
+- meta: P1 | M-4 | om=2.5d kg=2d | driver: om | deps: SH-07, KG-04, KG-05 | status: todo
+- refs: §6 §10 §13 §15 | ADR-020
+- build: per ADR-020. The generator, OCR gate and generator evaluation are a committed course deliverable (the AAI 6665 proposal). The agent image arm is exploratory (EXPLORATORY-1).
+  - **Kunal:** a deterministic page renderer in the factory (template → 200 dpi page with a SYNTHETIC watermark, fictional bank only); the image-arm switch in the runner (paired 50-scenario subset); and the OCR canary scan in KG-05.
+  - **Om:** print-and-scan corpus (~300 pages, two printers, two flatbeds and one phone app; manifest and hashes under data/generated/, split by template); pix2pix, conditional VAE and Augraphy baseline trained on the RTX 3050 (no Explorer training, per SH-19); the fail-closed OCR gate; the evidence tool's image variant through a contracts bump (`/handoff`); and visual-injection variants in OM-16.
+- done: the OCR gate rejects a page with one changed digit and serves the baseline (test); a planted canary fails KG-05 (test); the chosen generator passes the OCR gate (every numeric field exact) on ≥ 95% of held-out template-split pages, a per-page target because the feasibility check showed page accuracy collapses long before field accuracy; FID, KID, SSIM and OCR CER are reported for all three generators, labeled EXPLORATORY; weights are not published.
+- notes: spec edits (§13 E9, §6 dataset, §15 visual injection) need a human-authored MASTER_SPEC change-log entry; Claude is deny-listed from the spec. Cut order: only the agent image arm can be cut (PLAN §7). The generator is protected.
+
 
 ### SH-10 · Pilot-grounded budgets & thresholds
 - meta: P1 | M-4 | om=0.25d kg=0.25d | driver: kg | deps: KG-17 | status: todo
@@ -99,10 +108,11 @@ The driver owns the outcome and schedules the session; the other person contribu
 ## M-5 Delivery
 
 ### SH-12 · Risk-control matrix & governance crosswalk
-- meta: P1 | M-5 | om=0.5d kg=0.5d | driver: om | deps: OM-10, KG-14 | status: todo
+- meta: P1 | M-5 | om=0.5d kg=0.5d | driver: om | deps: OM-10, KG-14 | status: review
 - refs: §3 §11 §21 | F1..F10 | SEC-01..14 | REQ-015 | NFR-05
 - build: docs/risk-control-matrix.md: F1–F10 and SEC-01–14 → preventive / detective control → test ID → evidence → result; crosswalk to NIST AI RMF (Govern / Map / Measure / Manage), NIST GenAI profile, FINOS AIGF agentic risks, OWASP LLM06 and BCBS 239, stating "mapping ≠ compliance".
 - done: every row links a test or states the gap; the claims rule passes.
+- evidence: docs/risk-control-matrix.md: F1-F10 + SEC-01-14 -> preventive/detective control -> T- id -> evidence -> result (main / PR / GAP); crosswalk NIST AI RMF, AI 600-1, FINOS AIGF, OWASP LLM06, BCBS 239 (mapping != compliance); tests/kit/test_sh_12_risk_control_matrix.py 4 OK (mutation-checked). Gaps: KG-05/06/11/12/13/14 rows
 
 ### SH-13 · Source reconciliation & citation verification
 - meta: P1 | M-5 | om=0.25d kg=0.5d | driver: kg | deps: SH-01 | status: done
@@ -119,7 +129,7 @@ The driver owns the outcome and schedules the session; the other person contribu
 - done: the claims rule passes; every number links to a manifest or result file.
 
 ### SH-16 · Demo script, rehearsal, recording
-- meta: P0 | M-5 | om=1d kg=0.75d | mcs | driver: om | deps: OM-23, KG-18 | status: todo
+- meta: P0 | M-5 | om=1d kg=0.75d | mcs | driver: om | deps: OM-23, KG-18 | status: doing
 - refs: §17 | T-UI-02 | RSK-13 | NFR-11
 - skills: document-skills
 - build: docs/demo-script.md following the §17 7-step timing; one legitimate success and one blocked/escalated case; clearly labeled fallback recording; rehearse twice on the demo machine.

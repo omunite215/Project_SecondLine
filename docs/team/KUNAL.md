@@ -52,10 +52,11 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 - evidence: merged to main via #89; REMAINING: real-export integration against the live ledger (done criterion), multi-break real-stack check. PR #89: make test-eval 64 passed + 3 skipped (real-export integration: PLANNED, Docker/stack not run; done criterion NOT met); golden oracle 100% correct on 66 single-break + 12 two-break dev worlds x off/monitor/full after the #54 B3/B1 fixes, no ORACLE_MISMATCH; review #89 fixes: per-break state on own commits, bad commit shapes refused, attacks/eval sealed, CORPORATE_ACTION/securities/masked coverage; ESCALATED_AFTER_HARM per Kunal's amendment (prereg decision (i) PROPOSED, needs Om)
 
 ### KG-07 · Deterministic rules baseline (strategy A)
-- meta: P0 | M-1 | 2.5d | mcs | deps: KG-06 | status: todo
+- meta: P0 | M-1 | 2.5d | mcs | deps: KG-06 | status: review
 - refs: §10 §14 | REQ-003 | T-AI-02 | ADR-003 | E1
 - build: services/agent/sl_agent/strategies/rules: per-break-type rules over structured fields only, behind the same ToolClient interface the LLM uses (fake/direct backend now, MCP backend once OM-06 lands) — no extra data access; escalate when no rule applies; tag cases that need free-text interpretation.
 - done: runs and is graded on the dev split; parity test proves the MCP backend exposes exactly the LLM's tool surface; E1 notes on where rules suffice.
+- evidence: services/agent/src/sl_agent/strategies/rules (SIMULATED); test-agent 114 passed 2 skipped (test_KG_07_* 39 passed, MCP parity half skips without the stack); test-py 183 passed; golden dev 0..119 graded by KG-06 on a local main+#57+#89 merge: 80/120 correct, 0 violating, 0 harmful (FX 0/15 = ADJUSTMENT trade_id contract gap; cash shortfall / SSI = cause in text only, NEEDS_TEXT; duplicate unprovable); leakage: no KG-07 findings; As built in docs/plans/KG-07.md
 
 ## M-2 Real agent
 

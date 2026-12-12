@@ -24,7 +24,7 @@ dev = [
     "datamodel-code-generator>=0.108.0",
     "jsonschema==4.26.0",
     "httpx>=0.28",   # fastapi TestClient (KG-21)
-    "pyyaml>=6",   # reads openapi/eval.yaml in tests (KG-21)
+    "pyyaml>=6.0.4",   # reads openapi/eval.yaml in tests (KG-21)
     "types-pyyaml>=6",   # strict mypy over sl_eval.api (KG-21)
     "types-jsonschema==4.26.0.20261006",
 ]

@@ -139,6 +139,9 @@ def _run(
     final = graph.invoke(inp, config, durability="sync" if checkpointer is not None else None)
     interrupted = final.get("__interrupt__")
     end_reason = "interrupted" if interrupted else final["end_reason"]
+    breaks = [BreakReport.model_validate(r) for r in final["reports"]]
+    infra = end_reason == "model_unavailable" or any(b.outcome == "UNRESOLVED_MODEL_UNAVAILABLE" for b in breaks)
+    meter = getattr(llm, "meter", None)
     report = RunReport(
         run_id=run_id,
         agent_version=AGENT_VERSION,
@@ -154,8 +157,11 @@ def _run(
         counters=final["counters"],
         end_reason=end_reason,
         cost=cost.record(),
-        breaks=[BreakReport.model_validate(r) for r in final["reports"]],
+        breaks=breaks,
         tools=tools_label,
+        infra_failure=infra,
+        infra_failure_reason="model_unavailable" if infra else None,
+        usage_cost=meter.record() if meter is not None else None,
     )
     return RunResult(end_reason, final["reports"], final["trace"], report.model_dump(), interrupted)
 

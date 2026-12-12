@@ -31,6 +31,13 @@ class RunReport(BaseModel):
     cost: dict[str, Any]  # KG-13: tokens, retries, Decimal-string USD or null with the reason, usage status
     breaks: list[BreakReport]
     tools: str
+    # KG-10 S6: a model or tunnel outage is an infrastructure failure, not an outcome. The runner (KG-15 E11) gives
+    # it a fresh retry (new ns, same seed, at most 3 attempts), then FAILED_INFRA, excluded and counted. It is never
+    # resumed from the checkpoint (the wall-clock budget counts from run creation) and never graded.
+    infra_failure: bool = False
+    infra_failure_reason: str | None = None
+    # KG-10 S7: tokens and list-price cost for this run (decimal strings), when the client is metered. Null for rules.
+    usage_cost: dict[str, Any] | None = None
 
 
 @dataclass

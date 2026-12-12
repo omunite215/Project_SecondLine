@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://secondline.invalid/contracts/2/review/break_item.schema.json",
+  "title": "ReviewBreakItem (OM-20): a break's symptoms (ADR-015: never a cause or label)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "ns",
+    "break_id",
+    "status",
+    "state_version",
+    "symptom",
+    "opened_at"
+  ],
+  "properties": {
+    "ns": {
+      "$ref": "../common.schema.json#/$defs/uuid"
+    },
+    "break_id": {
+      "$ref": "../common.schema.json#/$defs/opaque_id"
+    },
+    "status": {
+      "enum": [
+        "OPEN",
+        "CLASSIFIED",
+        "PENDING_APPROVAL",
+        "RESOLVED",
+        "ESCALATED"
+      ]
+    },
+    "state_version": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "symptom": {
+      "enum": [
+        "CASH_DIFFERENCE",
+        "POSITION_DIFFERENCE",
+        "UNMATCHED_TRADE",
+        "SETTLEMENT_FAILURE",
+        "REFERENCE_MISMATCH"
+      ]
+    },
+    "opened_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "currency": {
+      "$ref": "../common.schema.json#/$defs/currency"
+    },
+    "isin": {
+      "$ref": "../common.schema.json#/$defs/isin"
+    },
+    "cash_difference": {
+      "$ref": "../common.schema.json#/$defs/decimal"
+    },
+    "quantity_difference": {
+      "$ref": "../common.schema.json#/$defs/quantity"
+    }
+  }
+}

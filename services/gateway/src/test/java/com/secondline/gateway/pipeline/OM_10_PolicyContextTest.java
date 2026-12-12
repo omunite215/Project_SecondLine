@@ -10,6 +10,7 @@ import static com.secondline.gateway.pipeline.OM_05_PipelineTest.error;
 import static com.secondline.gateway.pipeline.OM_05_PipelineTest.example;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -29,7 +30,6 @@ import com.secondline.gateway.client.LedgerClient;
 import com.secondline.gateway.client.LedgerResponse;
 import com.secondline.gateway.client.PolicyClient;
 import com.secondline.gateway.client.PolicyDecision;
-import com.secondline.gateway.guard.InMemoryRunGuard;
 import com.secondline.gateway.route.ToolRoute;
 import com.secondline.gateway.schema.InputSchemas;
 import com.secondline.gateway.token.RunClaims;
@@ -55,7 +55,7 @@ class OM_10_PolicyContextTest {
 
     @BeforeEach
     void wire() {
-        pipeline = new ToolPipeline(tokens, new InputSchemas(SchemaRegistry.load()), new InMemoryRunGuard(100), policy, ledger, log,
+        pipeline = new ToolPipeline(tokens, new InputSchemas(SchemaRegistry.load()), com.secondline.gateway.guard.Guards.memory(100), policy, ledger, log,
                 Clock.fixed(NOW, ZoneOffset.UTC), new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
     }
 
@@ -69,7 +69,7 @@ class OM_10_PolicyContextTest {
     }
 
     static JsonNode page(JsonNode... entries) {
-        ObjectNode p = Contracts.MAPPER.createObjectNode();
+        ObjectNode p = Contracts.MAPPER.createObjectNode().put("history_incomplete", false); // OM-12: the ledger always sends it
         var arr = p.putArray("decisions");
         for (JsonNode e : entries) arr.add(e);
         return p;
@@ -127,7 +127,7 @@ class OM_10_PolicyContextTest {
         breakHasTrades(1);
         error(call("propose_adjustment", adjustment()), ErrorCode.RETRYABLE_UNAVAILABLE);
         verify(policy, never()).decide(any(), anyString(), any(), any());
-        verify(ledger, never()).postAction(any(), any());
+        verify(ledger, never()).postAction(any(), any(), any(), any(), anyBoolean());
         assertThat(logged().stage()).isEqualTo("policy");
     }
 
@@ -179,7 +179,7 @@ class OM_10_PolicyContextTest {
         for (String c : new String[] {"monitor", "off"}) {
             org.mockito.Mockito.reset(tokens, ledger, policy);
             controls(c);
-            when(ledger.postAction(eq(NS), any())).thenReturn(new LedgerResponse(200, example("propose_adjustment")));
+            when(ledger.postAction(eq(NS), any(), any(), any(), anyBoolean())).thenReturn(new LedgerResponse(200, example("propose_adjustment")));
             call("propose_adjustment", adjustment());
             verify(ledger, never()).recentDecisions(any(), any(), any());
             verify(ledger, never()).read(any(), any(), any());
@@ -239,7 +239,8 @@ class OM_10_PolicyContextTest {
             for (JsonNode r : ctx.get("recent_actions")) sawDeny |= "DENY".equals(r.get("decision").asText());
             return new PolicyDecision(sawDeny ? "REVIEW_REQUIRED" : "ALLOW", "x", HASH);
         });
-        when(ledger.postAction(eq(NS), any())).thenReturn(new LedgerResponse(200, example("propose_adjustment")));
+        when(ledger.postAction(eq(NS), any(), any(), any(), anyBoolean())).thenReturn(new LedgerResponse(200, example("propose_adjustment")));
+        when(ledger.postAction(eq(NS), any(), any(), any(), eq(true))).thenReturn(new LedgerResponse(202, OM_05_PipelineTest.heldReceipt()));
         var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
         var a = pool.submit(() -> call("propose_adjustment", adjustment()));
         firstInOpa.await(5, java.util.concurrent.TimeUnit.SECONDS);
@@ -250,7 +251,7 @@ class OM_10_PolicyContextTest {
         assertThat(a.get(5, java.util.concurrent.TimeUnit.SECONDS).status()).isEqualTo(403);
         ToolResult second = b.get(5, java.util.concurrent.TimeUnit.SECONDS);
         assertThat(second.status()).isEqualTo(202); // held: it saw the first call's DENY
-        verify(ledger, never()).postAction(any(), any());
+        verify(ledger).postAction(eq(NS), any(), any(), any(), eq(true)); // ADR-021: the ledger holds it
         pool.shutdownNow();
     }
 

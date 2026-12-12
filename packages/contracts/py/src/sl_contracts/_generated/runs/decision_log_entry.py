@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from enum import Enum
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from .. import common, error_response
 from ..actions import proposed_action
@@ -37,6 +37,10 @@ class GatewayDecisionLogEntry(BaseModel):
     )
     decision_id: common.Uuid
     run_id: common.Uuid
+    request_id: common.Uuid | None = Field(
+        None,
+        description="OM-17 (contracts 2.15.0, SH-06 decision h): the tool call's request id, the join key to its onpath_sample",
+    )
     tool: common.ToolName
     action_id: common.Uuid | None = None
     break_id: common.OpaqueId | None = None
@@ -45,5 +49,9 @@ class GatewayDecisionLogEntry(BaseModel):
     error_code: error_response.ErrorCode | None = None
     controls: run_request.Controls
     policy_bundle_hash: common.Sha256Ref | None = None
+    action_digest: common.Sha256Ref | None = Field(
+        None,
+        description='OM-14 (contracts 2.11.0): ADR-011 digest of an action whose body passed its input schema. With it, the ledger issues the DENY receipt of a gateway denial.',
+    )
     stage: Stage
     at: common.UtcTimestamp

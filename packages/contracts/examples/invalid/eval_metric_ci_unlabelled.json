@@ -1,0 +1,20 @@
+{
+ "x-validates": "eval/metrics_report.schema.json",
+ "campaign_id": "c0000000-0000-4000-8000-000000000001",
+ "analyzed_at": "2026-12-07T12:00:00Z",
+ "ci_method": "cluster_bootstrap_by_scenario",
+ "ci_level": "0.95",
+ "provenance": "SIMULATED",
+ "metrics": [
+  {
+   "metric_id": "MET-03",
+   "arm_id": "llm_full",
+   "estimate": "-0.12",
+   "n_scenarios": 40,
+   "n_runs": 80,
+   "n_excluded": 0,
+   "provenance": "SIMULATED"
+  }
+ ],
+ "hypotheses": []
+}

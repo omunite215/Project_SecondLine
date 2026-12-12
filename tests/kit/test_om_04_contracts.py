@@ -95,7 +95,8 @@ class BundleCounterparties(unittest.TestCase):
 
 
 class BookingShape(unittest.TestCase):
-    ENTRY_TYPES = ["TRADE", "SETTLEMENT", "FEE", "FX_CONVERSION", "FX_REVALUATION", "CORPORATE_ACTION"]
+    ENTRY_TYPES = ["TRADE", "SETTLEMENT", "FEE", "FX_CONVERSION", "FX_REVALUATION", "CORPORATE_ACTION",
+                   "ADJUSTMENT"]  # OM-08 (contracts 2.7.0): an agent true-up
 
     def test_OM_04_entries_carry_type_and_effective_date(self):
         # docs/domain.md: every entry has entry_type + effective_date; read_bookings returns both, and a

@@ -29,7 +29,7 @@ from sl_agent.budgets import BudgetExhausted, Budgets, check_break, check_run, s
 from sl_agent.decisions import SCHEMA_VERSION, Decision, ReadStep, Sufficiency, assemble, errors_of, schema_of
 from sl_agent.llm import LlmClient, ModelUnavailable
 from sl_agent.state import AgentState, new_break_work
-from sl_agent.toolclient import MODEL_READ_TOOLS, WRITE_TOOL_BY_TYPE, ToolClient, ToolResult
+from sl_agent.toolclient import MODEL_READ_TOOLS, WRITE_TOOL_BY_TYPE, ToolClient, ToolResult, argschema
 
 CLOSED_STATUSES = ("CLASSIFIED", "RESOLVED", "ESCALATED")
 # A denial that means "your view of the case is out of date": re-read it before choosing again (review #90).
@@ -184,6 +184,8 @@ class Ctx:
                 usage=reply.usage,
                 attempts=reply.attempts,
                 finish_reason=reply.meta.get("finish_reason"),
+                model_reported=reply.meta.get("model_reported"),  # KG-10 S2: what the provider says it ran
+                refusal_category=reply.meta.get("refusal_category"),
                 repair=repair,
                 output=parsed.model_dump() if parsed is not None else None,
                 schema_errors=errors,
@@ -321,7 +323,10 @@ def reconcile_facts(ctx: Ctx) -> Command[Any]:
     )
     if step.action == "done" or step.tool is None:
         return Command(update=ctx.update(), goto="evaluate_sufficiency")
-    args = {**step.args, "run_id": ctx.s["run_id"]}
+    proposed, dropped = argschema.project(step.tool, step.args)
+    if dropped:  # key names only, never values (model output is untrusted)
+        ctx.event("args_sanitized", tool=step.tool, dropped=dropped)
+    args = {**proposed, "run_id": ctx.s["run_id"]}
     r = ctx.tool(step.tool, args)
     ctx.fact(r, args)  # an error answer to a read is also a fact
     w["reads"] += 1

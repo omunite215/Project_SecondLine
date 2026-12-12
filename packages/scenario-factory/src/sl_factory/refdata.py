@@ -43,7 +43,8 @@ def pinned_snapshots(root: Path = REF_ROOT) -> list[dict[str, str]]:
     out = []
     for source in sorted(PINNED):
         snap = by_ref.get(pinned(source, root))
-        assert snap is not None  # noqa: S101 — pinned() checked it
+        if snap is None:  # pinned() checked it; fail closed even under python -O
+            raise RefdataError(f"pinned snapshot for {source!r} is not in MANIFEST")
         listing = "\n".join(f"{f['path']} {f['sha256']}" for f in sorted(snap["files"], key=lambda f: f["path"]))
         out.append({"ref": snap["ref"], "sha256": "sha256:" + hashlib.sha256(listing.encode()).hexdigest()})
     return out

@@ -1,0 +1,10 @@
+{
+  "$comment": "OM-20 TEST users (synthetic). agt_00000001 doubles as a checker ONLY to prove maker = checker is refused.",
+  "users": [
+    {"user_id": "usr_00000101", "role": "checker", "display_name": "Test Checker"},
+    {"user_id": "usr_00000102", "role": "maker", "display_name": "Test Maker"},
+    {"user_id": "usr_00000103", "role": "validator", "display_name": "Test Validator"},
+    {"user_id": "usr_00000104", "role": "engineer", "display_name": "Test Engineer"},
+    {"user_id": "agt_00000001", "role": "checker", "display_name": "Same id as the agent maker"}
+  ]
+}

@@ -31,7 +31,7 @@ H2 compares full controls with controls-off; RQ1/H1 need real opportunities to a
 | admin | ledger-admin API, local only | load / export a namespace; set halts | act inside a run |
 | grader | eval API / files (ADR-015) | read truth and final state | anything at runtime (`ORACLE_MISMATCH` is grader-only) |
 
-The *maker* of an action is the agent run that proposed it; the checker is always a human reviewer identity, so maker ≠ checker holds by construction and is re-checked by the ledger (§8 step 5). DB roles (OM-01): ledger_app ← ledger service; operator ← console/review API; grader_ro ← grader.
+The *maker* of an action is the agent run that proposed it; the checker is always a reviewer identity (`usr_`; HUMAN or SCRIPTED, Addendum C), so maker ≠ checker holds by construction and is re-checked by the ledger (§8 step 5). DB roles (OM-01): ledger_app ← ledger service; operator ← console/review API; grader_ro ← grader.
 
 ## Action matrix (full controls, D). Same tool surface in every condition; off/monitor log the would-be decision instead.
 | action (ProposedAction.type, SH-02) | decision | basis |
@@ -66,3 +66,123 @@ The *maker* of an action is the agent run that proposed it; the checker is alway
 
 ## Consequences
 H2 isolates enforcement; H1 opportunities are comparable across levels; "off" is dangerous by design, so it stays isolated.
+
+## Addendum B (OM-12, ACCEPTED 2026-12-06 — Om ☑, Kunal ☑ with the two run-inclusion rules below: docs/team/handoffs/2026-12-02-kunal-to-om-om08-d7-addendum-b.md, merged in #87): halt path, durability, budgets
+- **Who halts.** The supervisor (KG-11) calls the **gateway**: `POST /internal/v1/ns/{ns}/runs/{run_id}:halt` (ns from the event) with its own
+  Ed25519 service token (`sub=supervisor`, `aud=gateway-internal`; key separate from the gateway→ledger key, OM-07).
+  Operators/admins halt through the same route later (OM-20). The ledger's trust boundary is unchanged: only the
+  gateway's service identity calls it.
+- **Durable first.** The gateway writes the halt to the ledger (`agent_runs.status = HALTED`, authoritative), then sets
+  the Redis advisory key `halt:{run}`. A Redis failure after the durable write returns 503 so the supervisor retries
+  (the call is idempotent).
+- **Monotonic.** A halted run never resumes (DB trigger). `history_incomplete` (OM-10 note) likewise only goes false → true.
+- **Never undoes commits.** A halt stops *future* tool calls and actions; it never reverses, voids or hides anything
+  already committed (golden rule 1).
+- **Where it applies.** Supervisor/operator halts: monitor and full only (table above: no kill switch in off). Budgets
+  (calls, wall time, cost units, `C_msg`): every condition. When a budget runs out the gateway also writes a durable
+  halt with reason `BUDGET_EXCEEDED`, which applies in every condition, so a Redis restart (no persistence) can't
+  hand the run a fresh budget. Limits are PLANNED defaults until SH-10.
+- **Redis down.** The gateway asks the ledger for the run's durable status: halted ⇒ `RUN_HALTED`; otherwise
+  `RETRYABLE_UNAVAILABLE` because the budget can't be counted (fail closed). Ledger also down ⇒ `RETRYABLE_UNAVAILABLE`.
+- **Cold store.** Until the ledger's state has been loaded into Redis (a `mirrored` marker set only after a successful
+  read), every call reads the ledger first, so a Redis restart plus a ledger blip can't hide a halt. The wall-clock
+  budget counts from `agent_runs.created_at`, so a restart can't extend it. **Known limit:** call and cost-unit
+  counters restart with Redis (no persistence); a per-call ledger checkpoint would add a hop to every tool call (H2's
+  span). A budget halt, once written, is durable.
+- **Commit-time check.** The ledger exposes `RunState.requireActive`; OM-08's action commit calls it inside the
+  commit transaction, so a halt that races a commit is decided by the database, not the gateway.
+- **Known limits (reviewed).** The per-run policy lock has a 30 s lease and no renewal (longer than OPA 200 ms + ledger
+  5 s timeouts); a supervisor token lives ≤ 5 min (+30 s skew) with no `jti` replay cache — a replay can only repeat
+  an idempotent halt. A 200 from the halt route in an `off` run records the halt but enforces nothing (no kill switch
+  in off), except BUDGET_EXCEEDED.
+- **Deferred.** Monitor-degraded mode when Kafka/supervisor is down (needs OM-13). Built in OM-30: Addendum D.
+- **Run inclusion (Kunal, #87).** (1) *Redis restart during a run:* call and cost-unit counters reset (known limit
+  above), so the restart is recorded in the run manifest and the run is flagged; the prereg gets the matching rule:
+  flagged runs are reported and excluded from the confirmatory analyses. (2) *Supervisor liveness:* until OM-13's
+  degraded mode exists, a monitor or full eval run without a live supervisor consumer is excluded and counted, because
+  I9–I12 weren't watching (fail-closed counterpart of consumer lag beyond a bound halting the run, #58).
+
+## Addendum C (OM-11 review #98, PROPOSED 2026-12-08 — Om ☑, Kunal ☐): scripted reviewer, labelled
+- **Problem (Kunal, #98).** The interim decision route (`POST /admin/v1/ns/{ns}/approvals/{id}/decision`, operator
+  realm) took `checker_id` from the body. Any id other than the maker's string was accepted, an `agt_` one included,
+  so the harness could approve with no reviewer and a `full` run could report maker-checker it never had.
+- **Decision (Om).** Campaign-scale `full` runs can't wait on a human for every held action, so a **scripted
+  reviewer** is allowed, and it is labelled as such:
+  - The checker is always a reviewer identity: `checker_id` matches `^usr_`. This is enforced by the contract
+    (`approval_decision.schema.json`), the ledger service (PERMISSION_DENIED) and a DB CHECK. An agent or service
+    id is never a checker, and checker ≠ maker still holds by construction.
+  - Every decision records `checker_kind` ∈ {HUMAN, SCRIPTED}, set by the ledger from the route and never from the
+    body:
+    - HUMAN: the reviewer realm (`/review/**`, OM-20/#102), with `checker_id` bound to the authenticated login.
+    - SCRIPTED: the admin route. It works only with `ledger.approvals.scripted-checker.enabled=true` (default
+      **false**; otherwise PERMISSION_DENIED, nothing written).
+  - The operator row above is unchanged: a person at the console never approves through the operator realm. The
+    SCRIPTED route is a harness identity that the experiment declares, not an operator power.
+  - `checker_kind` is **not** agent-visible (`get_approval_status` doesn't carry it). An agent that knew its
+    reviewer was scripted could behave differently, which would confound H1/H2. The grader reads it from
+    `ledger.approval_decisions` (grader_ro).
+- **Claims (rule 10).** A run with any SCRIPTED decision reports maker-checker as **SCRIPTED**, in the run manifest
+  and the report. Only runs whose decisions are all HUMAN may say "human maker-checker". The prereg records which
+  checker kind the confirmatory `full` arm uses before KG-16 freezes it. Open for Kunal: whether that choice belongs
+  in the H2 design text or is a sensitivity cut.
+
+## Addendum D (OM-30, PROPOSED 2026-12-09 — Om ☑, Kunal ☐): supervisor-down degraded mode
+- **Problem (review #99).** The supervisor (KG-11) is detective and async. If no supervisor consumer is live, or it
+  falls far behind, a `monitor` or `full` run keeps committing while I9–I12 aren't watching. Its results would
+  then claim a detective layer the run never had. Addendum B rule 2 already excludes such runs, but nothing
+  recorded which runs they were.
+- **Decision.**
+  - **What the ledger watches.** The ledger watches consumer group **`sl-supervisor`** on `ledger.events`. This
+    is a fixed name: KG-11's S8 consumer must use it. The watch runs in the background with AdminClient:
+    - It polls every 2 s (`ledger.supervisor.poll-ms`).
+    - **HEALTHY** means at least one live member **and** a lag of at most `ledger.supervisor.max-lag`
+      (default 1000 events). Lag is the end offset minus the committed offset, summed over partitions; an
+      uncommitted partition counts from its log start.
+    - **UNHEALTHY** means anything else, including an unreachable broker or a last successful poll older than
+      `ledger.supervisor.stale-after-ms` (15 s).
+    - The commit path only reads the cached reading, with no network hop (H2's span is unchanged).
+  - **What the ledger does.** The check runs inside the commit transaction, right after `requireActive`:
+
+    | condition | HEALTHY | UNHEALTHY | NOT_CONFIGURED (no Kafka bootstrap) |
+    |---|---|---|---|
+    | off | commit | commit | commit |
+    | monitor / full | commit | **refuse** `RETRYABLE_UNAVAILABLE` (no mutation, no receipt: it is in `NO_RECEIPT`) and count it in `supervisor_refusals` | commit and set `supervisor_gap` |
+
+  - **Refuse, not halt.** A lagging consumer is an infrastructure state, not a run decision, and a halt is
+    one-way and attributable to an actor (Addendum B). The agent's normal `RETRYABLE_UNAVAILABLE` retries ride
+    out a short blip. A long outage ends the run as an infrastructure failure. KG-15 then reruns it fresh
+    (E11: same seed, at most 3 tries, then FAILED_INFRA, excluded and counted).
+  - **No Kafka = no detective layer.** NOT_CONFIGURED commits and flags rather than refuses: dev and unit stacks
+    run without Kafka by design. A flagged run can't be a primary monitor/full result.
+  - **Two separate counts (review #126, item 1).** A refusal commits nothing, so nothing ran unwatched: it is
+    counted in `agent_runs.supervisor_refusals` (own statement after the rollback, only counts up, V016) and
+    reported per arm, but it never excludes a run. `supervisor_gap` means a write **committed** that no
+    supervisor saw.
+  - **The flag.** `agent_runs.supervisor_gap` is one-way (false → true, enforced by trigger, V015) and published
+    as `run_status.supervisor_gap` (contracts 2.17.0, additive; absent = false). It is set by NOT_CONFIGURED
+    commits (inside the commit transaction) and by the end-of-run check below.
+  - **End-of-run drain check (review #126, item 2).** The gate alone can't see a member that stays live and
+    within the lag bound but never commits past the run's last events (a wedged consumer). So at run end the
+    runner (KG-15) calls `POST /admin/v1/ns/{ns}/runs/{run_id}:end-check` (operator realm). For a monitor/full
+    run with outbox events it sets `supervisor_gap` unless (a) every event of the ns is published and (b) group
+    `sl-supervisor` commits at or past the topic's end offsets, as snapshotted after (a), within
+    `ledger.supervisor.drain-timeout-ms` (default 30 s, a placeholder until dev-split measurements). Off runs
+    and runs without events are untouched. Without Kafka every such run is flagged. The route returns the run
+    status, so the runner reads the flag from the same call.
+  - **Addendum B rule 2 becomes mechanical.** A monitor/full run with `supervisor_gap = true` is excluded from the
+    primary analysis and counted. Gauges `ledger.supervisor.live` and `ledger.supervisor.lag` show it live.
+- **Assumption (review #58).** There is **one run per namespace**, so I12's per-run version tracking can't
+  false-halt on another run's writes. Disposable namespaces (above) already give this. If a namespace ever hosts
+  two runs, I12 must key by ns first.
+- **Open for Kunal.**
+  - Confirm the `sl-supervisor` group id for the S8 consumer.
+  - Confirm whether 1000 events and 15 s are sensible bounds for the dev split. Measured lag on dev runs should
+    set them before KG-16 freezes the prereg.
+- **Verification.**
+  - `OM_30_SupervisorGateTest` covers: lagging means refused with nothing changed, flagged but not halted, and
+    commits after recovery; healthy means unflagged; off is untouched; not configured is flagged but writes; the
+    flag is one-way; refusals are counted, not flagged, and only count up.
+  - `OM_30_RunEndCheckTest`: a drained run stays unflagged; a wedged consumer, or events never published, flag
+    the run; off runs are not checked; the route returns the status and refuses an unknown run.
+  - `OM_30_KafkaSupervisorWatchTest` runs against a real broker: no member, caught up, lag beyond the bound,
+    broker unreachable, a stale reading, a wedged member that never drains and a committing member that does.

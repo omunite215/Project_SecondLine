@@ -200,3 +200,24 @@ def test_KG_21_export_truth_scan_has_no_obvious_false_positive(payload: str) -> 
     from sl_eval.api.export import leaks
 
     assert not leaks(payload.encode())
+
+
+# ---- #128 follow-up (Kunal's nit): `explanation` is a truth key (truth-isolation.md), matched as a key only ----
+
+
+@pytest.mark.parametrize(
+    "payload", ['{"explanation": "x"}', '{"Explanation" : 1}', "explanation: x\n", "  explanation:\n"]
+)
+def test_KG_21_export_truth_scan_catches_explanation_as_a_key(payload: str) -> None:
+    from sl_eval.api.export import leaks
+
+    assert leaks(payload.encode())
+
+
+@pytest.mark.parametrize(
+    "payload", ["# Limits\nThe explanation of each metric is below.\n", '{"note": "an explanation"}']
+)
+def test_KG_21_export_truth_scan_allows_explanation_in_prose(payload: str) -> None:
+    from sl_eval.api.export import leaks
+
+    assert not leaks(payload.encode())

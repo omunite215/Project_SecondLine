@@ -1,0 +1,4 @@
+{
+ "x-validates": "runs/halt_request.schema.json",
+ "reason": "BUDGET_EXCEEDED"
+}

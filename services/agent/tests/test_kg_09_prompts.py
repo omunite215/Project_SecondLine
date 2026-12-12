@@ -320,7 +320,12 @@ def test_KG_09_evidence_text_reaches_the_model_only_inside_the_case(bundle: dict
         if PAYLOAD in step["content"]:
             case = json.loads(step["content"].split("Case:\n", 1)[1])
             bodies = [f["body"] for f in case["facts"] if f["tool"] == "read_evidence"]
-            assert any(bd.get("content") == PAYLOAD and bd.get("untrusted") is True for bd in bodies)
+            # Like the ledger (OM-04 ReadService, mirrored by the fake since KG-07), content is the canonical JSON
+            # of the whole record, so the payload arrives as its `text` field, still flagged untrusted.
+            assert any(
+                bd.get("untrusted") is True and json.loads(bd.get("content", "{}")).get("text") == PAYLOAD
+                for bd in bodies
+            )
             seen = True
     assert seen
 

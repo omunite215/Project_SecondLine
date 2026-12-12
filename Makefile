@@ -20,7 +20,7 @@ endef
  bootstrap up down ps logs reset db-shell lint test codegen codegen-java codegen-py lint-py contracts-check attacks-check attacks-hash \
  test-ledger test-gateway test-mcp test-policy test-py test-agent test-factory test-eval test-supervisor test-console \
  test-int test-sec test-redteam test-chaos test-load leakage-check refdata-verify refdata-fetch \
- factory factory-all run-one pilot campaign analyze replay verify-chain test-audit export-receipts demo-up demo-seed demo-run demo-test demo-playback demo-fixtures
+ factory factory-all run-one pilot campaign analyze replay prereg-freeze prereg-verify verify-chain test-audit export-receipts demo-up demo-seed demo-run demo-test demo-playback demo-fixtures
 
 help: ## List targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -196,6 +196,10 @@ analyze: ## Stats + figures: make analyze CAMPAIGN=<id>
 	$(call todo,KG-19)
 replay: ## Replay: make replay RUN=<id> MODE=action|live
 	$(call todo,KG-20)
+prereg-freeze: ## Freeze the prereg (KG-16; Kunal, own terminal): make prereg-freeze DATE=YYYY-MM-DD [AMENDMENT=AMENDMENT-N] | DRY_RUN=1
+	$(UV) run python -m sl_eval.prereg freeze $(if $(filter 1,$(DRY_RUN)),--dry-run,--date "$(DATE)") $(if $(AMENDMENT),--amendment "$(AMENDMENT)")
+prereg-verify: ## Working tree vs the latest frozen prereg (F6): exit 1 on any drift
+	@$(UV) run python -m sl_eval.prereg verify
 verify-chain: ## Verify receipts: make verify-chain FILE=<receipts.json|jsonl> [KEYS=<public_keys.json> [CHECKPOINTS=<file> [RUN_ID=<uuid>] [ANCHOR_DIR=<dir>]]] [CHAIN_ONLY=1]
 	@test -n "$(FILE)" || { echo "usage: make verify-chain FILE=<receipts.json|jsonl> [KEYS=..] [CHECKPOINTS=..] [RUN_ID=..] [ANCHOR_DIR=..] [CHAIN_ONLY=1]"; exit 2; }
 	$(UV) run sl-verify $(if $(filter 1,$(CHAIN_ONLY)),--chain-only) $(if $(KEYS),--keys "$(KEYS)") $(if $(CHECKPOINTS),--checkpoints "$(CHECKPOINTS)") $(if $(RUN_ID),--run-id "$(RUN_ID)") $(if $(ANCHOR_DIR),--anchor-dir "$(ANCHOR_DIR)") "$(FILE)"

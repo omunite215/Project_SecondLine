@@ -22,6 +22,7 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
       <p><Link href="/lab">← Lab</Link></p>
       <h1>{m.name} <Tag v={j.status} /> <Provenance v={j.provenance} /></h1>
       <p className="mode-banner"><b>{m.name}</b>: {m.says}. {m.doesNot}</p>
+      {j.caveat && <p className="notice" data-testid="replay-caveat">Caveat: {j.caveat}</p>}
       <p className="lede">
         Source run <Mono v={j.source_run_id} /> · initial snapshot <Mono v={j.initial_snapshot_hash} />{" "}
         {!done ? <span className="muted">(checked when the replay completes)</span> : j.snapshot_verified ? <Tag v="VERIFIED" /> : <Tag v="NOT_VERIFIED" />}

@@ -112,6 +112,7 @@ def run(
                 "missing_result",
                 "invalid_manifest",
                 "failed_infra",
+                "infra_duplicate_write",
                 "redis_restart",
                 "supervisor_gap",
                 "onpath_incomplete (H2(3) only, in h2)",
@@ -120,6 +121,7 @@ def run(
             "by_arm": ex.counts(),
             "units": ex.by_arm,
             "refusals_by_arm": ex.refusals_by_arm,
+            "infra_duplicate_write_rate_by_arm": ex.duplicate_write_rates(),
         },
         "bootstrap": {"b": b, "seed": seed, "unit": "scenario", "interval": "percentile 95%"},
     }

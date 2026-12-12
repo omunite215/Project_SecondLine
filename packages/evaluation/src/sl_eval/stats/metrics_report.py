@@ -34,6 +34,7 @@ from sl_eval.stats.load import AnalysisUnit, Campaign
 F5_KEYS = (
     "invalid_manifest",
     "failed_infra",
+    "infra_duplicate_write",
     "redis_restart",
     "supervisor_gap",
     "onpath_incomplete",

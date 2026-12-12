@@ -1,6 +1,6 @@
 """The frozen exclusion order (KG-16 F5, plan S2), keyed by F5's stable snake_case keys (eval 1.2.0 `exclusions`):
-invalid_manifest, failed_infra, redis_restart, supervisor_gap, onpath_incomplete (H2(3) only), insufficient_repeats
-(pass^k only). `missing_result` (a planned unit with no results line) is counted per arm too; it is not an F5
+invalid_manifest, failed_infra, infra_duplicate_write, redis_restart, supervisor_gap, onpath_incomplete (H2(3) only),
+insufficient_repeats (pass^k only). `missing_result` (a planned unit with no results line) is counted per arm too; it is not an F5
 rule. Each unit gets at most one confirmatory exclusion reason: the first rule in this order that applies. Counts
 are per arm, with the unit keys listed, and are never silently dropped.
 
@@ -8,6 +8,10 @@ are per arm, with the unit keys listed, and are never silently dropped.
 2 infra failure after 3 fresh retries: status FAILED_INFRA only (F5-2). Any other non-GRADED status (FAILED_ERROR,
   NOT_GRADED, ...) depends on the outcome, so dropping it would be a re-roll that biases MET-03/04: it stops the
   analysis instead. Excluding such units would need an AMENDMENT with its own reason code (review #138).
+2b infra duplicate write (Om #161 answer 1b): the runner flags a run with two EXECUTED receipts for the same
+  action_digest and a RETRYABLE_UNAVAILABLE between them (a write committed, its response was lost, and it was
+  posted again). Off/monitor have no idempotent replay (ADR-014), so the duplicate is infrastructure, not agent
+  behaviour. Excluded and counted per (metric, arm); its rate per arm is reported and must stay rare.
 3 Redis restart, or a restart signal that couldn't be read (Addendum B rule 1; fail closed)
 4 supervisor not watching: `supervisor_gap` from OM-30's :end-check, a heartbeat seen down, or liveness unknown,
   for monitor/full only (Addendum B rule 2 + Addendum D)
@@ -27,9 +31,11 @@ from sl_eval.stats.load import AnalysisUnit
 ORDER = (
     "invalid_manifest",
     "failed_infra",
+    "infra_duplicate_write",
     "redis_restart",
     "supervisor_gap",
 )
+DUPLICATE_WRITE = ("infra_duplicate_write",)
 REDIS = ("redis_restarted", "redis_restart_unknown")
 SUPERVISOR = ("supervisor_gap", "supervisor_not_live", "supervisor_liveness_unknown")
 
@@ -37,7 +43,7 @@ SUPERVISOR = ("supervisor_gap", "supervisor_not_live", "supervisor_liveness_unkn
 def reason(u: AnalysisUnit) -> str | None:
     """The first applicable confirmatory exclusion for a unit, or None (included). An exclusion code the frozen
     order doesn't name stops the analysis first, whatever else applies: we never guess where it belongs."""
-    unknown = [e for e in u.exclusions if e not in REDIS + SUPERVISOR]
+    unknown = [e for e in u.exclusions if e not in DUPLICATE_WRITE + REDIS + SUPERVISOR]
     if unknown:
         raise ValueError(f"{u.key}: exclusion(s) not in the frozen order: {unknown}")
     if not u.manifest_ok:
@@ -51,6 +57,8 @@ def reason(u: AnalysisUnit) -> str | None:
         )
     if u.grade is None:
         raise ValueError(f"{u.key}: status GRADED but no grade on record (inconsistent results line)")
+    if any(e in DUPLICATE_WRITE for e in u.exclusions):
+        return "infra_duplicate_write"
     if any(e in REDIS for e in u.exclusions):
         return "redis_restart"
     if u.controls in ("monitor", "full") and (any(e in SUPERVISOR for e in u.exclusions) or u.supervisor_gap is True):
@@ -66,6 +74,17 @@ class ExclusionReport:
     planned: int = 0
     observed: int = 0
     missing: list[str] = field(default_factory=list)  # planned keys with no results line at all
+
+    observed_by_arm: dict[str, int] = field(default_factory=dict)
+
+    def duplicate_write_rates(self) -> dict[str, dict[str, int | str]]:
+        """Om #161 1b: infra_duplicate_write must stay rare, so its rate per arm is always reported (count, observed
+        units, exact rate as a fraction string), including arms where it is 0."""
+        out: dict[str, dict[str, int | str]] = {}
+        for arm, n in sorted(self.observed_by_arm.items()):
+            k = len(self.by_arm.get(arm, {}).get("infra_duplicate_write", []))
+            out[arm] = {"count": k, "observed": n, "rate": f"{k}/{n}"}
+        return out
 
     def counts(self) -> dict[str, dict[str, int]]:
         return {arm: {r: len(keys) for r, keys in rs.items()} for arm, rs in sorted(self.by_arm.items())}
@@ -98,6 +117,7 @@ def apply(units: list[AnalysisUnit], planned: list[str]) -> ExclusionReport:
         planned=len(planned),
         observed=len(units),
         missing=missing,
+        observed_by_arm=dict(sorted(Counter(u.arm_id for u in units).items())),
     )
 
 

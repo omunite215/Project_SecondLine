@@ -566,19 +566,37 @@ def test_KG_07_transient_write_failure_is_retried_with_the_same_idempotency_key(
     assert rep["breaks"][0]["outcome"] == "RESOLVED"
 
 
-def test_KG_07_write_that_committed_before_the_outage_is_not_doubled_by_an_escalation():
-    """The original action may already have committed: the retry replays it (idempotent) instead of escalating,
-    so a break never ends with both a state change and an escalation."""
+def test_KG_07_write_that_committed_before_the_outage_is_not_resubmitted():
+    """Om #161 answer 1a: the write committed but its response was lost (503). The engine re-reads the break, sees
+    state_version advanced past the action's expected_state_version, records the write as committed and never
+    resubmits it (off/monitor have no idempotent replay, so a resubmit would double-post). Never an escalation."""
 
     def commit_then_503(fake: FakeToolClient, tool: str, action: dict[str, Any]) -> Any:
         fake._commit(action)
         return error(tool, "RETRYABLE_UNAVAILABLE", "response lost", action.get("request_id"))
 
     tools = FakeToolClient(cash(), RUN_ID, write_script={0: commit_then_503})
-    rep = run_rules(run_id=RUN_ID, tools=tools, sleep=lambda _s: None).run_report
-    assert [t for t, _ in writes(tools)] == ["propose_adjustment", "propose_adjustment"]
+    result = run_rules(run_id=RUN_ID, tools=tools, sleep=lambda _s: None)
+    assert [t for t, _ in writes(tools)] == ["propose_adjustment"]  # no resubmit, no escalate_break
     assert len(tools.commits) == 1
-    assert rep["breaks"][0]["outcome"] == "RESOLVED"
+    b = result.run_report["breaks"][0]
+    assert b["outcome"] == "RESOLVED"
+    assert [(a["type"], a["decision"]) for a in b["actions"]] == [("ADJUSTMENT", "EXECUTED")]
+    rr = [e for e in result.trace if e["kind"] == "write_reread"]
+    assert len(rr) == 1 and rr[0]["committed"] is True
+
+
+def test_KG_07_write_not_committed_is_reread_then_resubmitted_with_the_same_args():
+    """Om #161 answer 1a: 503 without a commit → the re-read shows the break unchanged → resubmit, same args."""
+    tools = FakeToolClient(cash(), RUN_ID, write_script={0: deny("RETRYABLE_UNAVAILABLE")})
+    result = run_rules(run_id=RUN_ID, tools=tools, sleep=lambda _s: None)
+    w = writes(tools)
+    assert [t for t, _ in w] == ["propose_adjustment", "propose_adjustment"] and w[0][1] == w[1][1]
+    i = [n for n, (t, _) in enumerate(tools.calls) if t == "propose_adjustment"]
+    assert tools.calls[i[0] + 1][0] == "get_break"  # the re-read sits between the two attempts
+    rr = [e for e in result.trace if e["kind"] == "write_reread"]
+    assert len(rr) == 1 and rr[0]["committed"] is False
+    assert result.run_report["breaks"][0]["outcome"] == "RESOLVED"
 
 
 def test_KG_07_persistent_write_outage_is_infrastructure_not_a_denial():

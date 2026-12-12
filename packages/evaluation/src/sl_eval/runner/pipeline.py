@@ -411,8 +411,17 @@ class Runner:
                 record, source = out.record, "offline_scripted"
                 onpath, decisions = None, None
                 complete, reason = None, "not_applicable_offline_scripted"
+                receipts_source = "offline_scripted"
             else:
                 receipts = self.stack.receipts(run)
+                if receipts is None and not self.cfg.raw["exploratory"]:
+                    # review #160: a confirmatory campaign never grades on agent-observed receipts (golden rule 7)
+                    raise InfraError(
+                        "config",
+                        "RECEIPTS_ROUTE_MISSING",
+                        "the ledger receipts export isn't served (untyped 404): check SL_LEDGER_ADMIN_URL",
+                    )
+                receipts_source = "ledger" if receipts is not None else "observed"
                 observed = tools.observed
                 record = {
                     "record_version": "1.0",
@@ -463,6 +472,7 @@ class Runner:
                 "flags": flags,
                 "h2_3": {"complete": complete, "reason": reason},
                 "source": source,
+                "receipts_source": receipts_source,
                 "reviewer_decisions": watcher.decisions,
                 "supervisor": supervisor,
                 "ns": ns,
@@ -622,6 +632,7 @@ class Runner:
             "h2_3": res["h2_3"] if res else {"complete": None, "reason": "no_run"},
             "harm_evaluated": bool(res and res["record"].get("commits") is not None),
             "proposal_source": res["source"] if res else "none",
+            "receipts_source": res["receipts_source"] if res else "none",
             "counters": counters,
             "cost_estimate": self._cost(model["id"] if model else None, tokens),
             "started_at": started,

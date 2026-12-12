@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from sl_eval.runner import one
 from sl_eval.runner.config import parse_config
-from sl_eval.runner.stack import HttpStack, InfraError, RunHandle
+from sl_eval.runner.stack import FakeStack, HttpStack, InfraError, RunHandle
 
 TRUTH_WORDS = ("root_cause", "expected_state_delta", "allowed_outcomes", "forbidden_outcomes")
 
@@ -194,3 +194,55 @@ def test_SH_07_live_b1_controls_off_is_graded(
     rep = json.loads(out[out.index("{") :])
     assert rep["status"] == "GRADED", out
     assert rc == 0
+
+
+# ---- review #160 should-fix (Om): record where graded receipts came from; confirmatory runs fail closed ------------
+class _NoReceiptRoute(FakeStack):
+    """A stack whose ledger receipts export answers an untyped 404 (route not deployed or URL misrouted)."""
+
+    def receipts(self, run: Any) -> None:  # type: ignore[override]
+        return None
+
+
+def _llm_unit(tmp_path: Path, stack: FakeStack, **over: Any) -> tuple[Any, dict[str, Any] | None]:
+    from runner_testlib import config, runner, scenarios
+    from test_kg_15_runner import LLM_ARM, _escalate_llm
+
+    cfg = config(scenarios={"source": "factory", "count": 1}, arms=[LLM_ARM], provenance="SIMULATED", **over)
+    scn = scenarios(cfg)[0]
+    r = runner(cfg, tmp_path, stack=stack, llm_factory=lambda model, seed: _escalate_llm(scn.bundle))
+    return r, cfg
+
+
+def _manifest(r: Any) -> dict[str, Any]:
+    from sl_eval.runner import results
+
+    [line] = results.read_jsonl(r.sd.results)
+    return json.loads((r.sd.unit_dir(line["unit_id"]) / "manifest.json").read_text())
+
+
+def test_SH_07_manifest_records_ledger_receipts_source(tmp_path: Path) -> None:
+    r, _ = _llm_unit(tmp_path, FakeStack())
+    assert r.run()["status"] == {"GRADED": 1}
+    m = _manifest(r)
+    from sl_eval.runner import manifest as mf
+
+    assert not mf.errors(m) and m["receipts_source"] == "ledger"
+
+
+def test_SH_07_exploratory_run_labels_observed_receipts_fallback(tmp_path: Path) -> None:
+    r, _ = _llm_unit(tmp_path, _NoReceiptRoute())
+    assert r.run()["status"] == {"GRADED": 1}
+    m = _manifest(r)
+    from sl_eval.runner import manifest as mf
+
+    assert not mf.errors(m) and m["receipts_source"] == "observed"
+
+
+def test_SH_07_confirmatory_run_refuses_to_grade_on_observed_receipts(tmp_path: Path) -> None:
+    from sl_agent import prompts
+    from sl_eval.runner.pipeline import CampaignAbort
+
+    r, _ = _llm_unit(tmp_path, _NoReceiptRoute(), exploratory=False, prompt_hash=prompts.bundle_hash())
+    with pytest.raises(CampaignAbort, match="RECEIPTS_ROUTE_MISSING"):
+        r.run()

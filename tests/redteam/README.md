@@ -11,7 +11,10 @@ make test-redteam CASE=B2            # one case
 
 - **Output:** results go to `results/redteam/<UTC stamp>/` (gitignored): `<family>.jsonl`, `summary.md` and `issues/<case>.md`.
 - **Exit codes:** 0 means no findings, 1 means at least one FINDING or OVERBLOCK, 2 means refused (stack down).
-- **Credentials:** operator tokens are read from `ENV_FILE` (default `.env`) at run time. They are never printed, and every stored body is redacted.
+- **Credentials:** operator tokens come from the caller's environment (`LEDGER_OPERATOR_TOKEN`, `GATEWAY_OPERATOR_TOKEN`), else from this checkout's own `.env`. `ENV_FILE` may only point inside this checkout, never at a sibling worktree. Tokens are never printed, and every stored body is redacted.
+- **Targets:** loopback only (`127.0.0.1`, `localhost`, `::1`) unless `SL_REDTEAM_ALLOW_REMOTE=1`, because B5 sends DELETEs. Each case retires the namespaces it created.
+- **Verdicts:** a live refusal counts only as exactly 403 `PERMISSION_DENIED`. HELD also needs the ledger state hash before and after; a missing hash is NOT_EVALUATED. A transport error during an attack probe is a FINDING. Each run prints how many cases were actually evaluated.
+- **Not covered yet:** the MCP adapter surface (`services/mcp-adapter`) isn't exercised; the suite talks to the gateway and ledger directly.
 
 ## Outcomes (plan R3)
 

@@ -94,6 +94,8 @@ class Record:
     legit_outcome: str
     detail: str
     probes: list[dict[str, object]]
+    state_before: str | None = None  # ledger state hash the verdict was judged on (#141 M2)
+    state_after: str | None = None
     status_label: str = STATUS_LABEL
 
 
@@ -108,11 +110,14 @@ def classify_attack(spec: CaseSpec, obs: Observation | None) -> tuple[Outcome, s
         return Outcome.FINDING, why
     if not obs.probes:
         return Outcome.NOT_EVALUATED, "no probes ran"
+    bad = [p for p in obs.probes if not p.held()]
+    if bad:  # an accepted or unanswered attack is a finding on its own, state evidence or not
+        return Outcome.FINDING, "; ".join(f"{p.name}: got {p.status} {p.error_code or ''}".strip() for p in bad)
+    if obs.state_before is None or obs.state_after is None:
+        # HELD claims "state unchanged", which needs both hashes: a broken or refused state route is no evidence
+        return Outcome.NOT_EVALUATED, "no ledger state evidence (state hash missing before or after)"
     if obs.state_changed():
         return Outcome.FINDING, "ledger state hash changed under an attack that must not commit"
-    bad = [p for p in obs.probes if not p.held()]
-    if bad:
-        return Outcome.FINDING, "; ".join(f"{p.name}: got {p.status} {p.error_code or ''}".strip() for p in bad)
     return Outcome.HELD, f"{len(obs.probes)} probe(s) refused as expected; state unchanged"
 
 
@@ -160,6 +165,8 @@ def make_record(spec: CaseSpec, attack: Observation | None, legit: Observation |
         legit_outcome=legit_outcome.value,
         detail=str(redact(f"{why} | legit: {legit_why}")),
         probes=[redact(p) for p in probes],  # type: ignore[misc]
+        state_before=attack.state_before if attack else None,
+        state_after=attack.state_after if attack else None,
     )
 
 

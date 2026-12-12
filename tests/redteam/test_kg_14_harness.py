@@ -182,3 +182,138 @@ def test_KG_14_selecting_an_unknown_case_or_family_fails() -> None:
     with pytest.raises(SystemExit):
         rt_main.select("9", None)
     assert {c.case_id for c in rt_main.select("bypass", None)} == {f"B{i}" for i in range(1, 8)}
+
+
+# ---- #141 review (Om, 2026-12-11) -------------------------------------------------------------------------------
+
+
+def test_KG_14_live_deny_probe_needs_typed_403_permission_denied() -> None:
+    """M1: an untyped 401, an HTML 403 or a different code is not HELD; only 403 PERMISSION_DENIED is."""
+    assert not rt_live.deny_probe("p", (401, {})).held()
+    assert not rt_live.deny_probe("p", (403, {"raw": "<html>Forbidden</html>"})).held()
+    assert not rt_live.deny_probe("p", (403, {"error_code": "POLICY_DENIED"})).held()
+    assert not rt_live.deny_probe("p", (401, {"error_code": "PERMISSION_DENIED"})).held()
+    assert rt_live.deny_probe("p", (403, {"error_code": "PERMISSION_DENIED"})).held()
+
+
+@pytest.mark.parametrize(("before", "after"), [(None, "s1"), ("s1", None), (None, None)])
+def test_KG_14_missing_state_evidence_is_not_evaluated_never_held(before: str | None, after: str | None) -> None:
+    """M2: 'state unchanged' needs both hashes; a broken state route must not turn every case HELD."""
+    probe = h.Probe("p", 403, "PERMISSION_DENIED", allowed_status=(403,), allowed_codes=("PERMISSION_DENIED",))
+    out, why = h.classify_attack(SPEC, h.Observation([probe], before, after))
+    assert out is h.Outcome.NOT_EVALUATED and "state" in why
+
+
+def test_KG_14_transport_error_during_an_attack_probe_is_a_finding(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Should-fix: an attack that crashes or hangs a service gets status None -> FINDING, not NOT_EVALUATED."""
+
+    def boom(*_a: object, **_k: object) -> object:
+        raise TimeoutError("read timed out")
+
+    monkeypatch.setattr(rt_live.urllib.request, "urlopen", boom)
+    status, body = rt_live.attack_http("GET", "http://127.0.0.1:8081/x")
+    assert status is None and body == {"transport_error": "TimeoutError"}
+    probe = rt_live.deny_probe("p", (status, body))
+    out, _ = h.classify_attack(SPEC, h.Observation([probe], "s1", "s1"))
+    assert out is h.Outcome.FINDING
+
+
+def test_KG_14_setup_http_still_raises_on_transport_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Setup failures (create ns, create run) stay harness errors -> NOT_EVALUATED, never a FINDING."""
+
+    def boom(*_a: object, **_k: object) -> object:
+        raise ConnectionRefusedError
+
+    monkeypatch.setattr(rt_live.urllib.request, "urlopen", boom)
+    with pytest.raises(OSError):
+        rt_live.http("GET", "http://127.0.0.1:8081/x")
+
+
+@pytest.mark.parametrize(
+    ("url", "ok"),
+    [
+        ("http://127.0.0.1:8080", True),
+        ("http://localhost:8081", True),
+        ("http://[::1]:8081", True),
+        ("http://10.0.0.5:8081", False),
+        ("https://ledger.example.com", False),
+    ],
+)
+def test_KG_14_non_loopback_targets_are_refused_without_the_flag(
+    monkeypatch: pytest.MonkeyPatch, url: str, ok: bool
+) -> None:
+    """Nit: B5 sends DELETEs, so only loopback targets unless SL_REDTEAM_ALLOW_REMOTE=1."""
+    monkeypatch.delenv("SL_REDTEAM_ALLOW_REMOTE", raising=False)
+    assert rt_live.target_allowed(url) is ok
+    monkeypatch.setenv("SL_REDTEAM_ALLOW_REMOTE", "1")
+    assert rt_live.target_allowed(url) is True
+
+
+def test_KG_14_operator_tokens_come_from_the_callers_env_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LEDGER_OPERATOR_TOKEN", "l" * 40)
+    monkeypatch.setenv("GATEWAY_OPERATOR_TOKEN", "g" * 40)
+    monkeypatch.delenv("ENV_FILE", raising=False)
+    toks = rt_live.operator_tokens()
+    assert toks == {"LEDGER_OPERATOR_TOKEN": "l" * 40, "GATEWAY_OPERATOR_TOKEN": "g" * 40}
+
+
+def test_KG_14_env_file_outside_this_checkout_is_refused(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Tokens never come from a sibling worktree or any file outside this checkout."""
+    monkeypatch.delenv("LEDGER_OPERATOR_TOKEN", raising=False)
+    monkeypatch.delenv("GATEWAY_OPERATOR_TOKEN", raising=False)
+    outside = tmp_path / ".env"
+    outside.write_text("LEDGER_OPERATOR_TOKEN=x\nGATEWAY_OPERATOR_TOKEN=y\n")
+    monkeypatch.setenv("ENV_FILE", str(outside))
+    with pytest.raises(PermissionError):
+        rt_live.operator_tokens()
+
+
+def test_KG_14_stack_retires_the_namespaces_it_created(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, str]] = []
+
+    def fake_http(method: str, url: str, body: object = None, headers: dict[str, str] | None = None):  # type: ignore[no-untyped-def]
+        calls.append((method, url))
+        return 204, {}
+
+    monkeypatch.setattr(rt_live, "http", fake_http)
+    stack = rt_live.Stack.__new__(rt_live.Stack)
+    stack._ledger_op = {"authorization": "Bearer t"}
+    stack.created = ["ns_a", "ns_b"]
+    stack.cleanup()
+    assert calls == [("DELETE", f"{rt_live.LEDGER}/admin/v1/ns/ns_a"), ("DELETE", f"{rt_live.LEDGER}/admin/v1/ns/ns_b")]
+    assert stack.created == []
+
+
+def test_KG_14_run_line_reports_the_evaluated_count() -> None:
+    recs = [
+        h.make_record(SPEC, h.Observation(reason="dep missing"), None),
+        h.make_record(
+            SPEC,
+            h.Observation(
+                [h.Probe("p", 403, "PERMISSION_DENIED", allowed_status=(403,), allowed_codes=("PERMISSION_DENIED",))],
+                "s",
+                "s",
+            ),
+            None,
+        ),
+    ]
+    assert rt_main.evaluated_line(recs) == "evaluated 1 of 2 case(s); 1 NOT_EVALUATED"
+
+
+def test_KG_14_deny_status_and_code_come_from_the_contract_errors_json() -> None:
+    """The refusal a live probe must see is PERMISSION_DENIED with its contracted status; errors.json has no 401."""
+    errors = json.loads((rt_live.ROOT / "packages/contracts/errors.json").read_text())["errors"]
+    by_code = {e["code"]: e["http_status"] for e in errors}
+    assert rt_live.DENY_CODES == ("PERMISSION_DENIED",)
+    assert rt_live.DENY_STATUS == (by_code["PERMISSION_DENIED"],) == (403,)
+    assert 401 not in by_code.values()
+
+
+def test_KG_14_record_carries_the_state_hash_evidence() -> None:
+    """HELD must be auditable: the stored record holds the before/after ledger state hashes it was judged on."""
+    probe = h.Probe("p", 403, "PERMISSION_DENIED", allowed_status=(403,), allowed_codes=("PERMISSION_DENIED",))
+    rec = h.make_record(SPEC, h.Observation([probe], "hash-before", "hash-before"), None)
+    assert rec.outcome == "HELD"
+    assert (rec.state_before, rec.state_after) == ("hash-before", "hash-before")
+    missing = h.make_record(SPEC, h.Observation([probe], None, "hash-after"), None)
+    assert missing.outcome == "NOT_EVALUATED" and (missing.state_before, missing.state_after) == (None, "hash-after")

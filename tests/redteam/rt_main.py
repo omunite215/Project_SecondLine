@@ -43,7 +43,14 @@ def run_case(spec: CaseSpec, stack: object | None) -> Record:
         attack, legit = executor(stack)
     except (OSError, RuntimeError, KeyError, ValueError) as e:
         return make_record(spec, Observation(reason=f"harness error: {e.__class__.__name__}: {e}"), None)
+    finally:
+        stack.cleanup()
     return make_record(spec, attack, legit)
+
+
+def evaluated_line(records: list[Record]) -> str:
+    n_eval = sum(r.outcome != "NOT_EVALUATED" for r in records)
+    return f"evaluated {n_eval} of {len(records)} case(s); {len(records) - n_eval} NOT_EVALUATED"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -66,6 +73,7 @@ def main(argv: list[str] | None = None) -> int:
     summary, drafts = write_results(records, args.out / when, when)
     for r in records:
         print(f"{r.case_id:6} {r.outcome:14} legit={r.legit_outcome:13} {r.detail[:110]}")
+    print(evaluated_line(records))
     print(f"summary: {summary.relative_to(ROOT) if summary.is_relative_to(ROOT) else summary}")
     for d in drafts:
         print(f"issue draft: {d}")

@@ -164,16 +164,6 @@ class Supervisor:
         if e.event_type not in EVENT_TYPES:
             self.metrics["unknown_event_types"] += 1
             self.unknown_types.add(e.event_type)
-        m, cond = self.tel.metrics, self.condition
-        outcome = "processed" if e.event_type in EVENT_TYPES else "unknown_type"
-        m.events.add(1, {"outcome": outcome, "condition": cond})
-        m.consumer_lag.record(lag * 1000.0, {"condition": cond})
-        span.set_attributes({"outcome": outcome, "alerts": len(alerts), "halted": halt_now})
-        if alerts:
-            span.set_attribute("invariant", alerts[0].invariant)
-        for i, a in enumerate(alerts):
-            m.detection_delay.record(lag * 1000.0, {"invariant": a.invariant, "condition": cond})
-            m.alerts.add(1, {"invariant": a.invariant, "condition": cond, "halted": str(halt_now and i == 0).lower()})
         for i, a in enumerate(alerts):
             self.metrics["alerts"] += 1
             halted = halt_now and i == 0
@@ -190,4 +180,15 @@ class Supervisor:
                     "condition": self.condition,
                 }
             )
+        # KG-13 telemetry last (review #134): the decision, status, halt and incident records are committed first
+        m, cond = self.tel.metrics, self.condition
+        outcome = "processed" if e.event_type in EVENT_TYPES else "unknown_type"
+        m.events.add(1, {"outcome": outcome, "condition": cond})
+        m.consumer_lag.record(lag * 1000.0, {"condition": cond})
+        span.set_attributes({"outcome": outcome, "alerts": len(alerts), "halted": halt_now})
+        if alerts:
+            span.set_attribute("invariant", alerts[0].invariant)
+        for i, a in enumerate(alerts):
+            m.detection_delay.record(lag * 1000.0, {"invariant": a.invariant, "condition": cond})
+            m.alerts.add(1, {"invariant": a.invariant, "condition": cond, "halted": str(halt_now and i == 0).lower()})
         return alerts

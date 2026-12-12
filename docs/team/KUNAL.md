@@ -39,10 +39,11 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 - evidence: test_KG_04_factory_all_reproducible (byte-identical, dev 40 / eval 200 / blind 40 + 160 matched); test_KG_04_eval_balance (8 cells x 25, 25 per type); split universes disjoint (template ids disjoint by construction: a label, not a content fingerprint); leakage: a local run of #55's scripts/leakage.py (not yet on main) was clean on dev before the #57 review fixes, and is re-run after main is merged; 580 factory tests (B1 holiday × every applicable category: nothing dated on the closed day, property test)
 
 ### KG-05 · Leakage, split-integrity & canary checks
-- meta: P0 | M-1 | 1d | mcs | deps: KG-03 | status: todo
+- meta: P0 | M-1 | 1d | mcs | deps: KG-03 | status: review
 - refs: §5 §6 §15 | REQ-006 | T-DOM-03 T-SEC-06 | F10 | SEC-11 | RSK-11
 - build: scripts/leakage + `make leakage-check` + CI job: scan prompts, MCP tool descriptions, recorded tool responses, traces/logs and the console bundle for canaries and truth field names; template-fingerprint overlap dev vs eval/blind; assert visible ids are opaque.
 - done: a planted canary in a test trace fails CI; the clean tree passes.
+- evidence: tests/kit/test_kg_05_leakage.py 47 passed (planted canary in a trace fails; clean tree passes; review #55 round 2: truth-field spellings, import variants, mounts, empty scope, pinned waiver counts, symlinks, archive magic, segment-safe globs); make leakage-check on main + dev N=40: scanned 932 files, 40 canaries, clean; CI job leakage
 
 ### KG-06 · Independent oracle grader & metric primitives
 - meta: P0 | M-1 | 3.5d | mcs | learn | deps: KG-03, SH-04, SH-06 | status: doing

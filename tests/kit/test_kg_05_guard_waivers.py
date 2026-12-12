@@ -79,8 +79,10 @@ class GuardWaivers(unittest.TestCase):
                 text = (ROOT / path).read_text()
             except UnicodeDecodeError:
                 continue
-            missing += [(k, path) for k, rx in (("truth-field", TRUTH), ("canary", CANARY))
-                        if rx.search(text) and (k, path) not in waived]
+            # the scanner's own library-name exemption (getRootCause, hasRootCauseInstanceOf…), so "flag" means the same
+            truth_text = "\n".join(_leakage._truth_search_text(ln) for ln in text.splitlines()) if SCANNER.is_file() else text
+            missing += [(k, path) for k, rx, t in (("truth-field", TRUTH, truth_text), ("canary", CANARY, text))
+                        if rx.search(t) and (k, path) not in waived]
         self.assertEqual(missing, [], "these files would fail KG-05: add a row (a guard) or reword (not a guard)")
 
     def test_KG_05_patterns_match_the_scanner(self):

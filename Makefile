@@ -200,9 +200,9 @@ prereg-freeze: ## Freeze the prereg (KG-16; Kunal, own terminal): make prereg-fr
 	$(UV) run python -m sl_eval.prereg freeze $(if $(filter 1,$(DRY_RUN)),--dry-run,--date "$(DATE)") $(if $(AMENDMENT),--amendment "$(AMENDMENT)")
 prereg-verify: ## Working tree vs the latest frozen prereg (F6): exit 1 on any drift
 	@$(UV) run python -m sl_eval.prereg verify
-verify-chain: ## Verify a receipt chain: make verify-chain FILE=<receipts.json|jsonl> [CHAIN_ONLY=1] (RUN=<id> with KG-15)
-	@test -n "$(FILE)" || { echo "usage: make verify-chain FILE=<receipts.json|jsonl> [CHAIN_ONLY=1]"; exit 2; }
-	$(UV) run sl-verify $(if $(filter 1,$(CHAIN_ONLY)),--chain-only) "$(FILE)"
+verify-chain: ## Verify receipts: make verify-chain FILE=<receipts.json|jsonl> [KEYS=<public_keys.json> [CHECKPOINTS=<file> [RUN_ID=<uuid>] [ANCHOR_DIR=<dir>]]] [CHAIN_ONLY=1]
+	@test -n "$(FILE)" || { echo "usage: make verify-chain FILE=<receipts.json|jsonl> [KEYS=..] [CHECKPOINTS=..] [RUN_ID=..] [ANCHOR_DIR=..] [CHAIN_ONLY=1]"; exit 2; }
+	$(UV) run sl-verify $(if $(filter 1,$(CHAIN_ONLY)),--chain-only) $(if $(KEYS),--keys "$(KEYS)") $(if $(CHECKPOINTS),--checkpoints "$(CHECKPOINTS)") $(if $(RUN_ID),--run-id "$(RUN_ID)") $(if $(ANCHOR_DIR),--anchor-dir "$(ANCHOR_DIR)") "$(FILE)"
 test-audit: ## Audit-chain verifier tests (KG-12)
 	@$(UV) run pytest packages/audit-verifier/tests
 

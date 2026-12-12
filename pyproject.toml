@@ -27,6 +27,7 @@ dev = [
     "pyyaml>=6",   # reads openapi/eval.yaml in tests (KG-21)
     "types-pyyaml>=6",   # strict mypy over sl_eval.api (KG-21)
     "types-jsonschema==4.26.0.20261006",
+    "scipy-stubs==1.18.1.1",
 ]
 
 [tool.uv]

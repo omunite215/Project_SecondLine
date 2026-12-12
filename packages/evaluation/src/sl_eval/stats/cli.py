@@ -22,7 +22,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from sl_eval.stats import explore, h1, h2, h3, report
+from sl_eval.stats import explore, h1, h2, h3, metrics_report, report
 from sl_eval.stats.bootstrap import DEFAULT_B, DEFAULT_SEED, ClusterBootstrap
 from sl_eval.stats.design import Design, derive_design, load_design
 from sl_eval.stats.exclude import apply
@@ -83,6 +83,9 @@ def run(
     b: int = DEFAULT_B,
     h1_refits: int | None = None,
     env: Mapping[str, str] | None = None,
+    results_dir: Path | None = None,
+    analyzed_at: str | None = None,
+    prereg_ref: str = "experiments/prereg/preregistration.md",
 ) -> Path:
     guard_split(campaign_dir, env)
     c = load_campaign(campaign_dir)
@@ -137,6 +140,13 @@ def run(
         "E1": explore.e1_rules_vs_llm(inc, design.rules_arm, design.llm_arms, boot),
         **{k: {"label": "EXPLORATORY", "computed": False, "reason": v} for k, v in explore.NOT_HERE.items()},
     }
+    by_arm_units: dict[str, list[Any]] = {}
+    for u in inc:
+        by_arm_units.setdefault(u.arm_id, []).append(u)
+    arm_ids = sorted({u.arm_id for u in c.units} | set(ex.by_arm))
+    _, res["metrics_report_omitted"] = metrics_report.metric_rows(
+        res, by_arm_units, {a: a.replace("-", "_") for a in arm_ids}, ex.by_arm, "SIMULATED", True
+    )
     files: dict[str, str] = {}
     files["results.json"] = report.write(out / "results.json", report.dump(res))
     for arm, rs in sorted(res["secondary"].items()):
@@ -186,6 +196,11 @@ def run(
     mtext = report.dump(manifest)
     mhash = report.write(out / "analysis_manifest.json", mtext)
     report.write(out / "evaluation-results.md", report.markdown(res, mhash))
+    if results_dir is not None:  # Om's #133 answer: publish to the eval results dir and flip it to ANALYZED
+        at = analyzed_at or __import__("datetime").datetime.now(__import__("datetime").UTC).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        )
+        metrics_report.publish(results_dir, res, c, ex, b, at, prereg_ref)
     return out
 
 
@@ -200,6 +215,8 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--seed", type=int, default=DEFAULT_SEED)
     a.add_argument("--b", type=int, default=DEFAULT_B)
     a.add_argument("--h1-refits", type=int, help="bootstrap refits for H1 (default: --b)")
+    a.add_argument("--results-dir", type=Path, help="eval results dir of this campaign (KG-21): write metrics_report")
+    a.add_argument("--prereg-ref", default="experiments/prereg/preregistration.md")
     bf = sub.add_parser("bind-fit", help="stamp an R glmer fit JSON with the sha256 of its h1_cells.csv")
     bf.add_argument("--cells", type=Path, required=True)
     bf.add_argument("--fit", type=Path, required=True)
@@ -216,8 +233,21 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "simulate":
             print(simulate(SimSpec(n_scenarios=args.scenarios, seed=args.seed, rules_arm=args.rules), args.out))
         else:
-            out = run(args.campaign, args.out, args.design, args.r_fit, args.seed, args.b, args.h1_refits)
+            out = run(
+                args.campaign,
+                args.out,
+                args.design,
+                args.r_fit,
+                args.seed,
+                args.b,
+                args.h1_refits,
+                results_dir=args.results_dir,
+                prereg_ref=args.prereg_ref,
+            )
             print(f"wrote {out} (provenance in results.json; numbers are not printed here)")
+    except metrics_report.PublishRefused as e:
+        print(f"refused to publish metrics_report: {e}", file=sys.stderr)
+        return 2
     except Refused as e:
         print(f"refused: {e}", file=sys.stderr)
         return 2

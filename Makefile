@@ -151,10 +151,11 @@ pilot: ## 20-scenario pilot
 	$(call todo,KG-17)
 campaign: ## Campaign: make campaign CFG=<yaml> SHARD=1/2
 	$(call todo,KG-18)
-analyze: ## Stats + figures (KG-19): make analyze CAMPAIGN=<campaign dir> [OUT=analysis] [DESIGN=f] [R_FIT=f] [B=10000]
-	@test -n "$(CAMPAIGN)" || { echo "usage: make analyze CAMPAIGN=<campaign dir> [OUT=analysis] [DESIGN=f] [R_FIT=f] [B=10000]"; exit 2; }
+analyze: ## Stats + figures (KG-19): make analyze CAMPAIGN=<dir> [OUT=analysis] [DESIGN=f] [R_FIT=f] [B=10000] [RESULTS=<eval campaign dir>]
+	@test -n "$(CAMPAIGN)" || { echo "usage: make analyze CAMPAIGN=<dir> [OUT=analysis] [DESIGN=f] [R_FIT=f] [B=10000] [RESULTS=<eval campaign dir>]"; exit 2; }
 	$(UV) run python -m sl_eval.stats analyze --campaign "$(CAMPAIGN)" --out "$(or $(OUT),analysis)" \
-		$(if $(DESIGN),--design "$(DESIGN)") $(if $(R_FIT),--r-fit "$(R_FIT)") $(if $(B),--b $(B))
+		$(if $(DESIGN),--design "$(DESIGN)") $(if $(R_FIT),--r-fit "$(R_FIT)") $(if $(B),--b $(B)) \
+		$(if $(RESULTS),--results-dir "$(RESULTS)")
 analyze-glmer: ## Registered H1 fit in the pinned R container: make analyze-glmer CELLS=<h1_cells.csv> OUT=<fit.json>
 	@test -n "$(CELLS)" -a -n "$(OUT)" || { echo "usage: make analyze-glmer CELLS=<h1_cells.csv> OUT=<fit.json>"; exit 2; }
 	docker build -q --platform linux/amd64 -t sl-kg19-glmer:dev infra/analysis/r-glmer >/dev/null

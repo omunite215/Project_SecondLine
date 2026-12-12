@@ -98,7 +98,7 @@ jobs:
         working-directory: apps/console
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - run: corepack enable  # pnpm at the version package.json's packageManager pins

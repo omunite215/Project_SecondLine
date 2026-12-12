@@ -1,0 +1,440 @@
+"""The system under test, as the runner sees it (KG-15 E5, E6, E9, E10).
+
+`Stack` is the port; `HttpStack` drives the real ledger and gateway through contracted routes only, and
+`FakeStack` is an in-process stand-in for CI without Docker. The runner is the operator/harness identity: its token
+comes from the environment, and nothing here ever logs it.
+
+Contract status (as of 2026-12-09; Om's stack):
+- ns create/load/export/state-hash/retire, run registration: ledger-admin 1.2.0 on main (OM-04).
+- run token: gateway `POST /v1/runs` on main (OM-05).
+- receipts export `GET /admin/v1/ns/{ns}/runs/{run_id}/receipts`: #100 (open).
+- on-path samples `GET /admin/v1/ns/{ns}/runs/{run_id}/onpath-samples`: #110 (open).
+- SCRIPTED reviewer `POST /admin/v1/ns/{ns}/approvals/{approval_id}/decision`: #98 (open).
+- full decision-log export (O1) and posted lines per transaction (O2): not contracted yet, so `decisions()` and
+  `commits()` return None on the real stack, and units say `harm_evaluated: false`.
+- supervisor liveness and Redis restart signals (O3): not contracted yet, so `health()` returns None for both and
+  the exclusion rules fail closed (exclusions.py).
+- end-of-run drain check `POST /admin/v1/ns/{ns}/runs/{run_id}:end-check` → run_status with `supervisor_gap` and
+  `supervisor_refusals`: #126 (OM-30, contracts 2.17.0, open). A 404 (route not deployed) reads as "not available",
+  so monitor/full units are excluded as `supervisor_gap_unknown` (fail closed).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Protocol
+
+JSON = dict[str, Any]
+CONTRACTS = Path(__file__).resolve().parents[5] / "packages" / "contracts"
+
+
+@lru_cache(maxsize=1)
+def _run_request_validator() -> Any:
+    """`runs/run_request.schema.json` (with its `../common.schema.json` refs), the shape the gateway validates in
+    RunService. FakeStack enforces it too, so a request the real gateway would refuse can't pass the fake."""
+    from jsonschema import Draft202012Validator
+    from referencing import Registry, Resource
+
+    common = json.loads((CONTRACTS / "common.schema.json").read_text(encoding="utf-8"))
+    schema = json.loads((CONTRACTS / "runs" / "run_request.schema.json").read_text(encoding="utf-8"))
+    registry: Registry[Any] = Registry().with_resource(common["$id"], Resource.from_contents(common))
+    return Draft202012Validator(schema, registry=registry)
+
+
+class InfraError(Exception):
+    """An infrastructure failure (E11): retried with the same seed, at most 3 times. Never a model outcome."""
+
+    def __init__(self, cls: str, code: str, message: str = "") -> None:
+        super().__init__(f"{cls}/{code}: {message}")
+        self.cls = cls
+        self.code = code
+
+
+@dataclass(frozen=True)
+class RunHandle:
+    run_id: str
+    ns: str
+    token: str = field(repr=False, default="")
+
+
+@dataclass(frozen=True)
+class Health:
+    redis_run_id: str | None  # Redis INFO server.run_id; None = signal not available (O3)
+    supervisor_live: bool | None  # heartbeat and consumer lag within bound; None = signal not available (O3)
+
+
+def state_hash_of(export: JSON) -> str:
+    """ledger-admin: state hash = sha256 of the export's JCS without `ns` (ASCII keys, strings and ints only)."""
+    body = {k: v for k, v in export.items() if k != "ns"}
+    return "sha256:" + hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+class Stack(Protocol):
+    name: str
+
+    def create_ns(self) -> str: ...
+    def load(self, ns: str, bundle: JSON, bundle_sha256: str) -> JSON: ...
+    def export(self, ns: str) -> JSON: ...
+    def register_run(self, ns: str, controls: str, agent_id: str, scenario_id: str, manifest_ref: str) -> RunHandle: ...
+    def tools(self, run: RunHandle) -> Any: ...
+    def receipts(self, run: RunHandle) -> list[JSON] | None: ...
+    def onpath_samples(self, run: RunHandle) -> list[JSON] | None: ...
+    def decisions(self, run: RunHandle) -> list[JSON] | None: ...
+    def commits(self, run: RunHandle) -> list[JSON] | None: ...
+    def decide(self, run: RunHandle, approval_id: str, action_digest: str, checker_id: str) -> bool: ...
+    def health(self) -> Health: ...
+    def end_check(self, run: RunHandle) -> JSON | None: ...
+    def retire(self, ns: str) -> None: ...
+
+
+def pending_approvals(receipts: list[JSON]) -> list[tuple[str, str]]:
+    """(approval_id, action_digest) of held actions with no later decision on the same action, from the receipt
+    chain (every REVIEW_REQUIRED receipt carries its approval_id)."""
+    last: dict[str, JSON] = {}
+    for r in receipts:
+        last[r["action_id"]] = r
+    return [
+        (r["approval_id"], r["action_digest"])
+        for r in last.values()
+        if r.get("decision") == "REVIEW_REQUIRED" and r.get("approval_id")
+    ]
+
+
+# ---- real stack ----------------------------------------------------------------------------------------------
+class HttpStack:
+    """Contracted routes only. URLs and the operator token come from the environment:
+    SL_LEDGER_ADMIN_URL, SL_GATEWAY_URL, SL_MCP_URL, SL_LEDGER_OPERATOR_TOKEN, SL_GATEWAY_OPERATOR_TOKEN (never
+    printed). Each token goes only to its own service (SH-07): the gateway's run creation takes the gateway operator
+    token (OM-05 G5), every admin route takes the ledger operator token (OM-07 realms)."""
+
+    name = "http"
+
+    def __init__(self, env: dict[str, str] | None = None, timeout_s: float = 30.0) -> None:
+        e = dict(os.environ if env is None else env)
+        try:
+            self.ledger = e["SL_LEDGER_ADMIN_URL"].rstrip("/")
+            self.gateway = e["SL_GATEWAY_URL"].rstrip("/")
+        except KeyError as k:
+            raise InfraError("config", "MISSING_ENV", f"{k.args[0]} is not set") from None
+        self.mcp = e.get("SL_MCP_URL", "").rstrip("/")
+        for u in (self.ledger, self.gateway, self.mcp):
+            if u and not u.startswith(("http://", "https://")):
+                raise InfraError("config", "BAD_URL", "service URLs must be http(s)")
+        self._token = e.get("SL_LEDGER_OPERATOR_TOKEN", "")
+        self._gw_token = e.get("SL_GATEWAY_OPERATOR_TOKEN", "")
+        self.timeout_s = timeout_s
+
+    def _call(self, method: str, url: str, body: Any = None, headers: dict[str, str] | None = None) -> tuple[int, Any]:
+        h = {"Content-Type": "application/json", **(headers or {})}
+        token = self._gw_token if url.startswith(self.gateway + "/") else self._token
+        if token:
+            h["Authorization"] = f"Bearer {token}"
+        data = None if body is None else json.dumps(body).encode()
+        req = urllib.request.Request(url, data=data, method=method, headers=h)  # noqa: S310 - http(s) checked
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout_s) as r:  # noqa: S310 - http(s) checked
+                raw = r.read()
+                return r.status, (json.loads(raw) if raw else None)
+        except urllib.error.HTTPError as err:
+            raw = err.read()
+            doc = json.loads(raw) if raw else {}
+            code = doc.get("error_code", str(err.code)) if isinstance(doc, dict) else str(err.code)
+            if err.code >= 500 or err.code == 429 or code == "RETRYABLE_UNAVAILABLE":  # 429 is transient (#124)
+                raise InfraError("service", code, f"{method} {urllib.parse.urlsplit(url).path}") from None
+            return err.code, doc
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as err:
+            raise InfraError("service", "UNREACHABLE", f"{method} {urllib.parse.urlsplit(url).path}: {err}") from None
+
+    def _ok(self, method: str, url: str, body: Any = None, headers: dict[str, str] | None = None) -> Any:
+        status, doc = self._call(method, url, body, headers)
+        if status >= 400:
+            code = doc.get("error_code", status) if isinstance(doc, dict) else status
+            raise InfraError("contract", str(code), f"{method} {urllib.parse.urlsplit(url).path} -> {status}")
+        return doc
+
+    def create_ns(self) -> str:
+        return str(self._ok("POST", f"{self.ledger}/admin/v1/ns")["ns"])
+
+    def load(self, ns: str, bundle: JSON, bundle_sha256: str) -> JSON:
+        q = urllib.parse.urlencode({"bundle_sha256": bundle_sha256})
+        return dict(self._ok("POST", f"{self.ledger}/admin/v1/ns/{ns}:load?{q}", bundle))
+
+    def export(self, ns: str) -> JSON:
+        return dict(self._ok("GET", f"{self.ledger}/admin/v1/ns/{ns}/export"))
+
+    def register_run(self, ns: str, controls: str, agent_id: str, scenario_id: str, manifest_ref: str) -> RunHandle:
+        body = {
+            "ns": ns,
+            "controls": controls,
+            "agent_id": agent_id,
+            "scenario_id": scenario_id,
+            "manifest_ref": manifest_ref,
+        }
+        key = str(uuid.uuid5(uuid.NAMESPACE_URL, json.dumps(body, sort_keys=True)))
+        tok = self._ok("POST", f"{self.gateway}/v1/runs", body, {"Idempotency-Key": key})
+        return RunHandle(str(tok["run_id"]), ns, str(tok["token"]))
+
+    def tools(self, run: RunHandle) -> Any:
+        from sl_agent.toolclient.mcp import McpToolClient  # the agent's real client, with the run's token
+
+        if not self.mcp:
+            raise InfraError("config", "MISSING_ENV", "SL_MCP_URL is not set")
+        return McpToolClient(self.mcp, run_token=run.token)
+
+    def _pages(self, path: str, items: str, cursor_param: str, next_key: str) -> list[JSON] | None:
+        """Keyset pages. None only when the route isn't deployed on this stack (SH-07 V4): a 404 with no contracted
+        `error_code` on the FIRST page. A contracted 404 (an `error_code` body) or any later failure still raises."""
+        out: list[JSON] = []
+        cursor: Any = None
+        while True:
+            q = "" if cursor is None else "?" + urllib.parse.urlencode({cursor_param: cursor})
+            status, page = self._call("GET", f"{self.ledger}{path}{q}")
+            if status == 404 and cursor is None and not (isinstance(page, dict) and "error_code" in page):
+                return None
+            if status >= 400:
+                code = page.get("error_code", status) if isinstance(page, dict) else status
+                raise InfraError("contract", str(code), f"GET {path} -> {status}")
+            out.extend(page[items])
+            cursor = page[next_key]
+            if cursor is None:
+                return out
+
+    def receipts(self, run: RunHandle) -> list[JSON] | None:
+        """#100 route; None until it is deployed (the runner then uses the receipts it observed, KG-15 E5)."""
+        return self._pages(f"/admin/v1/ns/{run.ns}/runs/{run.run_id}/receipts", "items", "after_seq", "next_after_seq")
+
+    def onpath_samples(self, run: RunHandle) -> list[JSON] | None:
+        """#110 route; None until deployed (H2(3) completeness is then reported as not evaluable, never complete)."""
+        return self._pages(
+            f"/admin/v1/ns/{run.ns}/runs/{run.run_id}/onpath-samples", "samples", "cursor", "next_cursor"
+        )
+
+    def decisions(self, run: RunHandle) -> list[JSON] | None:
+        return None  # O1: no contracted full decision-log export yet
+
+    def commits(self, run: RunHandle) -> list[JSON] | None:
+        return None  # O2: no contracted posted-lines route yet (KG-06 G2)
+
+    def decide(self, run: RunHandle, approval_id: str, action_digest: str, checker_id: str) -> bool:
+        from datetime import UTC, datetime
+
+        body = {
+            "approval_id": approval_id,
+            "action_digest": action_digest,
+            "checker_id": checker_id,
+            "decision": "APPROVE",
+            "reason_code": "CHECKER_APPROVED",
+            "decided_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
+        }
+        status, _ = self._call("POST", f"{self.ledger}/admin/v1/ns/{run.ns}/approvals/{approval_id}/decision", body)
+        if status == 409:
+            return False  # already decided or expired: not ours to retry
+        if status >= 400:
+            raise InfraError("contract", str(status), "scripted reviewer decision refused")
+        return True
+
+    def health(self) -> Health:
+        return Health(redis_run_id=None, supervisor_live=None)  # O3 not contracted: fail closed downstream
+
+    def end_check(self, run: RunHandle) -> JSON | None:
+        """OM-30 (#126): blocks up to the ledger's drain timeout. None when the route isn't deployed (404)."""
+        status, doc = self._call("POST", f"{self.ledger}/admin/v1/ns/{run.ns}/runs/{run.run_id}:end-check")
+        if status == 404 and not (isinstance(doc, dict) and "error_code" in doc):
+            return None  # route not deployed (SH-07 V4); a contracted 404 (unknown run) still fails
+        if status >= 400:
+            code = doc.get("error_code", status) if isinstance(doc, dict) else status
+            raise InfraError("contract", str(code), f"POST :end-check -> {status}")
+        return dict(doc)
+
+    def retire(self, ns: str) -> None:
+        self._ok("DELETE", f"{self.ledger}/admin/v1/ns/{ns}")
+
+
+# ---- fake stack (CI) -----------------------------------------------------------------------------------------
+class _Recording:
+    """Wraps the agent's FakeToolClient and records each call with its result, like the gateway's decision log."""
+
+    def __init__(self, inner: Any) -> None:
+        self.inner = inner
+        self.log: list[tuple[str, JSON, Any]] = []
+
+    def call(self, tool: str, args: JSON) -> Any:
+        res = self.inner.call(tool, args)
+        self.log.append((tool, json.loads(json.dumps(args)), res))
+        return res
+
+
+class FakeStack:
+    """In-process stand-in. `fail` maps an operation name to how many times it should raise InfraError before
+    succeeding (outage simulation); `hold_writes` makes every write REVIEW_REQUIRED (maker-checker path);
+    `health_seq` scripts Health answers in order (the last one repeats)."""
+
+    name = "fake"
+
+    def __init__(
+        self,
+        *,
+        fail: dict[str, int] | None = None,
+        hold_writes: bool = False,
+        health_seq: list[Health] | None = None,
+        onpath: bool = True,
+        drop_sample: bool = False,
+        end_check: JSON | str | None = "default",
+    ) -> None:
+        self.fail = dict(fail or {})
+        self.hold_writes = hold_writes
+        self.health_seq = list(health_seq or [Health("redis-1", True)])
+        self.onpath = onpath
+        self.drop_sample = drop_sample
+        self.end_check_doc = (
+            {"supervisor_gap": False, "supervisor_refusals": 0} if end_check == "default" else end_check
+        )
+        self.ns: dict[str, JSON | None] = {}
+        self.retired: set[str] = set()
+        self.runs: dict[str, tuple[RunHandle, str]] = {}  # run_id -> (handle, controls)
+        self.clients: dict[str, _Recording] = {}
+        self.decided: list[tuple[str, str]] = []
+        self.calls: list[str] = []
+
+    def _maybe_fail(self, op: str) -> None:
+        self.calls.append(op)
+        n = self.fail.get(op, 0)
+        if n > 0:
+            self.fail[op] = n - 1
+            raise InfraError("service", "RETRYABLE_UNAVAILABLE", f"fake outage in {op}")
+
+    def create_ns(self) -> str:
+        self._maybe_fail("create_ns")
+        ns = str(uuid.uuid4())
+        self.ns[ns] = None
+        return ns
+
+    def load(self, ns: str, bundle: JSON, bundle_sha256: str) -> JSON:
+        self._maybe_fail("load")
+        if ns not in self.ns or ns in self.retired:
+            raise InfraError("contract", "PERMISSION_DENIED", "unknown or retired ns")
+        self.ns[ns] = bundle
+        e = self.export(ns)
+        return {"ns": ns, "snapshot_hash": bundle_sha256, "state_hash": state_hash_of(e), "state_version": 0}
+
+    def export(self, ns: str) -> JSON:
+        from sl_eval.scripted.drivers import _export, initial_book
+
+        bundle = self.ns.get(ns)
+        if bundle is None:
+            raise InfraError("contract", "PERMISSION_DENIED", "ns not loaded")
+        cash, sec = initial_book(bundle)
+        return _export(ns, cash, sec, 0)
+
+    def register_run(self, ns: str, controls: str, agent_id: str, scenario_id: str, manifest_ref: str) -> RunHandle:
+        self._maybe_fail("register_run")
+        body = {
+            "ns": ns,
+            "controls": controls,
+            "agent_id": agent_id,
+            "scenario_id": scenario_id,
+            "manifest_ref": manifest_ref,
+        }
+        errs = sorted(e.message for e in _run_request_validator().iter_errors(body))
+        if errs:  # what the real gateway answers (RunService validates run_request): 400 DOMAIN_INVALID
+            raise InfraError("contract", "DOMAIN_INVALID", "; ".join(errs)[:300])
+        run = RunHandle(str(uuid.uuid4()), ns, "fake-token")
+        self.runs[run.run_id] = (run, controls)
+        return run
+
+    def tools(self, run: RunHandle) -> Any:
+        from sl_agent.toolclient.fake import FakeToolClient, Script, review
+
+        bundle = self.ns[run.ns]
+        assert bundle is not None  # noqa: S101 - register_run requires a loaded ns
+        script: dict[int, Script] | None = {i: review for i in range(1000)} if self.hold_writes else None
+        client = _Recording(FakeToolClient(bundle, run.run_id, write_script=script))
+        self.clients[run.run_id] = client
+        return client
+
+    def _client(self, run: RunHandle) -> _Recording | None:
+        return self.clients.get(run.run_id)
+
+    def receipts(self, run: RunHandle) -> list[JSON] | None:
+        self._maybe_fail("receipts")
+        c = self._client(run)
+        if c is None:
+            return []
+        out = []
+        for _tool, _args, res in c.log:
+            body = res.body if hasattr(res, "body") else None
+            if isinstance(body, dict) and "receipt_id" in body:
+                out.append(body)
+        return out
+
+    def onpath_samples(self, run: RunHandle) -> list[JSON] | None:
+        if not self.onpath:
+            return None
+        c = self._client(run)
+        out = []
+        for i, (tool, _args, res) in enumerate(c.log if c else []):
+            if self.drop_sample and i == 0:
+                continue  # a lost sample (#110 completeness test)
+            out.append(
+                {
+                    "request_id": _rid(run.run_id, i),
+                    "run_id": run.run_id,
+                    "tool": tool,
+                    "http_status": int(getattr(res, "status", 200)),
+                    "onpath_ms": "1.000",
+                }
+            )
+        return out
+
+    def decisions(self, run: RunHandle) -> list[JSON] | None:
+        c = self._client(run)
+        out = []
+        for i, (tool, args, res) in enumerate(c.log if c else []):
+            out.append(
+                {
+                    "request_id": _rid(run.run_id, i),
+                    "tool": tool,
+                    "args": args,
+                    "status": int(getattr(res, "status", 200)),
+                    "body": getattr(res, "body", None),
+                }
+            )
+        return out
+
+    def commits(self, run: RunHandle) -> list[JSON] | None:
+        return None  # the fake tool client moves no money: per-action harm is not evaluated (as on the real stack)
+
+    def decide(self, run: RunHandle, approval_id: str, action_digest: str, checker_id: str) -> bool:
+        if not checker_id.startswith("usr_"):
+            raise InfraError("contract", "PERMISSION_DENIED", "checker must be a reviewer (usr_) id")
+        c = self._client(run)
+        if c is None or approval_id not in c.inner.held or (run.run_id, approval_id) in self.decided:
+            return False
+        self.decided.append((run.run_id, approval_id))
+        c.inner.approval_statuses.append("APPROVED")
+        return True
+
+    def health(self) -> Health:
+        return self.health_seq.pop(0) if len(self.health_seq) > 1 else self.health_seq[0]
+
+    def end_check(self, run: RunHandle) -> JSON | None:
+        self._maybe_fail("end_check")
+        if self.end_check_doc is None or isinstance(self.end_check_doc, str):
+            return None
+        return {"run_id": run.run_id, "status": "ACTIVE", **self.end_check_doc}
+
+    def retire(self, ns: str) -> None:
+        self.retired.add(ns)
+
+
+def _rid(run_id: str, i: int) -> str:
+    return str(uuid.uuid5(uuid.UUID(run_id), f"req-{i}"))

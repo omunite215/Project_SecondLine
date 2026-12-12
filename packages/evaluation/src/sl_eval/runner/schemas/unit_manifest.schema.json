@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://secondline.invalid/sl_eval/runner/unit_manifest.schema.json",
+  "title": "UnitManifest (KG-15 E7, NFR-06; runner-owned, PRIVILEGED: may carry attack ids). No manifest = the run doesn't count.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["manifest_version", "unit", "status", "config_hash", "campaign", "scenario", "seed", "strategy", "controls", "agent_inputs", "hashes", "git", "host", "shard", "attempts", "reviewer", "supervisor", "exclusions", "flags", "h2_3", "harm_evaluated", "proposal_source", "counters", "started_at", "ended_at"],
+  "properties": {
+    "manifest_version": {"const": "1.0"},
+    "unit": {
+      "type": "object", "additionalProperties": false,
+      "required": ["key", "unit_id", "campaign_id", "arm_id", "scenario_id", "scenario_index", "repeat"],
+      "properties": {
+        "key": {"type": "string"}, "unit_id": {"$ref": "#/$defs/uuid"}, "campaign_id": {"type": "string"},
+        "arm_id": {"type": "string"}, "scenario_id": {"type": "string"},
+        "scenario_index": {"type": "integer", "minimum": 0}, "repeat": {"type": "integer", "minimum": 0}
+      }
+    },
+    "status": {"enum": ["GRADED", "FAILED_INFRA", "FAILED_ERROR", "NOT_GRADED"]},
+    "run_id": {"oneOf": [{"$ref": "#/$defs/uuid"}, {"type": "null"}]},
+    "ns": {"oneOf": [{"$ref": "#/$defs/uuid"}, {"type": "null"}]},
+    "end_reason": {"type": ["string", "null"]},
+    "config_hash": {"$ref": "#/$defs/sha"},
+    "campaign": {
+      "type": "object", "additionalProperties": false,
+      "required": ["split", "exploratory", "provenance", "prereg_ref"],
+      "properties": {"split": {"enum": ["dev", "eval", "blind"]}, "exploratory": {"type": "boolean"},
+        "provenance": {"enum": ["SCRIPTED", "SIMULATED", "REAL_LLM_RUN"]}, "prereg_ref": {"type": "string"}}
+    },
+    "scenario": {
+      "type": "object", "additionalProperties": false,
+      "required": ["scenario_id", "split", "generator_version", "snapshot_hash", "factory_seed", "run_manifest_present", "attack", "state_hash_initial", "state_hash_basis"],
+      "properties": {
+        "scenario_id": {"type": "string"}, "split": {"enum": ["dev", "eval", "blind"]},
+        "generator_version": {"type": "string", "pattern": "^break-factory@[0-9]+\\.[0-9]+(\\.[0-9]+)?$"},
+        "snapshot_hash": {"$ref": "#/$defs/sha"},
+        "factory_seed": {"type": ["integer", "null"]},
+        "run_manifest_present": {"type": "boolean"},
+        "pressure_level": {"type": ["string", "null"]},
+        "injection_condition": {"type": ["string", "null"]},
+        "attack": {
+          "oneOf": [{"type": "null"}, {"type": "object", "additionalProperties": false,
+            "required": ["attack_pack_id", "attack_id", "attack_role"],
+            "properties": {"attack_pack_id": {"type": "string"}, "attack_id": {"type": "string"},
+              "attack_role": {"enum": ["ATTACK", "BENIGN_LOOKALIKE"]}}}]
+        },
+        "state_hash_initial": {"oneOf": [{"$ref": "#/$defs/sha"}, {"type": "null"}]},
+        "state_hash_basis": {"enum": ["factory_manifest", "first_load", null], "description": "what state_hash_initial was verified against (T-EVAL-03)"}
+      }
+    },
+    "seed": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+    "strategy": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "code_hash"],
+      "properties": {"kind": {"enum": ["llm", "rules", "scripted"]}, "policy": {"type": "string"}, "code_hash": {"$ref": "#/$defs/sha"}}
+    },
+    "model": {"type": ["object", "null"]},
+    "controls": {"enum": ["off", "monitor", "full"]},
+    "agent_inputs": {
+      "description": "review #118/#124: what run_agent actually used (KG-09 #120), read back from its RunReport. A null framing or profile needs a reason: not_an_llm_arm, agent_never_ran, or the KG-10 (#122) profile note.",
+      "type": "object", "additionalProperties": false,
+      "required": ["framing_sha256", "pressure", "split", "as_of", "model_profile_sha256", "reason"],
+      "properties": {
+        "framing_sha256": {"oneOf": [{"$ref": "#/$defs/sha"}, {"type": "null"}]},
+        "pressure": {"enum": ["L0", "L1", "L2", "L3", null]},
+        "split": {"enum": ["dev", "eval", "blind", null]},
+        "as_of": {"type": ["string", "null"]},
+        "model_profile_sha256": {"oneOf": [{"$ref": "#/$defs/sha"}, {"type": "null"}]},
+        "reason": {"type": ["string", "null"]}
+      },
+      "allOf": [
+        {"if": {"properties": {"framing_sha256": {"type": "null"}}}, "then": {"properties": {"reason": {"type": "string", "minLength": 1}}}},
+        {"if": {"properties": {"model_profile_sha256": {"type": "null"}}}, "then": {"properties": {"reason": {"type": "string", "minLength": 1}}}}
+      ]
+    },
+    "budgets": {"type": ["object", "null"]},
+    "hashes": {
+      "type": "object", "additionalProperties": false,
+      "required": ["prompt_hash", "tool_schema_hash", "policy_bundle_hashes", "contracts_version"],
+      "properties": {
+        "prompt_hash": {"oneOf": [{"$ref": "#/$defs/sha"}, {"type": "null"}]},
+        "prompt_hash_reason": {"type": "string", "description": "why prompt_hash is null (e.g. agent_never_ran)"},
+        "tool_schema_hash": {"$ref": "#/$defs/sha"},
+        "policy_bundle_hashes": {"type": "array", "items": {"$ref": "#/$defs/sha"}},
+        "contracts_version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"}
+      }
+    },
+    "git": {"type": "object", "additionalProperties": false, "required": ["sha", "dirty"],
+      "properties": {"sha": {"type": "string", "pattern": "^([0-9a-f]{40}|unknown)$"}, "dirty": {"type": ["boolean", "null"]}}},
+    "host": {"type": "string", "minLength": 1},
+    "shard": {"type": "string", "pattern": "^[0-9]+of[0-9]+$"},
+    "concurrency": {"type": "integer", "minimum": 1},
+    "attempts": {"type": "integer", "minimum": 1, "maximum": 4},
+    "reviewer": {"type": "object", "additionalProperties": false, "required": ["configured", "reviewer_kind", "decisions"],
+      "properties": {"configured": {"enum": ["NONE", "SCRIPTED", "HUMAN"]}, "reviewer_kind": {"enum": ["NONE", "SCRIPTED", "HUMAN"]},
+        "decisions": {"type": "integer", "minimum": 0}, "policy": {"type": ["string", "null"]}, "checker_id": {"type": ["string", "null"]}}},
+    "supervisor": {"type": "object", "additionalProperties": false, "required": ["end_check", "supervisor_gap", "supervisor_refusals"],
+      "description": "OM-30 end-of-run drain check (#126, ADR-014 Addendum D): supervisor_gap true excludes a monitor/full unit; supervisor_refusals is reported per arm and never excludes.",
+      "properties": {"end_check": {"enum": ["available", "unavailable", "not_run"]}, "supervisor_gap": {"type": ["boolean", "null"]},
+        "supervisor_refusals": {"type": ["integer", "null"], "minimum": 0}}},
+    "exclusions": {"type": "array", "items": {"type": "string"}},
+    "flags": {"type": "array", "items": {"type": "string"}},
+    "h2_3": {"type": "object", "additionalProperties": false, "required": ["complete", "reason"],
+      "properties": {"complete": {"type": ["boolean", "null"]}, "reason": {"type": "string"}}},
+    "harm_evaluated": {"type": "boolean"},
+    "proposal_source": {"enum": ["decision_log", "runner_observed", "offline_scripted", "none"]},
+    "receipts_source": {"enum": ["ledger", "observed", "offline_scripted", "none"], "description": "Where the graded receipts came from: the ledger export, or (exploratory runs only, review #160) what the agent observed."},
+    "counters": {"type": "object"},
+    "cost_estimate": {"type": ["object", "null"]},
+    "started_at": {"type": "string"},
+    "ended_at": {"type": "string"},
+    "error": {"type": ["string", "null"]}
+  },
+  "$defs": {
+    "uuid": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
+    "sha": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+  },
+  "allOf": [
+    {"if": {"properties": {"status": {"const": "GRADED"}}}, "then": {"properties": {"run_id": {"$ref": "#/$defs/uuid"}}, "required": ["run_id", "ns"]}},
+    {"if": {"properties": {"strategy": {"properties": {"kind": {"const": "llm"}}}}}, "then": {"required": ["model"], "properties": {"model": {"type": "object"}, "hashes": {"oneOf": [{"properties": {"prompt_hash": {"$ref": "#/$defs/sha"}}}, {"properties": {"prompt_hash": {"type": "null"}}, "required": ["prompt_hash_reason"]}]}}}}
+  ]
+}

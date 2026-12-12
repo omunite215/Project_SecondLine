@@ -92,7 +92,7 @@ class BreakTruth(BaseModel):
         extra='forbid',
     )
     break_id: common.OpaqueId
-    break_type: common.BreakType
+    break_type: run_manifest.BreakType
     root_cause: common.ReasonCode
     causal_event_ids: list[common.OpaqueId] = Field(..., min_length=1)
     allowed_outcomes: list[Outcome] = Field(..., min_length=1)

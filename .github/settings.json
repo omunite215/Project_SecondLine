@@ -47,7 +47,8 @@
             {"context": "java", "integration_id": 15368},
             {"context": "stack", "integration_id": 15368},
             {"context": "python", "integration_id": 15368},
-            {"context": "policy", "integration_id": 15368}
+            {"context": "policy", "integration_id": 15368},
+            {"context": "console", "integration_id": 15368}
           ]
         }}
       ]

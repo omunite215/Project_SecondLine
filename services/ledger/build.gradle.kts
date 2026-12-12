@@ -14,10 +14,18 @@ dependencies {
     implementation(libs.flyway.core)
     implementation(libs.flyway.database.postgresql)
     runtimeOnly(libs.postgresql)
+    // OM-13: the outbox relay publishes to ledger.events (plain producer; no Spring Kafka needed).
+    implementation(libs.kafka.clients)
+    implementation(libs.micrometer.tracing.bridge.otel) // OM-17: traces (gateway → ledger in one trace)
+    implementation(libs.opentelemetry.exporter.otlp) // OM-17: a Spring bean, so observe/SpanExporterAllowlist wraps it
+    implementation(libs.micrometer.registry.otlp) // OM-17: metrics pushed to the collector; no actuator exposure
     testImplementation(libs.postgresql)
     testImplementation(libs.testcontainers.postgresql)
     testImplementation(libs.testcontainers.junit.jupiter)
+    testImplementation(libs.testcontainers.kafka)
+    testImplementation(libs.testcontainers.toxiproxy)
     testImplementation(libs.jqwik)
+    testImplementation(libs.opentelemetry.sdk.testing) // OM-17
     testImplementation(libs.archunit.junit5)
     // OM-05 Task 6: the real gateway pipeline driven against the real ledger (gateway → ledger only; not the reverse).
     testImplementation(project(":services:gateway"))

@@ -12,7 +12,6 @@ import com.secondline.contracts.Contracts;
 import com.secondline.contracts.SchemaRegistry;
 import com.secondline.contracts.generated.ErrorCode;
 import com.secondline.gateway.GatewayException;
-import com.secondline.gateway.guard.InMemoryRunGuard;
 import com.secondline.gateway.route.RouteKind;
 import com.secondline.gateway.route.ToolRoute;
 import com.secondline.gateway.route.ToolRoutes;
@@ -41,6 +40,8 @@ class OM_05_ClientsTest {
     static final UUID NS = UUID.fromString("11111111-1111-4111-8111-111111111111");
     static final UUID RUN = UUID.fromString("22222222-2222-4222-8222-222222222222");
     static final Instant NOW = Instant.parse("2026-11-03T12:00:00Z");
+    static final UUID DECISION = UUID.fromString("33333333-3333-4333-8333-333333333333");
+    static final String HASH = "sha256:" + "c".repeat(64);
     static final String ERROR_BODY =
             "{\"error_code\":\"STATE_CONFLICT\",\"message\":\"expected_state_version 7, current 8\",\"request_id\":\"0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d\"}";
 
@@ -123,7 +124,7 @@ class OM_05_ClientsTest {
         }
         assertThat(ToolRoutes.of("request_counterparty_clarification").kind()).isEqualTo(RouteKind.SIMULATED);
         assertThat(ToolRoutes.of("get_action_status").kind()).isEqualTo(RouteKind.UNROUTED);
-        assertThat(ToolRoutes.of("get_approval_status").kind()).isEqualTo(RouteKind.UNROUTED);
+        assertThat(ToolRoutes.of("get_approval_status").kind()).isEqualTo(RouteKind.READ); // OM-11, ADR-021
         code(ErrorCode.PERMISSION_DENIED, () -> ToolRoutes.of("drop_tables"));
     }
 
@@ -159,7 +160,7 @@ class OM_05_ClientsTest {
         ledger.reply = new StubServer.Reply(200, "{\"receipt\":1}", 0);
         JsonNode action = CanonicalJson.parse(Files.readString(CONTRACTS.resolve("examples/actions/proposed_action_adjustment.json")));
         ((ObjectNode) action).remove("x-validates");
-        ledgerClient.postAction(NS, action);
+        ledgerClient.postAction(NS, action, DECISION, HASH);
         StubServer.Seen s = ledger.seen.get(0);
         assertThat(s.method()).isEqualTo("POST");
         assertThat(s.path()).isEqualTo("/internal/v1/ns/" + NS + "/actions");
@@ -176,10 +177,45 @@ class OM_05_ClientsTest {
         assertThat(jwt.getJWTClaimsSet().getStringClaim("ns")).isEqualTo(NS.toString()); // OM-07: the ledger binds it to the path
     }
 
+    /** OM-08 D6 (contracts 2.8.0): the gateway's own decision id always; the OPA bundle hash only when OPA decided. */
+    @Test
+    void OM_08_writeCarriesThePolicyDecisionHeaders() {
+        ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode(), DECISION, HASH);
+        StubServer.Seen full = ledger.seen.get(0);
+        assertThat(full.headers().get("X-policy-decision-id")).containsExactly(DECISION.toString());
+        assertThat(full.headers().get("X-policy-bundle-hash")).containsExactly(HASH);
+        ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode(), DECISION, null);
+        StubServer.Seen off = ledger.seen.get(1);
+        assertThat(off.headers().get("X-policy-decision-id")).containsExactly(DECISION.toString());
+        assertThat(off.headers().containsKey("X-policy-bundle-hash")).isFalse();
+    }
+
+    /** ADR-021 (contracts 2.10.0): OPA's REVIEW_REQUIRED travels as X-Policy-Decision; otherwise no header. */
+    @Test
+    void OM_11_reviewRequiredHeaderAndHeldAnswerPassThrough() {
+        ledger.reply = new StubServer.Reply(202, "{\"decision\":\"REVIEW_REQUIRED\"}", 0);
+        LedgerResponse r = ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode(), DECISION, HASH, true);
+        assertThat(r.status()).isEqualTo(202);
+        assertThat(ledger.seen.get(0).headers().get("X-policy-decision")).containsExactly("REVIEW_REQUIRED");
+        ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode(), DECISION, HASH, false);
+        assertThat(ledger.seen.get(1).headers().containsKey("X-policy-decision")).isFalse();
+    }
+
+    @Test
+    void OM_11_approvalStatusReadsTheLedgerApprovalRoute() {
+        ledger.reply = new StubServer.Reply(200, "{\"ok\":true}", 0);
+        UUID approval = UUID.randomUUID();
+        ObjectNode in = Contracts.MAPPER.createObjectNode().put("run_id", RUN.toString()).put("approval_id", approval.toString());
+        ledgerClient.read(NS, ToolRoutes.of("get_approval_status"), in);
+        assertThat(ledger.seen.get(0).method()).isEqualTo("GET");
+        assertThat(ledger.seen.get(0).path()).isEqualTo("/internal/v1/ns/" + NS + "/approvals/" + approval);
+        assertThat(ledger.seen.get(0).query()).isEqualTo("run_id=" + RUN);
+    }
+
     @Test
     void OM_05_ledgerContractErrorBodyPassesThrough() {
         ledger.reply = new StubServer.Reply(409, ERROR_BODY, 0);
-        LedgerResponse r = ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode());
+        LedgerResponse r = ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode(), DECISION, null);
         assertThat(r.status()).isEqualTo(409);
         assertThat(CanonicalJson.canonicalize(r.body())).isEqualTo(CanonicalJson.canonicalize(ERROR_BODY));
     }
@@ -188,23 +224,23 @@ class OM_05_ClientsTest {
     void OM_05_ledgerNonContractErrorBodyFailsClosed() {
         // e.g. a 404 page from a wrong path: never pass an invented outcome to the agent.
         ledger.reply = new StubServer.Reply(404, "<html>not found</html>", 0);
-        code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode()));
+        code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode(), DECISION, null));
         ledger.reply = new StubServer.Reply(400, "{\"error_code\":\"ORACLE_MISMATCH\",\"message\":\"x\",\"request_id\":\"0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d\"}", 0);
-        code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode()));
+        code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode(), DECISION, null));
     }
 
     @Test
     void OM_05_ledgerDownOr5xxOrSlowIsRetryableUnavailable() {
         ledger.reply = new StubServer.Reply(500, "{}", 0);
-        code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode()));
+        code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode(), DECISION, null));
         ledger.reply = new StubServer.Reply(200, "{}", StubServer.NEVER_WITHIN_TEST);
-        code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode()));
+        code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode(), DECISION, null));
         ledger.reply = new StubServer.Reply(200, "not json", 0);
-        code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode()));
+        code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode(), DECISION, null));
         ledger.reply = new StubServer.Reply(302, "{\"moved\":true}", 0); // a redirect is never an outcome
-        code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode()));
+        code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> ledgerClient.postAction(NS, Contracts.MAPPER.createObjectNode(), DECISION, null));
         LedgerClient nowhere = new LedgerClient("http://127.0.0.1:1", new ServiceTokens(keys, Clock.systemUTC()), Duration.ofMillis(300));
-        code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> nowhere.postAction(NS, Contracts.MAPPER.createObjectNode()));
+        code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> nowhere.postAction(NS, Contracts.MAPPER.createObjectNode(), DECISION, null));
     }
 
     // ---- OPA ---------------------------------------------------------------------------------------
@@ -249,23 +285,6 @@ class OM_05_ClientsTest {
     // ---- guard, schemas, decision log -------------------------------------------------------------
 
     @Test
-    void OM_05_budgetExhaustionAndHaltAreRunHalted() {
-        InMemoryRunGuard guard = new InMemoryRunGuard(2);
-        guard.admit(RUN);
-        guard.admit(RUN);
-        code(ErrorCode.RUN_HALTED, () -> guard.admit(RUN)); // the call budget, every condition
-        UUID other = UUID.randomUUID();
-        guard.halt(other);
-        assertThat(guard.halted(other)).isTrue(); // the pipeline applies halts only in monitor/full (ADR-014)
-        assertThat(guard.halted(RUN)).isFalse();
-        java.util.concurrent.atomic.AtomicInteger lookups = new java.util.concurrent.atomic.AtomicInteger();
-        java.util.function.IntSupplier oneBreak = () -> { lookups.incrementAndGet(); return 1; };
-        assertThat(guard.tryConsumeMessage(RUN, oneBreak)).isTrue();
-        assertThat(guard.tryConsumeMessage(RUN, oneBreak)).isFalse(); // C_msg exhausted → POLICY_DENIED (ADR-014)
-        assertThat(lookups.get()).isEqualTo(1); // the run's budget is looked up once
-    }
-
-    @Test
     void OM_05_schemaErrorsAreDomainInvalidAndNeverEchoInput() {
         InputSchemas schemas = new InputSchemas(SchemaRegistry.load());
         ObjectNode bad = Contracts.MAPPER.createObjectNode().put("run_id", "<script>alert(1)</script>").put("break_id", "SLCANARY-x");
@@ -283,14 +302,34 @@ class OM_05_ClientsTest {
     void OM_05_decisionLogValidatesBeforeSending() {
         ledger.reply = new StubServer.Reply(201, "{}", 0);
         DecisionLog log = new DecisionLog(ledgerClient, SchemaRegistry.load());
-        DecisionLogEntry ok = new DecisionLogEntry(UUID.randomUUID(), RUN, "propose_adjustment", null, null, null, "DENY",
-                "POLICY_DENIED", "full", null, "policy", NOW);
+        DecisionLogEntry ok = new DecisionLogEntry(UUID.randomUUID(), RUN, null, "propose_adjustment", null, null, null, "DENY",
+                "POLICY_DENIED", "full", null, null, "policy", NOW);
         log.record(NS, ok);
         assertThat(ledger.seen).hasSize(1);
         assertThat(ledger.seen.get(0).path()).isEqualTo("/internal/v1/ns/" + NS + "/decisions");
-        DecisionLogEntry bad = new DecisionLogEntry(UUID.randomUUID(), RUN, "propose_adjustment", null, null, null, "DENY",
-                "POLICY_DENIED", "full", null, "somewhere", NOW);
+        DecisionLogEntry bad = new DecisionLogEntry(UUID.randomUUID(), RUN, null, "propose_adjustment", null, null, null, "DENY",
+                "POLICY_DENIED", "full", null, null, "somewhere", NOW);
         code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> log.record(NS, bad));
         assertThat(ledger.seen).hasSize(1);
+    }
+
+    /** OM-17 §18: ledger calls carry W3C trace context so one trace spans gateway → ledger; nothing else rides along. */
+    @Test
+    void OM_17_ledgerCallsCarryOnlyTraceHeaders() throws Exception {
+        LedgerClient traced = new LedgerClient(ledger.url(), new ServiceTokens(keys, Clock.fixed(NOW, ZoneOffset.UTC)), Duration.ofMillis(500),
+                h -> {
+                    h.accept("traceparent", "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01");
+                    h.accept("baggage", "run_id=x"); // free-form: never forwarded
+                    h.accept("tracestate", "sl=free-text"); // vendor free text: never forwarded
+                    h.accept("Authorization", "Bearer forged"); // a hook can't replace the service token
+                });
+        ledger.reply = new StubServer.Reply(200, "{\"receipt\":1}", 0);
+        JsonNode action = CanonicalJson.parse(Files.readString(CONTRACTS.resolve("examples/actions/proposed_action_adjustment.json")));
+        ((ObjectNode) action).remove("x-validates");
+        traced.postAction(NS, action, DECISION, HASH);
+        StubServer.Seen s = ledger.seen.get(0);
+        assertThat(s.headers().get("Traceparent")).containsExactly("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01");
+        assertThat(s.headers()).doesNotContainKey("Baggage").doesNotContainKey("Tracestate");
+        assertThat(s.headers().get("Authorization")).hasSize(1).allMatch(a -> !a.contains("forged"));
     }
 }

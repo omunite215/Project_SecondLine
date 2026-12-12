@@ -37,8 +37,14 @@ TRUTH_KEYS = (
 # with a prefix or suffix (`root_cause_label`, `rootCause`, `x-truth-ref`; review #128). Words may be joined by `_`,
 # `-` or nothing, not by spaces, so prose like "root cause analysis" in limitations.md is allowed. A false positive
 # refuses the export, which is the safe side; a miss would ship truth to the console (golden rule 4).
+# `explanation` is a truth key too (truth-isolation.md), but a common English word: match it only as a JSON key
+# ("explanation":) or a YAML key at line start (explanation:), never in prose (review #128 follow-up).
+KEY_ONLY_TRUTH_KEYS = ("explanation",)
 _LEAK = re.compile(
-    rb"SLCANARY-|" + b"|".join(rb"[_-]?".join(w.encode() for w in k.split("_")) for k in TRUTH_KEYS), re.IGNORECASE
+    rb"SLCANARY-|"
+    + b"|".join(rb"[_-]?".join(w.encode() for w in k.split("_")) for k in TRUTH_KEYS)
+    + b"".join(rb'|"' + k.encode() + rb'"\s*:|(?m:^[ \t]*' + k.encode() + rb"[ \t]*:)" for k in KEY_ONLY_TRUTH_KEYS),
+    re.IGNORECASE,
 )
 
 

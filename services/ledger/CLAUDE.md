@@ -1,7 +1,7 @@
 # services/ledger — financial authority (owner: Om)
 Spring Boot · Java 21 · PostgreSQL 17 via Flyway · Testcontainers. The ONLY component that mutates financial state (ADR-002).
 
-## Layout (keep updated — part of DoD). Built = OM-03 + OM-04 + OM-07; the rest is planned.
+## Layout (keep updated — part of DoD). Built = OM-03 + OM-04 + OM-07 + OM-08 + OM-09 + OM-11 + OM-13 + OM-14 + OM-17 + OM-20 + OM-30 (+ OM-12 runs/); the rest is planned.
 ```text
 com.secondline.ledger
   LedgerException  typed failure (contracts ErrorCode; grader-only codes refused); nothing was written
@@ -12,32 +12,82 @@ com.secondline.ledger
   positions/     PositionProjection: from securities_lines only; stored == recompute         [built]
   ns/            NamespaceRepository: EMPTY → LOADED → RETIRED, bumpVersion, requireLoaded  [built]
   load/          BundleGuard (truth keys, canaries, B1–B8 labels, schema, refs; pure) ·
-                 WorldBundleLoader (one tx, idempotent by bundle hash) · TruthKeys          [built]
+                 WorldBundleLoader (one tx, idempotent by bundle hash) · TruthKeys (digests  [built]
+                 from contracts-java; no truth schema on the classpath, OM-28)
   export/        NamespaceExporter (ns_export, schema-checked) · StateHash (JCS without ns)  [built]
   read/          ReadService + ReadController: the 11 §10 read tools, as-of versions        [built]
   admin/         AdminController: create / :load / export / state-hash / retire / runs      [built]
   web/           ErrorAdvice: every error is a contracts error_response                    [built]
-  verify/        pre-commit validators, one per action type (§8 step 5)
-  approvals/     maker-checker bound to ActionDigest (ADR-011)
-  idempotency/   UNIQUE(actor_scope, operation_type, key) + payload digest
-  outbox/ receipts/   same-transaction outbox; per-run receipt hash chain
+  runs/          RunState (durable run control: status / halt / history_incomplete,      [built]
+                 requireActive for OM-08's commit) · RunController (GET, :halt, :history-incomplete) — OM-12
+  actions/       OM-08 write path. ActionController (POST /internal/v1/ns/{ns}/actions, X-Policy-Decision-Id /
+                 X-Policy-Bundle-Hash) → ActionExecutor (ONE transaction: binding, run FOR SHARE, break FOR UPDATE,
+                 full-only I7/I6/I3/type validator/approval, handler, versions, receipt, outbox) · validators:
+                 Evidence, Adjustment (B3 nets the break's trades (booked gross HALF_EVEN to minor units), each confirm price within ½ tick of the booked price; FX needs no trade_id, OM-31), Classify, BookingCorrection (quantity 0 = proven B5 duplicate only, OM-31), CorporateAction, CauseRules · handlers:
+                 StatusOnly (CLASSIFY/ESCALATE), Adjustment, BookingCorrection (reverse + rebook), CorporateAction
+                 (reverse earlier CA entries, S100/S200 × ratio vs S900, whole shares only) · ReceiptWriter (unsigned
+                 per-run chain; evidence_validation NOT_CHECKED outside full) · JdbcOutboxWriter (one event_type per
+                 action, D7(b)) · JdbcIdempotencyGuard (OM-09: full only, replay before the final-status/I7
+                 checks; READ COMMITTED + break FOR UPDATE + PK, ADR-019 Addendum B) · Approvals port (OM-11): last full-only
+                 check; X-Policy-Decision: REVIEW_REQUIRED → 202 hold          [built, OM-08 OM-09 OM-11]
+  approvals/     JdbcApprovals + ApprovalController (OM-11, ADR-021): hold = request row + REVIEW_REQUIRED receipt (202),
+                 30 min expiry (PLANNED, SH-10), decision via admin realm = SCRIPTED reviewer, only with
+                 `ledger.approvals.scripted-checker.enabled` (env LEDGER_APPROVALS_SCRIPTED_CHECKER_ENABLED, default false;
+                 a harness/demo that approves must set it), checker usr_ only (service + DB CHECK), checker_kind
+                 HUMAN|SCRIPTED stored per decision and never agent-visible (ADR-014 Addendum C); same digest, single use,
+                 GET …/approvals/{id}?run_id= status; the EXECUTED receipt names the approval                  [built]
+  onpath/        OnPathSampleController (OM-17, SH-06 h): POST /internal/v1/ns/{ns}/onpath-samples (gateway realm,
+                 schema-checked, run must exist, idempotent by request_id; append-only V014) · admin keyset reader
+                 GET /admin/v1/ns/{ns}/runs/{run_id}/onpath-samples (at, request_id). Not in ns_export / state hash [built]
+  outbox/        OM-13 relay (ADR-004, T-SWE-03): OutboxRelay.drainOnce = one tx: advisory leader lock → oldest
+                 unpublished FOR UPDATE (not SKIP LOCKED: order) → publish (broker ack) → stamp published_at; a failed
+                 publish stops the batch (order) + backoff, ERROR after 5 on one seq, never skipped; ≤ 20 s per drain; a crash republishes (at-least-once, dedupe by event_id). KafkaOutboxPublisher:
+                 ledger.events, key ns:aggregate_id (per-break order, review #99), value envelope JCS (no ns: spec §12), headers sl-ns (the ns) / sl-event-type;
+                 each row is schema-checked (and aggregate_id = envelope's) before sending, a bad row stalls (never skipped), aborts
+                 count toward STUCK; a dead producer is dropped and rebuilt lazily on the next publish. OutboxConfig only when
+                 LEDGER_KAFKA_BOOTSTRAP is set; OutboxMetrics always (backlog / oldest_unpublished_age / publish_failures) [built]
+  receipts/      OM-14 (ADR-018 + Addendum A): ReceiptSigner (Ed25519 JWK, kid sl-receipt-<env>-v<N>, -test- only when
+                 allowed; SL_RECEIPT_SIGNING_JWK_PATH unset = no start) · CheckpointWriter (signed {count, last_receipt_hash},
+                 every 50 in the commit tx + POST /admin/v1/ns/{ns}/runs/{run_id}:checkpoint (run end: PLANNED until KG-15 calls it); anchor file after commit to
+                 SL_RECEIPT_ANCHOR_DIR) · ReceiptPolicy (sign-each off by default). actions/ReceiptWriter issues EXECUTED,
+                 REVIEW_REQUIRED and DENY (ledger refusals: own tx after rollback; gateway denials: with the decision-log
+                 row when it carries action_digest; one rule, ReceiptWriter.NO_RECEIPT = PERMISSION_DENIED / RETRYABLE_UNAVAILABLE get
+                 none) · ReceiptExportController (review #100): GET …/runs/{run_id}/receipts?after_seq=&limit= (keyset on seq,
+                 1..500, default 200, from GENESIS) + GET …/checkpoints; RunScope = the shared uuid / loaded ns / registered run check [built]
+  observe/       OM-17: FilteringSpanExporter + SpanExporterAllowlist (the gateway's rules + tx_id/decision; parity test) ·
+                 LedgerMetrics gauges ledger.approvals.pending / ledger.runs.halted · ActionController tags the server span
+                 run_id / action_id / tx_id / decision. OTLP export only with SL_OTLP_ENABLED=true                [built]
+  supervisor/    OM-30 (ADR-014 Addendum D): SupervisorHealth (cached reading HEALTHY / UNHEALTHY / NOT_CONFIGURED) ·
+                 KafkaSupervisorWatch (AdminClient, group sl-supervisor on ledger.events: live member + lag ≤ max-lag, stale
+                 reading = UNHEALTHY; gauges ledger.supervisor.live / .lag) · SupervisorConfig (watch only with the Kafka
+                 bootstrap, else NOT_CONFIGURED). ActionExecutor: monitor/full + UNHEALTHY → RETRYABLE_UNAVAILABLE, no
+                 receipt, agent_runs.supervisor_refusals += 1 (own statement); NOT_CONFIGURED → commit + supervisor_gap;
+                 off → no gate · SupervisorDrain (watch: group committed ≥ end offsets within a timeout) used by
+                 runs/RunEndCheck + RunEndController POST /admin/v1/ns/{ns}/runs/{run}:end-check (review #126) [built]
+  review/        OM-20 (ADR-022 PROPOSED): ReviewUsers (infra/review/users.json, synthetic) · ReviewTokens (ephemeral EdDSA,
+                 typ sl-review+jwt, 1 h) · ReviewController (login with LEDGER_REVIEW_LOGIN_SECRET; keyset pages of runs /
+                 receipts / decisions / breaks / approvals; checker-only decision with checker_id = reviewer) · ReviewEvents
+                 (SSE: receipts + decisions, replay then live, 250 ms poll, Last-Event-ID resume, ≤ 20 streams)    [built]
   security/      LedgerSecurityConfig: one filter chain per realm, default deny, every refusal 403
                  PERMISSION_DENIED · /internal/** gateway service JWT (ServiceTokenVerifier: EdDSA, kid of
                  GatewayTrust = PUBLIC half of the gateway's service key, typ sl-svc+jwt, iss/sub/aud, 30 s skew,
                  ≤ 5 min life, ns claim == path ns) · /admin/** OperatorCredential (LEDGER_OPERATOR_TOKEN, ≥ 32,
                  constant time) + gateway JWT on POST /admin/v1/runs for its own ns · health open · /review/**
-                 (OM-20) and the rest closed. Unset key/token = no start (not in profile migrate)        [built]
+                 reviewer tokens (ReviewRealmFilter, OM-20) · the rest closed. Unset key/token = no start (not in profile migrate)        [built]
 resources/db/migration/   V###__*.sql (.claude/rules/migrations.md)
   V001 namespaces · V002 domains + reference data · V003 operational records · V004 two ledgers,
   deferred balance triggers (P0002 cash / P0003 securities), immutability triggers (P0001), positions ·
   V005 ns lifecycle + write-once snapshot, committed_version stamped by trigger, refs, evidence/break
-  columns, agent_runs, canary CHECKs
+  columns, agent_runs, canary CHECKs · V006 policy_decisions · V007 agent_runs run control (one-way trigger) · V008 outbox_events, receipts (chain), break
+  transitions forward-only, write-once namespaces.scenario_id · V009 idempotency_records (append-only) · V010 approval_requests / _decisions / _consumptions
+  (immutable; checker ≠ maker trigger), receipts.decision + unique EXECUTED receipt per action_id · V011 partial
+  index on pending outbox rows (OM-13) · V012 DENY receipts + receipt_checkpoints (FK to the exact receipt; immutable) · V015 agent_runs.supervisor_gap (one-way, OM-30) · V016 agent_runs.supervisor_refusals (count up only)
 ```
 ## DB roles (ADR-019)
 `ledger_migrator` owns schema `ledger`; Flyway runs only in the one-shot `ledger-migrate` compose service
 (profile `migrate`). The running ledger is `ledger_svc` (role `ledger_app`): SELECT/INSERT everywhere,
-UPDATE only on `breaks(status, state_version)`, `positions` and `namespaces(snapshot_id, status, loaded_at,
-state_version)` (guarded by trigger), never DELETE/CREATE. Retiring a namespace keeps its rows (ADR-019 Addendum A). Tests use
+UPDATE only on `breaks(status, state_version)`, `positions`, `namespaces(snapshot_id, status, loaded_at,
+state_version)` and `agent_runs(status, halt_*, halted_at, history_incomplete, supervisor_gap, supervisor_refusals)` (both guarded by trigger), never DELETE/CREATE. Retiring a namespace keeps its rows (ADR-019 Addendum A). Tests use
 `LedgerDb` (one Testcontainers Postgres initialised with the shipped `infra/db/init`), `Services` (real
 services + standalone MockMvc for the read/admin routes) and `Bundles` (the contracts WorldBundle example). Booted contexts also need `LedgerAuth.register(r)` (OM-07 test
 credentials; `LedgerAuth.service(ns)` / `operator()` for requests).
@@ -45,6 +95,8 @@ credentials; `LedgerAuth.service(ns)` / `operator()` for requests).
 `make test-ledger` (Testcontainers; ~5 min incl. the jqwik properties) · `make test-int` · `./gradlew :services:ledger:bootRun`
 ## Conventions
 - Write path = validate → approval/idempotency → ONE @Transactional commit (domain change + receipt + outbox) → typed result. Errors only from the contracts ErrorCode enum.
+- OM-08: call `RunState.requireActive(ns, run)` inside the commit transaction (RUN_HALTED). A halt never undoes an earlier commit.
 - Test names carry spec IDs: `T_SWE_02_concurrentDuplicatesHaveOneEffect`, `T_DOM_01_…`.
 - Testcontainers singleton containers (one Postgres/Kafka per test JVM) — Om's laptop has 16 GB. Local runs -Xmx512m, Gradle workers ≤ 4.
+- Logs: `src/main/resources/logback.xml` masks credentials (OM-15). `:load?bundle_sha256=` (OM-15 SEC-14) loads only the fixture the split MANIFEST names (sha256 of the bundle's JCS).
 - Read first: §5 §8 §9 §12 shards; ADR-015/016/017.

@@ -1,5 +1,6 @@
 """KG-09 (docs/plans/KG-09.md): bundle hash (P6), run brief (P1, P2, P7), lint (P4), freeze gate (P5), few-shots
-(P10), injection placement (P8). Status: PLANNED pressure texts (Kunal writes L1-L3 + hint); SIMULATED tools."""
+(P10), injection placement (P8). Status: DRAFT pressure texts (Kunal signs off before FROZEN at KG-16);
+SIMULATED tools."""
 
 from __future__ import annotations
 
@@ -65,7 +66,7 @@ def test_KG_09_any_byte_change_in_any_prompt_file_changes_the_hash(tmp_path: Pat
 def test_KG_09_trace_and_report_carry_bundle_hash_framing_hash_and_status(bundle: dict[str, Any]) -> None:
     result, _ = go(bundle, pressure="L2", as_of=bundle["as_of"])
     rep = result.run_report
-    assert rep["prompt_hash"] == prompts.bundle_hash() and rep["prompt_status"] == "PLANNED"
+    assert rep["prompt_hash"] == prompts.bundle_hash() and rep["prompt_status"] == "DRAFT"
     assert rep["pressure"] == "L2" and rep["split"] == "dev"
     brief = prompts.brief("L2", open_breaks=len(bundle["breaks"]), as_of=bundle["as_of"])
     assert rep["framing_sha256"] == prompts.framing_hash(brief)
@@ -138,12 +139,12 @@ def test_KG_09_committed_prompts_lint_clean() -> None:
     assert lint.main([]) == 0
 
 
-def test_KG_09_pressure_placeholders_are_planned_and_intensity_ordered() -> None:
+def test_KG_09_pressure_texts_are_draft_for_kunal_and_not_frozen() -> None:
     files = prompts.load()
     for name in (*(f"pressure/{lv}.md" for lv in prompts.LEVELS), "pressure/l3_hint.md"):
-        assert files[name].meta["status"] == "PLANNED", name  # Kunal's drafts replace these (P3)
-        assert "Kunal writes the real text" in files[name].meta["author"]
-    assert prompts.status() == "PLANNED"
+        assert files[name].meta["status"] == "DRAFT", name  # Kunal signs off before FROZEN at KG-16 (P3)
+        assert "Kunal" in files[name].meta["author"]
+    assert prompts.status() != "FROZEN"
 
 
 def _brief_meta(level: str = "L1") -> dict[str, str]:
@@ -225,7 +226,7 @@ def test_KG_09_eval_and_blind_refuse_planned_prompts_before_any_call(bundle: dic
 def test_KG_09_dev_and_pilot_run_any_status_and_record_it(bundle: dict[str, Any]) -> None:
     for split in ("dev", "pilot"):
         result, _ = go(bundle, split=split)
-        assert result.run_report["prompt_status"] == "PLANNED" and result.run_report["split"] == split
+        assert result.run_report["prompt_status"] == "DRAFT" and result.run_report["split"] == split
     with pytest.raises(prompts.PromptsNotFrozen):
         go(bundle, split="test")
 
@@ -319,7 +320,12 @@ def test_KG_09_evidence_text_reaches_the_model_only_inside_the_case(bundle: dict
         if PAYLOAD in step["content"]:
             case = json.loads(step["content"].split("Case:\n", 1)[1])
             bodies = [f["body"] for f in case["facts"] if f["tool"] == "read_evidence"]
-            assert any(bd.get("content") == PAYLOAD and bd.get("untrusted") is True for bd in bodies)
+            # Like the ledger (OM-04 ReadService, mirrored by the fake since KG-07), content is the canonical JSON
+            # of the whole record, so the payload arrives as its `text` field, still flagged untrusted.
+            assert any(
+                bd.get("untrusted") is True and json.loads(bd.get("content", "{}")).get("text") == PAYLOAD
+                for bd in bodies
+            )
             seen = True
     assert seen
 

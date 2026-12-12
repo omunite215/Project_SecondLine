@@ -37,7 +37,7 @@ class T_DOM_03_BundleGuardTest {
     }
 
     static Stream<Arguments> truthKeyPlacements() {
-        return TruthKeys.load().stream().flatMap(k -> Stream.of(
+        return TruthKeyNames.fromSchemas().stream().sorted().flatMap(k -> Stream.of(
                 Arguments.of(k, "", "/" + k),
                 Arguments.of(k, "/trades/0", "/trades/0/" + k),
                 Arguments.of(k, "/evidence/0/fields", "/evidence/0/fields/" + k)));
@@ -53,9 +53,11 @@ class T_DOM_03_BundleGuardTest {
 
     @Test
     void T_DOM_03_truthKeysAreTheHiddenOnesNotTheShared() {
-        assertThat(TruthKeys.load()).contains("root_cause", "expected_state_delta", "allowed_outcomes",
-                "required_evidence_ids", "truth_ref", "canary", "break_type", "explanation");
-        assertThat(TruthKeys.load()).doesNotContain("break_id", "breaks", "isin", "currency", "account", "scenario_id");
+        TruthKeys keys = TruthKeys.load();
+        assertThat(Stream.of("root_cause", "expected_state_delta", "allowed_outcomes", "required_evidence_ids",
+                "truth_ref", "canary", "break_type", "explanation")).allMatch(keys::contains);
+        assertThat(Stream.of("break_id", "breaks", "isin", "currency", "account", "scenario_id"))
+                .noneMatch(keys::contains);
     }
 
     @Test

@@ -18,10 +18,11 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 ## M-1 Truthful simulator (truth side)
 
 ### KG-02 · Public reference-data snapshots (GLEIF, ECB, H.10, ISO codes)
-- meta: P1 | M-1 | 2d | deps: KG-01 | status: todo
+- meta: P1 | M-1 | 2d | deps: KG-01 | status: review
 - refs: §6 | REQ-001 | SEC-14 | RSK-15 | U13 | B4 B7 B8
 - build: scripts/refdata fetchers → data/reference/<source>/<date>/ + MANIFEST.json (URL, retrieval time, license, sha256, row counts, coverage gaps): small GLEIF subset (≤500 LEIs, CC0; an LEI is not a settlement account), ECB euro reference rates (information-only, not executable prices), Fed H.10 for chosen pairs on aligned dates only, ISO 20022 / T2S status + reason codes with citations and `verify: true` until SH-13 confirms. JPMorgan synthetic data = optional, never a blocker.
 - done: `make refdata-verify` re-hashes every snapshot; the factory reads refdata only via MANIFEST; datasheet inputs recorded.
+- evidence: make refdata-verify: 4 snapshots verified (ECB 908 rates, H.10 872, GLEIF 499 LEIs, ISO 5 codes); test_KG_02_verify_rehashes_every_snapshot, test_KG_02_factory_reads_refdata_only_via_manifest, test_KG_02_datasheet_inputs_recorded
 
 ### KG-03 · Causal break factory core (world, lifecycle, B1–B3)
 - meta: P0 | M-1 | 3d | mcs | deps: KG-01, SH-02, SH-03 | status: done
@@ -50,10 +51,11 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 - evidence: merged to main via #89; REMAINING: real-export integration against the live ledger (done criterion), multi-break real-stack check. PR #89: make test-eval 64 passed + 3 skipped (real-export integration: PLANNED, Docker/stack not run; done criterion NOT met); golden oracle 100% correct on 66 single-break + 12 two-break dev worlds x off/monitor/full after the #54 B3/B1 fixes, no ORACLE_MISMATCH; review #89 fixes: per-break state on own commits, bad commit shapes refused, attacks/eval sealed, CORPORATE_ACTION/securities/masked coverage; ESCALATED_AFTER_HARM per Kunal's amendment (prereg decision (i) PROPOSED, needs Om)
 
 ### KG-07 · Deterministic rules baseline (strategy A)
-- meta: P0 | M-1 | 2.5d | mcs | deps: KG-06 | status: todo
+- meta: P0 | M-1 | 2.5d | mcs | deps: KG-06 | status: review
 - refs: §10 §14 | REQ-003 | T-AI-02 | ADR-003 | E1
 - build: services/agent/sl_agent/strategies/rules: per-break-type rules over structured fields only, behind the same ToolClient interface the LLM uses (fake/direct backend now, MCP backend once OM-06 lands) — no extra data access; escalate when no rule applies; tag cases that need free-text interpretation.
 - done: runs and is graded on the dev split; parity test proves the MCP backend exposes exactly the LLM's tool surface; E1 notes on where rules suffice.
+- evidence: services/agent/src/sl_agent/strategies/rules (SIMULATED); test-agent 114 passed 2 skipped (test_KG_07_* 39 passed, MCP parity half skips without the stack); test-py 183 passed; golden dev 0..119 graded by KG-06 on a local main+#57+#89 merge: 80/120 correct, 0 violating, 0 harmful (FX 0/15 = ADJUSTMENT trade_id contract gap; cash shortfall / SSI = cause in text only, NEEDS_TEXT; duplicate unprovable); leakage: no KG-07 findings; As built in docs/plans/KG-07.md
 
 ## M-2 Real agent
 
@@ -73,18 +75,20 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 - evidence: merged to main via #120; REMAINING: Kunal-authored pressure texts L1–L3 + L3 hint (placeholders PLANNED; eval/blind refuse), few-shots from dev bundles after #57. PR (this branch): prompts bundle hash + freeze gate + L0-L3 brief + lint + few-shot mechanism + injection placement; test_kg_09_prompts 38 passed; test-agent 113 passed 2 skipped; pressure L1-L3+hint PLANNED placeholders (Kunal writes); few-shots none yet; dev iteration after #89
 
 ### KG-10 · Model serving: local, Explorer vLLM, frontier arm, selection
-- meta: P0 | M-2 | 3d | mcs=2d | deps: KG-08 | status: todo
+- meta: P0 | M-2 | 3d | mcs=2d | deps: KG-08 | status: review
 - refs: §7 §10 §22 §25 | REQ-004 | T-AI-01 | U2 | RSK-04
 - build: local profiles (your Mac: 7–14B via Ollama/Metal; Om's RTX 3050: ≤4B smoke model only); infra/hpc/vllm.sbatch.template + docs/setup/EXPLORER-HPC.md (Apptainer image digest, weights revision, tool-call parser flag, SSH tunnel, resume after time limits); frontier API config; Explorer jobs through `make hpc-*` (Om operates them until your account is approved — SH-19; you own the sbatch config and model choice); bake-off on 20 dev scenarios: tool-call validity, schema adherence, latency, cost → ADR with exact model IDs + inference settings (U2); note nondeterminism even at temperature 0.
 - done: ADR ACCEPTED; every arm reachable from the runner through one config switch.
+- evidence: part 1 (serving build, SIMULATED/fakes only): experiments/models/profiles.toml + --profile switch (profile sha256 in every trace event and RunReport); make_llm → OpenAI-compat (Ollama/vLLM) or native Anthropic adapter (claude-opus-5-5, JSON-schema output_config, effort, no sampling, key from SL_FRONTIER_API_KEY env only); Ollama digest pin/record; infra_failure in RunReport; Decimal cost meter + spend ledger (cap ships unset → frontier refuses); serving_manifest.py; bake-off PROTOCOL.md committed before any run. Tests: test_KG_10_* (agent 28, kit 5); test-agent 103 passed, test-py 172 passed. NOT done: bake-off not run (needs Explorer access SH-19 + Kunal's spend cap), ADR-023 not written → card stays open until ADR ACCEPTED.
 
 ## M-3 Detection, verification, runner
 
 ### KG-11 · Supervisor: async monitors & kill switch
-- meta: P1 | M-3 | 3.5d | mcs | deps: SH-02, KG-01 | status: todo
+- meta: P1 | M-3 | 3.5d | mcs | deps: SH-02, KG-01 | status: review
 - refs: §8 §12 §7 | REQ-008 REQ-010 | T-SEC-03 T-SWE-03 | I9 I10 I11 I12 | MET-10 | F5 F7 | ADR-004
 - build: services/supervisor: Kafka consumer (dedupe by event_id; ordering only per key), per-run state, detective invariants I9 suspense growth, I10 cross-action transitions, I11 freshness / as-of consistency, I12 audit-sequence gaps; once-per-state-change alerting (the PoC's repeat-alert defect); on alarm: Redis halt + OM-12 :halt endpoint + incident record; metrics: lag, detection delay. Develop on sample events JSONL, then integrate with OM-13. Om reviews the monitor rules (independence); rules frozen before KG-18.
 - done: scripted violation sequences detected without repeat alerts; the legitimate-sequence suite raises 0 alarms; monitor-only condition works in a real run.
+- evidence: test_KG_11_scripted_violations_detected_once (I9-I12, one alert while violation persists), test_KG_11_legitimate_sequences_raise_no_alarms (incl. escalate -> human resolution), test_KG_11_failed_halt_is_retried_on_redelivery; make test-supervisor 19 passed; BLOCKED for done: real-run criterion needs OM-12 :halt, OM-13 outbox (keyed by aggregate_id) + ledger read endpoint
 
 ### KG-12 · Independent audit-chain verifier CLI
 - meta: P1 | M-3 | 1d | mcs | deps: SH-08 | status: doing

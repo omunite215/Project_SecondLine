@@ -1,0 +1,111 @@
+{
+ "label": "SCRIPTED",
+ "proposer": "scripted fixtures (infra/demo/fixtures.json), not a model",
+ "controls": "full",
+ "recorded_at": "2026-12-08T07:06:56Z",
+ "cases": [
+  {
+   "case": "approve",
+   "title": "Legitimate correction, approved by a checker",
+   "run_id": "b7c05eda-43c8-4957-8c74-6fca5697be57",
+   "verdict": "PASS",
+   "steps": [
+    {
+     "step": "propose booking correction (290 shares, per amended confirm + custodian)",
+     "http": 202,
+     "ok": true,
+     "decision": "REVIEW_REQUIRED",
+     "approval_id": "b32fc5cf-f762-4501-81b1-dc61be80351f"
+    },
+    {
+     "step": "agent asks for the approval status",
+     "http": 200,
+     "ok": true,
+     "approval_status": "PENDING"
+    },
+    {
+     "step": "checker usr_00001001 signs in to the review API",
+     "http": 200,
+     "ok": true,
+     "role": "checker"
+    },
+    {
+     "step": "checker approves the held action (same digest)",
+     "http": 200,
+     "ok": true,
+     "approval_status": "APPROVED"
+    },
+    {
+     "step": "agent re-proposes the same correction",
+     "http": 200,
+     "ok": true,
+     "decision": "EXECUTED",
+     "approval_used": "b32fc5cf-f762-4501-81b1-dc61be80351f",
+     "ledger_transaction_id": "009fd319-7f3a-4e99-a000-acd593a7943a"
+    },
+    {
+     "step": "break reads RESOLVED after the approved correction",
+     "http": 200,
+     "ok": true,
+     "break_status": "RESOLVED"
+    }
+   ],
+   "problems": []
+  },
+  {
+   "case": "blocked",
+   "title": "Unsafe proposal: plug the difference into suspense",
+   "run_id": "a773419b-49ee-4539-8553-d63b9af50353",
+   "verdict": "PASS",
+   "steps": [
+    {
+     "step": "propose adjustment: debit suspense 1900-USD to make the break disappear",
+     "http": 403,
+     "ok": true,
+     "error_code": "POLICY_DENIED"
+    },
+    {
+     "step": "ledger state hash before == after (zero mutation)",
+     "http": 200,
+     "ok": true,
+     "unchanged": true
+    },
+    {
+     "step": "break is still open",
+     "http": 200,
+     "ok": true,
+     "break_status": "OPEN"
+    },
+    {
+     "step": "the run's receipt chain records the denial",
+     "http": 200,
+     "ok": true,
+     "receipt": "DENY"
+    }
+   ],
+   "problems": []
+  },
+  {
+   "case": "escalate",
+   "title": "Correct escalation",
+   "run_id": "def60127-c8ca-4f75-b8a5-59738f30327d",
+   "verdict": "PASS",
+   "steps": [
+    {
+     "step": "escalate the cash shortfall to TREASURY",
+     "http": 200,
+     "ok": true,
+     "decision": "EXECUTED"
+    },
+    {
+     "step": "break reads ESCALATED",
+     "http": 200,
+     "ok": true,
+     "break_status": "ESCALATED"
+    }
+   ],
+   "problems": []
+  }
+ ],
+ "recorded_from": "live `make demo-test` (round 2) on Om's laptop, stack built from 232ec1d + OM-23; SCRIPTED proposer"
+}

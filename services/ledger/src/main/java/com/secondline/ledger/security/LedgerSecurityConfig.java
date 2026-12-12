@@ -17,8 +17,8 @@ import org.springframework.security.web.firewall.RequestRejectedHandler;
 
 /**
  * OM-07 §11 SEC-02: one filter chain per realm, default deny. /internal/** gateway service JWT (aud=ledger, ns from
- * the token = ns in the path); /admin/** operator credential (+ the gateway's register_run); /review/** closed until
- * OM-20; only health is open. Stateless bearer auth: no sessions, cookies, CSRF tokens, Basic or form login.
+ * the token = ns in the path); /admin/** operator credential (+ the gateway's register_run); /review/** reviewer
+ * tokens (OM-20, ADR-022); only health and the review login are open. Stateless bearer auth: no sessions, cookies, CSRF tokens, Basic or form login.
  * Not loaded by the one-shot migrator (no web server, profile `migrate`).
  */
 @Configuration
@@ -65,9 +65,25 @@ public class LedgerSecurityConfig {
                 .authorizeHttpRequests(a -> a.anyRequest().permitAll()).build();
     }
 
-    /** /review/** (OM-20 adds the human realm) and every unlisted path. */
+    /**
+     * OM-20 / ADR-022: the human review realm. Login is open (it checks the dev secret itself); the decision needs the
+     * checker role (the controller also binds checker_id to the reviewer); every other route needs a reviewer.
+     */
     @Bean
     @Order(4)
+    SecurityFilterChain reviewRealm(HttpSecurity http, com.secondline.ledger.review.ReviewTokens tokens) throws Exception {
+        return stateless(http.securityMatcher("/review/**"), new ReviewRealmFilter(tokens))
+                .authorizeHttpRequests(a -> a
+                        .requestMatchers(HttpMethod.POST, "/review/v1/login").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/review/v1/approvals/*/decision").hasRole(ReviewRealmFilter.ROLE_CHECKER)
+                        .requestMatchers(HttpMethod.GET, "/review/v1/**").hasRole(ReviewRealmFilter.ROLE_REVIEWER)
+                        .anyRequest().denyAll())
+                .build();
+    }
+
+    /** Every unlisted path. */
+    @Bean
+    @Order(5)
     SecurityFilterChain everythingElse(HttpSecurity http) throws Exception {
         return stateless(http.securityMatcher("/**"), null).authorizeHttpRequests(a -> a.anyRequest().denyAll()).build();
     }
@@ -78,7 +94,7 @@ public class LedgerSecurityConfig {
         return (req, res, e) -> Deny.write(res);
     }
 
-    private static HttpSecurity stateless(HttpSecurity http, RealmFilter filter) throws Exception {
+    private static HttpSecurity stateless(HttpSecurity http, jakarta.servlet.Filter filter) throws Exception {
         http.csrf(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)

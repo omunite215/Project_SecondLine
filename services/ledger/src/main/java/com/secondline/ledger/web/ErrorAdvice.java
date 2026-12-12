@@ -65,7 +65,13 @@ public class ErrorAdvice {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<JsonNode> unexpected(Exception e) {
         String requestId = UUID.randomUUID().toString();
-        LOG.error("unexpected ledger error, request_id={}", requestId, e);
+        // OM-15: class names and the failing frame only. JDBC / Jackson messages can carry bound values or input
+        // excerpts (bundle or evidence text), which credential masking can't recognise.
+        Throwable root = e;
+        while (root.getCause() != null && root.getCause() != root) root = root.getCause();
+        StackTraceElement at = root.getStackTrace().length > 0 ? root.getStackTrace()[0] : null;
+        LOG.error("unexpected ledger error, request_id={} type={} root={} at={}", requestId, e.getClass().getName(),
+                root.getClass().getName(), at == null ? "?" : at.getClassName() + "." + at.getMethodName() + ":" + at.getLineNumber());
         return respond(ErrorCode.RETRYABLE_UNAVAILABLE, "unexpected ledger error; see request_id in the ledger log", requestId);
     }
 

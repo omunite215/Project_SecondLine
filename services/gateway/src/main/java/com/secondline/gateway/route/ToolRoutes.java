@@ -59,9 +59,9 @@ public final class ToolRoutes {
             case "read_evidence" -> read(tool, "/evidence/{record_id}");
             case "read_reference_data" -> read(tool, "/reference-data/{record_id}");
             case "read_fx_snapshot" -> read(tool, "/fx", "base", "quote", "as_of_date");
-            // No ledger read path in contracts yet: approvals land with OM-11, action status with OM-08/OM-14.
-            case "get_action_status" -> unrouted(tool, risk, "ledger path pending OM-08/OM-14");
-            case "get_approval_status" -> unrouted(tool, risk, "ledger path pending OM-11");
+            case "get_approval_status" -> read(tool, "/approvals/{approval_id}", "run_id"); // ADR-021
+            // No ledger read path in contracts yet: action status with OM-14.
+            case "get_action_status" -> unrouted(tool, risk, "ledger path pending OM-14");
             // ADR-014: simulated messaging, budgeted by C_msg, no state change.
             case "request_counterparty_clarification" -> new ToolRoute(tool, risk, RouteKind.SIMULATED, null, List.of(), "ADR-014");
             default -> {

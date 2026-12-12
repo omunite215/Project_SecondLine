@@ -32,10 +32,25 @@ class SchemaRegistryTest {
                 String rel = ROOT.relativize(f).toString().replace('\\', '/');
                 if (rel.startsWith("examples/invalid/") != invalid) continue;
                 ObjectNode doc = (ObjectNode) CanonicalJson.parse(Files.readString(f));
-                out.add(new Example(rel, doc.remove("x-validates").asText(), doc));
+                String target = doc.remove("x-validates").asText();
+                // OM-28: x-privileged schemas don't ship in this jar; contracts_check.py still validates them.
+                if (privileged(target)) continue;
+                out.add(new Example(rel, target, doc));
             }
         }
         return out;
+    }
+
+    static boolean privileged(String target) throws IOException {
+        String file = target.split("#", 2)[0];
+        return CanonicalJson.parse(Files.readString(ROOT.resolve(file))).path("x-privileged").asBoolean(false);
+    }
+
+    @Test
+    void OM_28_privileged_targets_fail_closed() {
+        // The registry has no privileged schema to resolve, so validating against one throws, never passes.
+        assertThrows(ContractException.class,
+                () -> REGISTRY.validate("scenario/truth.schema.json", CanonicalJson.parse("{}")));
     }
 
     @Test

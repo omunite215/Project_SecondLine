@@ -16,3 +16,7 @@ class ARunSMostRecentActionDecisions20RunWideWithBreakIdAlso20ForThatBreakPlusIt
     decisions: list[decision_log_entry.GatewayDecisionLogEntry] = Field(
         ..., max_length=42
     )
+    history_incomplete: bool | None = Field(
+        None,
+        description='OM-12: true once a decision-log write for this run was lost. Absent is treated as true (fail closed).',
+    )

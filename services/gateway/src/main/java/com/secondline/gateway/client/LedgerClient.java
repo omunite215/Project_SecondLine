@@ -29,11 +29,35 @@ public class LedgerClient {
     private final String base;
     private final ServiceTokens tokens;
     private final Duration timeout;
+    private final TraceHeaders trace;
+    private final io.micrometer.core.instrument.MeterRegistry meters;
 
     public LedgerClient(String base, ServiceTokens tokens, Duration timeout) {
+        this(base, tokens, timeout, TraceHeaders.NONE);
+    }
+
+    public LedgerClient(String base, ServiceTokens tokens, Duration timeout, TraceHeaders trace) {
+        this(base, tokens, timeout, trace, new io.micrometer.core.instrument.composite.CompositeMeterRegistry()); // no-op meters
+    }
+
+    public LedgerClient(String base, ServiceTokens tokens, Duration timeout, TraceHeaders trace, io.micrometer.core.instrument.MeterRegistry meters) {
         this.base = base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
         this.tokens = tokens;
         this.timeout = timeout;
+        this.trace = trace;
+        this.meters = meters;
+    }
+
+    /** gateway.ledger.call `kind` (OM-17, SH-06 decision c): read and write are ledger_ms; decision_log is timed apart. */
+    private enum Kind {
+        READ("read"), WRITE("write"), DECISION_LOG("decision_log"), POLICY_CONTEXT("policy_context"), RUN_STATE("run_state"),
+        ADMIN("admin"), SAMPLE("sample");
+
+        final String tag;
+
+        Kind(String tag) {
+            this.tag = tag;
+        }
     }
 
     /** A READ route: path variables and query values come from the (already schema-checked) tool input. */
@@ -55,12 +79,24 @@ public class LedgerClient {
             if (value != null) query.add(enc(q) + "=" + enc(value));
         }
         if (!query.isEmpty()) path.append('?').append(String.join("&", query));
-        return call(HttpRequest.newBuilder(Http.uri(base, path.toString())).GET(), route.tool(), ns);
+        return call(HttpRequest.newBuilder(Http.uri(base, path.toString())).GET(), route.tool(), ns, Kind.READ);
     }
 
-    /** A write: the ProposedAction goes to the ledger byte-for-byte as JCS (the ledger re-validates it). */
-    public LedgerResponse postAction(UUID ns, JsonNode action) {
-        return call(json(Http.uri(base, "/internal/v1/ns/" + ns + "/actions"), action), "ledger", ns);
+    /**
+     * A write: the ProposedAction goes to the ledger byte-for-byte as JCS (the ledger re-validates it). OM-08 D6: the
+     * id this decision is logged under (the receipt's policy_decision_id) and, when OPA decided (full), its bundle hash.
+     */
+    public LedgerResponse postAction(UUID ns, JsonNode action, UUID decisionId, String bundleHash) {
+        return postAction(ns, action, decisionId, bundleHash, false);
+    }
+
+    /** ADR-021: {@code reviewRequired} = OPA said REVIEW_REQUIRED; the ledger holds the action for maker-checker. */
+    public LedgerResponse postAction(UUID ns, JsonNode action, UUID decisionId, String bundleHash, boolean reviewRequired) {
+        HttpRequest.Builder req = json(Http.uri(base, "/internal/v1/ns/" + ns + "/actions"), action)
+                .header("X-Policy-Decision-Id", decisionId.toString());
+        if (bundleHash != null) req.header("X-Policy-Bundle-Hash", bundleHash);
+        if (reviewRequired) req.header("X-Policy-Decision", "REVIEW_REQUIRED");
+        return call(req, "ledger", ns, Kind.WRITE);
     }
 
     /** ledger-admin register_run: {ns, controls, agent_id, manifest_ref} → {run_id, ns, controls}. */
@@ -72,7 +108,7 @@ public class LedgerClient {
             throw new GatewayException(ErrorCode.DOMAIN_INVALID, "malformed parameter ns");
         }
         // The token is scoped to the registration's ns; the ledger re-checks that the body names the same one (OM-07).
-        return call(json(Http.uri(base, "/admin/v1/runs"), registration), "ledger", ns);
+        return call(json(Http.uri(base, "/admin/v1/runs"), registration), "ledger", ns, Kind.ADMIN);
     }
 
     /**
@@ -81,11 +117,32 @@ public class LedgerClient {
      */
     public LedgerResponse recentDecisions(UUID ns, UUID runId, String breakId) {
         String q = "/internal/v1/ns/" + ns + "/decisions?run_id=" + runId + (breakId == null ? "" : "&break_id=" + enc(breakId));
-        return call(HttpRequest.newBuilder(Http.uri(base, q)).GET(), "decision log", ns);
+        return call(HttpRequest.newBuilder(Http.uri(base, q)).GET(), "decision log", ns, Kind.POLICY_CONTEXT);
     }
 
     public LedgerResponse appendDecision(UUID ns, JsonNode entry) {
-        return call(json(Http.uri(base, "/internal/v1/ns/" + ns + "/decisions"), entry), "decision log", ns);
+        return call(json(Http.uri(base, "/internal/v1/ns/" + ns + "/decisions"), entry), "decision log", ns, Kind.DECISION_LOG);
+    }
+
+    /** OM-17, SH-06 decision (h): one raw on-path sample (ledger-internal append_onpath_sample); off the request thread. */
+    public LedgerResponse appendOnPathSample(UUID ns, JsonNode sample) {
+        return call(json(Http.uri(base, "/internal/v1/ns/" + ns + "/onpath-samples"), sample), "onpath sample", ns, Kind.SAMPLE);
+    }
+
+    /** OM-12: the run's durable status (ledger-internal GET …/runs/{run_id}). */
+    public LedgerResponse runStatus(UUID ns, UUID runId) {
+        return call(HttpRequest.newBuilder(Http.uri(base, "/internal/v1/ns/" + ns + "/runs/" + runId)).GET(), "run state", ns, Kind.RUN_STATE);
+    }
+
+    /** OM-12: durable halt (idempotent; the ledger keeps the first reason). */
+    public LedgerResponse haltRun(UUID ns, UUID runId, JsonNode haltRequest) {
+        return call(json(Http.uri(base, "/internal/v1/ns/" + ns + "/runs/" + runId + ":halt"), haltRequest), "run state", ns, Kind.RUN_STATE);
+    }
+
+    /** OM-12: a decision-log write for this run was lost; the ledger's flag makes the policy context fail closed. */
+    public LedgerResponse markHistoryIncomplete(UUID ns, UUID runId) {
+        return call(HttpRequest.newBuilder(Http.uri(base, "/internal/v1/ns/" + ns + "/runs/" + runId + ":history-incomplete"))
+                .POST(HttpRequest.BodyPublishers.noBody()), "run state", ns, Kind.RUN_STATE);
     }
 
     private HttpRequest.Builder json(java.net.URI uri, JsonNode body) {
@@ -93,7 +150,30 @@ public class LedgerClient {
                 .POST(HttpRequest.BodyPublishers.ofString(CanonicalJson.canonicalize(body), StandardCharsets.UTF_8));
     }
 
-    private LedgerResponse call(HttpRequest.Builder req, String what, UUID ns) {
+    private LedgerResponse call(HttpRequest.Builder req, String what, UUID ns, Kind kind) {
+        long start = System.nanoTime();
+        String status = "error";
+        try {
+            LedgerResponse r = send(req, what, ns);
+            status = Integer.toString(r.status());
+            return r;
+        } finally {
+            long nanos = System.nanoTime() - start;
+            String tool = com.secondline.gateway.observe.OnPathContext.tool();
+            meters.timer("gateway.ledger.call", "tool", tool, "kind", kind.tag, "status", status).record(nanos, java.util.concurrent.TimeUnit.NANOSECONDS);
+            if (kind == Kind.READ || kind == Kind.WRITE) com.secondline.gateway.observe.OnPathContext.addLedger(nanos);
+            else if (kind == Kind.DECISION_LOG) com.secondline.gateway.observe.OnPathContext.addDecisionLog(nanos);
+        }
+    }
+
+    private LedgerResponse send(HttpRequest.Builder req, String what, UUID ns) {
+        try {
+            trace.inject((k, v) -> {
+                if ("traceparent".equals(k) && v != null && v.length() <= 64) req.setHeader(k, v); // never tracestate (free text)
+            });
+        } catch (RuntimeException e) {
+            // tracing never changes an outcome: the call goes out untraced
+        }
         Http.Answer a = Http.send(req.header("Authorization", "Bearer " + tokens.bearer(ns))
                 .header("Accept", "application/json"), timeout, what);
         if (a.status() >= 300 && a.status() < 400) throw Http.unavailable(what, null); // a redirect is never an outcome

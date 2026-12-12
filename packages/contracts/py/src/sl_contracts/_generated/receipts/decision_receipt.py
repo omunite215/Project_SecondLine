@@ -18,7 +18,12 @@ class Decision(Enum):
 
 
 class EvidenceValidation(Enum):
+    """
+    VALID: I3 ran and passed (full). NOT_CHECKED: no I3 verdict on this receipt: off/monitor, where I3 does not run (ADR-014, OM-08 D7(e)), or a DENY whose refusal was not an I3 finding (the rolled-back transaction's verdict is not carried over); never evidence of a check.
+    """
+
     VALID = 'VALID'
+    NOT_CHECKED = 'NOT_CHECKED'
     EVIDENCE_STALE = 'EVIDENCE_STALE'
     INSUFFICIENT_EVIDENCE = 'INSUFFICIENT_EVIDENCE'
     INVALID = 'INVALID'
@@ -52,8 +57,14 @@ class Decisionreceipt9C1C2C5C9(BaseModel):
     action_digest: common.Sha256Ref
     decision: Decision
     policy_decision_id: common.Uuid
-    policy_bundle_hash: common.Sha256Ref
-    evidence_validation: EvidenceValidation
+    policy_bundle_hash: common.Sha256Ref | None = Field(
+        None,
+        description="OPA bundle that decided (full only); absent in off/monitor, where OPA isn't called (ADR-014, OM-08 D6).",
+    )
+    evidence_validation: EvidenceValidation = Field(
+        ...,
+        description="VALID: I3 ran and passed (full). NOT_CHECKED: no I3 verdict on this receipt: off/monitor, where I3 does not run (ADR-014, OM-08 D7(e)), or a DENY whose refusal was not an I3 finding (the rolled-back transaction's verdict is not carried over); never evidence of a check.",
+    )
     error_code: ErrorCode | None = None
     approval_id: common.Uuid | None = None
     ledger_transaction_id: common.Uuid | None = None

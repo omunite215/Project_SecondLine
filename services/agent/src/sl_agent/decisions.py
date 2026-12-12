@@ -165,3 +165,5 @@ class BreakReport(_Strict):
     justification: str
     missing: list[str] = Field(default_factory=list)
     budget: str | None = None
+    # KG-07 R9: the rules arm's self-tag, from agent-visible data only (None for the LLM arm).
+    rules_tag: Literal["SETTLED_STRUCTURED", "NEEDS_TEXT", "NO_RULE", "CONFLICT"] | None = None

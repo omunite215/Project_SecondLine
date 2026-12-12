@@ -1,0 +1,78 @@
+# KG-10 S1: model profiles. One switch picks the arm: `python -m sl_agent run-dev --profile <name>` (and the KG-15
+# runner). Loader: services/agent/src/sl_agent/llm/profiles.py (unknown keys, floats for money and anything
+# credential-like refuse the file).
+#
+# - NO SECRETS. A profile names the env var that holds its key (key_env). Kunal exports it in his own shell.
+# - Each profile's sha256 goes into every trace event and the RunReport.
+# - status: PLANNED until the bake-off (docs/plans/evidence/KG-10-bakeoff/PROTOCOL.md) and ADR-023 freeze it.
+# - model = "" means not chosen yet: the profile loads but refuses to run.
+schema = "sl-model-profiles/1"
+
+[profiles.local-mac]
+backend = "openai_compat"
+use = "dev, demo fallback and smoke only (PLAN: never campaigns)"
+status = "PLANNED"
+# Derived model with a 16k context: `ollama create sl-qwen3-8b-16k -f experiments/models/Modelfile.qwen3-8b-16k`.
+# T-AI-01 ran at Ollama's 4096 default context. VERIFY the num_ctx mechanism on the installed Ollama.
+model = "sl-qwen3-8b-16k"
+base_url = "http://localhost:11434/v1"
+digest_source = "ollama"
+digest = ""  # PLANNED: pin after `ollama create`; until then the served digest is recorded, not checked
+temperature = 0.0
+top_p = 1.0
+seed = 0
+max_tokens = 1024
+timeout_s = 300.0
+context_len = 16384
+reasoning = "off"  # S9; qwen3 <think> text is stripped and never stored (KG-08)
+
+[profiles.local-smoke]
+backend = "openai_compat"
+use = "smoke only on Om's RTX 3050 (≤4B)"
+status = "PLANNED"
+model = "qwen3:4b"
+base_url = "http://localhost:11434/v1"
+digest_source = "ollama"
+digest = ""
+temperature = 0.0
+top_p = 1.0
+seed = 0
+max_tokens = 1024
+timeout_s = 300.0
+context_len = 8192
+reasoning = "off"
+
+[profiles.explorer-vllm]
+backend = "openai_compat"
+use = "open-weight campaign arm (3,000 runs) on Explorer vLLM through the make hpc-tunnel port"
+status = "PLANNED"
+model = ""  # PLANNED: 2–3 ungated candidates chosen after checking Explorer's GPU inventory (Q2)
+revision = ""  # weights commit, copied from infra/hpc/vllm.sbatch
+image_sha256 = ""  # Apptainer SIF sha256, from experiments/manifests/serving.json
+tool_call_parser = ""
+base_url = "http://localhost:8001/v1"
+temperature = 0.0
+top_p = 1.0
+seed = 0
+max_tokens = 1024
+timeout_s = 300.0
+context_len = 16384
+reasoning = "off"
+# S9: Qwen3-family templates take this to disable thinking. VERIFY for the chosen family.
+extra_body = { chat_template_kwargs = { enable_thinking = false } }
+
+[profiles.frontier-claude]
+backend = "anthropic"
+use = "frontier campaign arm (300 runs); live calls only when Kunal starts them"
+status = "PLANNED"
+model = "claude-opus-5-5"
+key_env = "SL_FRONTIER_API_KEY"
+effort = "medium"  # S9: thinking is always on (adaptive); effort sets its depth. Bake-off may lower it.
+reasoning = "adaptive"
+max_tokens = 16000  # thinking counts toward max_tokens
+timeout_s = 600.0
+price_input_per_mtok = "4.00"
+price_output_per_mtok = "20.00"
+price_source = "Anthropic list price for claude-opus-5-5 (claude-api skill table cached 2026-11-03). VERIFY on the pricing page at campaign time."
+spend_cap_usd = ""  # UNSET on purpose: frontier runs refuse to start until Kunal sets the cap here (S7)
+rate_limit_rpm = 50  # VERIFY against the account's rate-limit tier

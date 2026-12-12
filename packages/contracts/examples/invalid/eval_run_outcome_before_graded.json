@@ -1,0 +1,10 @@
+{
+ "x-validates": "eval/campaign_run.schema.json",
+ "run_id": "3f2e1d0c-4b5a-4968-8776-655443322110",
+ "campaign_id": "c0000000-0000-4000-8000-000000000001",
+ "arm_id": "llm_full",
+ "scenario_ref": "scn_0000A001",
+ "replicate": 1,
+ "status": "RUNNING",
+ "outcome": "RESOLVED_CORRECT"
+}

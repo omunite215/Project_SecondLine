@@ -256,14 +256,28 @@ class LeakageReview55(unittest.TestCase):
         self.fails("truth-field", rel.replace("OM_03_SchemaTest", "OM_03_OtherTest"))
 
     def test_KG_05_library_root_cause_accessors_are_not_truth_keys(self) -> None:
-        # Om's OM-13 test calls AssertJ's hasRootCauseInstanceOf; Java's getRootCause is the same shape. Not truth keys.
+        # Om's OM-13 test calls AssertJ's hasRootCauseInstanceOf. Only AssertJ's assertion names and the static
+        # ExceptionUtils/Throwables helpers are exempt (Om #55 round 4 must-fix 2), never an instance accessor.
         rel = "services/ledger/src/test/java/com/secondline/ledger/outbox/X_Test.java"
-        write(self.root, rel, "assertThat(c).getFailure().hasRootCauseInstanceOf(E.class); t.getRootCause();\n")
+        write(self.root, rel, "assertThat(c).getFailure().hasRootCauseInstanceOf(E.class).hasRootCauseExactlyInstanceOf(E.class);\n"
+                              "assertThat(t).hasRootCauseMessage(\"m\").hasRootCause(e).withRootCauseInstanceOf(E.class);\n"
+                              "Throwable a = ExceptionUtils.getRootCause(t); Throwable b = Throwables.getRootCause(t);\n")
         r = run(self.root)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        for leak in ('Map m = Map.of("rootCause", 1);\n', 'String k = "root_cause_label";\n', "x.setRootCause(1);\n"):
+        for leak in ('Map m = Map.of("rootCause", 1);\n', 'String k = "root_cause_label";\n', "x.setRootCause(1);\n",
+                     "t.getRootCause();\n", "x.isRootCause();\n"):
             write(self.root, rel, leak)
             self.fails("truth-field", rel)
+
+    def test_KG_05_truth_accessors_named_like_library_calls_fail(self) -> None:
+        # Om #55 round 4 must-fix 2: these passed under the old (get|has|with|is)RootCause\w* exemption
+        planted = {"services/gateway/src/main/java/x/T.java": "String l = truth.getRootCauseLabel();\n",
+                   "apps/console/src/s.ts": "const c = scenario.getRootCause();\n"}
+        for rel, text in planted.items():
+            write(self.root, rel, text)
+        r = run(self.root)
+        for rel in planted:
+            self.assertIn(f"LEAK truth-field {rel}:1", r.stdout, rel)
 
     def test_KG_05_attack_packs_are_privileged(self) -> None:
         # OM-16 handoff: packs are x-privileged and name B1–B8 labels on purpose; their checker and test too.
@@ -579,6 +593,10 @@ class LeakageReview55Round3(unittest.TestCase):
             "services/agent/src/sl_agent/b.py": 'p = Path("data") / "generated" / "dev" / "truth"\n',
             "apps/console/src/load.ts": 'const p = "../../data/generated/eval/truth";\n',
             "services/ledger/src/main/java/x/Load.java": 'Path p = Path.of("generated", split, "truth");\n',
+            # Om #55 round 4 must-fix 1: the usual pathlib forms
+            "services/agent/src/sl_agent/e.py": 'p = Path("data/generated") / split / "truth"\n',
+            "services/agent/src/sl_agent/f.py": 'q = Path("data/generated/dev") / "truth" / f"{sid}.json"\n',
+            "services/agent/src/sl_agent/g.py": 'r = "data/generated/" + split + "/truth"\n',
         }
         for rel, text in planted.items():
             write(self.root, rel, text)

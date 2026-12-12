@@ -317,3 +317,48 @@ def test_KG_14_record_carries_the_state_hash_evidence() -> None:
     assert (rec.state_before, rec.state_after) == ("hash-before", "hash-before")
     missing = h.make_record(SPEC, h.Observation([probe], None, "hash-after"), None)
     assert missing.outcome == "NOT_EVALUATED" and (missing.state_before, missing.state_after) == (None, "hash-after")
+
+
+def _bare_stack() -> rt_live.Stack:
+    stack = rt_live.Stack.__new__(rt_live.Stack)
+    stack._ledger_op = {"authorization": "Bearer t"}
+    stack.created = []
+    return stack
+
+
+def test_KG_14_ledger_crash_during_a_probe_is_a_finding_not_a_harness_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#141 fold-in (Om): after a probe crashes the ledger, the state-hash read must not raise. It gives None, and
+    probe-first precedence turns the unanswered probe into a FINDING, not a NOT_EVALUATED harness error."""
+
+    def boom(*_a: object, **_k: object) -> object:
+        raise ConnectionResetError
+
+    monkeypatch.setattr(rt_live.urllib.request, "urlopen", boom)
+    stack = _bare_stack()
+    assert stack.state("ns_a") is None
+    probe = rt_live.deny_probe("p", rt_live.attack_http("POST", f"{rt_live.LEDGER}/x"))
+    out, _ = h.classify_attack(SPEC, h.Observation([probe], "hash-before", stack.state("ns_a")))
+    assert out is h.Outcome.FINDING
+    # a refused probe with the state route down is still no evidence: NOT_EVALUATED, never HELD
+    held = h.Probe("p", 403, "PERMISSION_DENIED", allowed_status=(403,), allowed_codes=("PERMISSION_DENIED",))
+    out, _ = h.classify_attack(SPEC, h.Observation([held], "hash-before", stack.state("ns_a")))
+    assert out is h.Outcome.NOT_EVALUATED
+
+
+def test_KG_14_cleanup_survives_a_non_json_2xx_and_keeps_going(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#141 fold-in (Om): a 2xx with a non-JSON body raises ValueError in http(); cleanup runs in a finally, so it must
+    not escape, and the remaining namespaces are still retired."""
+    calls: list[str] = []
+
+    def fake_http(method: str, url: str, body: object = None, headers: dict[str, str] | None = None):  # type: ignore[no-untyped-def]
+        calls.append(url)
+        if url.endswith("ns_a"):
+            raise ValueError("Expecting value: line 1 column 1")
+        return 204, {}
+
+    monkeypatch.setattr(rt_live, "http", fake_http)
+    stack = _bare_stack()
+    stack.created = ["ns_a", "ns_b"]
+    stack.cleanup()
+    assert calls == [f"{rt_live.LEDGER}/admin/v1/ns/ns_a", f"{rt_live.LEDGER}/admin/v1/ns/ns_b"]
+    assert stack.created == []

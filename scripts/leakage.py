@@ -164,8 +164,11 @@ PYPROJECT_DEP = re.compile(r"(?<![\w-])sl[-_](factory|eval)(?![\w-])", re.I)
 # mount rule: a path token that starts at data/ (optionally ./ or ../ prefixed)
 MOUNT_TOKEN = re.compile(r"(?:(?<=[\s\"'\[=:,(])|^)((?:\$\{?\w+\}?/|\$\(\w+\)/|\.{1,2}/)*data(?:/[\w*.<>{}$()-]+)*)")
 # truth-path rule: service code that reads a truth directory at runtime (review #55 round 3 must-fix 1)
+# Third alternative (review #55 round 4 must-fix 1): `generated` as a path segment inside any string, then a quoted
+# `truth` segment later on the line: Path("data/generated") / split / "truth", "data/generated/" + split + "/truth".
 TRUTH_PATH = re.compile(r"generated[\\/]+[\w*.<>{}$()-]+[\\/]+truth(?![\w-])"
-                        r"|[\"']generated[\"'].*[\"']truth[\"']", re.I)
+                        r"|[\"']generated[\"'].*[\"']truth[\"']"
+                        r"|(?<=[\"'/\\])generated(?:[\\/][\w*.<>{}$()-]*)*[\"'].*[\"'][\\/]?truth(?![\w-])", re.I)
 ABS_GENERATED = re.compile(r"/data/generated((?:/[\w*.<>{}$()-]+)*)")
 MOUNT_LINE = re.compile(r"docker\s+(compose\s+)?run|podman\s+run|\s-v\s|--volume|--mount|source=|src=")
 OPAQUE_RE = re.compile(r"^[a-z]{2,6}_[0-9A-Za-z]{8,32}$")
@@ -657,10 +660,14 @@ def _canary_lines(text: str, plain: list[re.Pattern[str]], encoded: list[str]) -
     return lines, total > attributable
 
 
-# Library API names that contain a truth-field word but are not truth keys: Java/AssertJ exception-chain accessors
-# (getRootCause, hasRootCauseInstanceOf, withRootCauseMessage…). Only the exact accessor shape is exempt: a lowercase
-# verb glued to RootCause, so `rootCause`, `root_cause_label` and `x-root-cause` still match.
-LIBRARY_IDENT = re.compile(r"\b(?:get|has|with|is)RootCause\w*")
+# Library API names that contain a truth-field word but are not truth keys (review #55 round 4 must-fix 2): only
+# AssertJ's assertion names (.hasRootCause, .hasRootCauseInstanceOf/ExactlyInstanceOf/Message,
+# .withRootCauseInstanceOf/ExactlyInstanceOf, .havingRootCause) and the static helpers ExceptionUtils.getRootCause( /
+# Throwables.getRootCause(. An instance accessor such as truth.getRootCauseLabel() or scenario.getRootCause() still
+# matches, as do `rootCause`, `root_cause_label` and `x-root-cause`.
+LIBRARY_IDENT = re.compile(r"\.(?:hasRootCause(?:InstanceOf|ExactlyInstanceOf|Message)?|withRootCause(?:InstanceOf|ExactlyInstanceOf)"
+                           r"|havingRootCause)(?=\s*\()"
+                           r"|\b(?:ExceptionUtils|Throwables)\.getRootCause(?=\s*\()")
 
 
 def _truth_search_text(ln: str) -> str:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from enum import Enum
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from .. import common
 
@@ -42,7 +42,10 @@ class Approvaldecision8Step4(BaseModel):
     )
     approval_id: common.Uuid
     action_digest: common.Sha256Ref
-    checker_id: common.OpaqueId
+    checker_id: common.OpaqueId = Field(
+        ...,
+        description='A reviewer identity (usr_), never an agent or service id (ADR-014 Addendum C). Whether the reviewer is HUMAN or SCRIPTED is set by the ledger from the route, never taken from this body.',
+    )
     decision: Decision
     reason_code: ReasonCode
     decided_at: common.UtcTimestamp

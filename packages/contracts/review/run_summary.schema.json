@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://secondline.invalid/contracts/2/review/run_summary.schema.json",
+  "title": "ReviewRunSummary (OM-20): an agent run as reviewers see it (no scenario id, no truth)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "ns",
+    "run_id",
+    "controls",
+    "agent_id",
+    "manifest_ref",
+    "created_at",
+    "status",
+    "history_incomplete"
+  ],
+  "properties": {
+    "ns": {
+      "$ref": "../common.schema.json#/$defs/uuid"
+    },
+    "run_id": {
+      "$ref": "../common.schema.json#/$defs/uuid"
+    },
+    "controls": {
+      "enum": [
+        "off",
+        "monitor",
+        "full"
+      ]
+    },
+    "agent_id": {
+      "$ref": "../common.schema.json#/$defs/opaque_id"
+    },
+    "manifest_ref": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "runner-chosen path; runners use split-neutral names (ADR-022 risk)"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "status": {
+      "enum": [
+        "ACTIVE",
+        "HALTED"
+      ]
+    },
+    "halt_reason": {
+      "enum": [
+        "INVARIANT_VIOLATION",
+        "BUDGET_EXCEEDED",
+        "OPERATOR"
+      ]
+    },
+    "halted_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "history_incomplete": {
+      "type": "boolean"
+    }
+  }
+}

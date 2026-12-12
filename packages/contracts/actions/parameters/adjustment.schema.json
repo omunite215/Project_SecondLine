@@ -9,7 +9,6 @@
     "amount",
     "debit_account",
     "credit_account",
-    "trade_id",
     "purpose"
   ],
   "properties": {
@@ -26,7 +25,8 @@
       "$ref": "../../common.schema.json#/$defs/cash_account"
     },
     "trade_id": {
-      "$ref": "../../common.schema.json#/$defs/opaque_id"
+      "$ref": "../../common.schema.json#/$defs/opaque_id",
+      "description": "Required for ROUNDING; optional for FX_REVALUATION, since an FX break has no trade (OM-31, contracts 2.18.0). When given, it must be one of the break's trades."
     },
     "purpose": {
       "enum": [
@@ -150,6 +150,20 @@
             "pattern": "-JPY$"
           }
         }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "purpose": {
+            "const": "ROUNDING"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "trade_id"
+        ]
       }
     }
   ]

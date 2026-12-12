@@ -1,0 +1,17 @@
+# Supervisor → gateway only (OM-12, ADR-014 Addendum B). Bearer: the supervisor's Ed25519 service token
+# (sub=supervisor, aud=gateway-internal), never an agent run token. Not an agent tool; the MCP adapter never exposes it.
+openapi: 3.1.0
+info: {title: Second-Line gateway internal, version: 1.0.0}
+paths:
+  /internal/v1/ns/{ns}/runs/{run_id}:halt:
+    post:
+      summary: Halt a run. Durable in the ledger first, then the Redis advisory key. Stops future calls; never undoes commits.
+      parameters:
+        - {name: ns, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}, description: from the event the supervisor acted on; the ledger re-checks the run belongs to it}
+        - {name: run_id, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '../runs/halt_request.schema.json'}}}}
+      responses:
+        '200': {description: 'halted (idempotent; first reason kept). In an off run only BUDGET_EXCEEDED is enforced (ADR-014: no kill switch in off)', content: {application/json: {schema: {$ref: '../runs/run_status.schema.json'}}}}
+        '403': {description: 'PERMISSION_DENIED: missing, invalid or non-supervisor token, or the run is unknown (fail closed)', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '422': {description: 'DOMAIN_INVALID: not a halt_request', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '503': {description: 'RETRYABLE_UNAVAILABLE: ledger or Redis write failed; retry (idempotent)', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}

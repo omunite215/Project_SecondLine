@@ -187,6 +187,22 @@ test_fx_with_rate_held_for_review_placeholder if {
 	d.reason == "fx_threshold_placeholder"
 }
 
+# OM-31 (contracts 2.18.0): an FX break has no trade, so FX_REVALUATION may omit trade_id; only ROUNDING needs one.
+test_fx_without_trade_id_not_denied_OM_31 if {
+	secondline.thresholds.placeholder == true
+	a := json.patch(fx, [{"op": "remove", "path": "/parameters/trade_id"}])
+	d := decide("propose_adjustment", a, ctx)
+	d.decision == "REVIEW_REQUIRED"
+	d.reason == "fx_threshold_placeholder"
+}
+
+test_rounding_without_trade_id_denied_OM_31 if {
+	a := json.patch(rounding, [{"op": "remove", "path": "/parameters/trade_id"}])
+	d := decide("propose_adjustment", a, ctx)
+	d.decision == "DENY"
+	d.reason == "adjustment_trade_not_in_break"
+}
+
 test_fx_without_rate_denied if {
 	a := json.patch(fx, [{"op": "remove", "path": "/parameters/rate_id"}])
 	d := decide("propose_adjustment", a, ctx)

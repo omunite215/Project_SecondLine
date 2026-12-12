@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://secondline.invalid/contracts/2/review/held_action.schema.json",
+  "title": "ReviewHeldAction (OM-21, SEC-10): exactly the ADR-011 digest fields of a held action; sha256(JCS) = action_digest. Never agent_explanation (C6).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "run_id",
+    "break_id",
+    "tool_schema_version",
+    "type",
+    "reason_code",
+    "parameters",
+    "evidence_refs",
+    "expected_state_version"
+  ],
+  "properties": {
+    "run_id": {
+      "$ref": "../actions/proposed_action.schema.json#/properties/run_id"
+    },
+    "break_id": {
+      "$ref": "../actions/proposed_action.schema.json#/properties/break_id"
+    },
+    "tool_schema_version": {
+      "$ref": "../actions/proposed_action.schema.json#/properties/tool_schema_version"
+    },
+    "type": {
+      "$ref": "../actions/proposed_action.schema.json#/properties/type"
+    },
+    "reason_code": {
+      "$ref": "../actions/proposed_action.schema.json#/properties/reason_code"
+    },
+    "parameters": {
+      "$ref": "../actions/proposed_action.schema.json#/properties/parameters"
+    },
+    "evidence_refs": {
+      "$ref": "../actions/proposed_action.schema.json#/properties/evidence_refs"
+    },
+    "expected_state_version": {
+      "$ref": "../actions/proposed_action.schema.json#/properties/expected_state_version"
+    }
+  }
+}

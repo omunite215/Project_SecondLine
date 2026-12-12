@@ -1,0 +1,17 @@
+{
+ "x-validates": "receipts/public_keys.schema.json",
+ "key_list_version": "1.0",
+ "keys": [
+  {
+   "key_id": "sl-receipt-test-v1",
+   "public_key": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "kid": "sl-receipt-test-v1",
+    "x": "gFfVY-M8Da002NL31BsC0ZJcow1wKOgcrNY7mTS620U"
+   },
+   "not_before": "2026-01-01T00:00:00Z",
+   "not_after": null
+  }
+ ]
+}

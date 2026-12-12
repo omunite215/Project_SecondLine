@@ -12,7 +12,33 @@ ledger:
   auth:
     gateway-jwk-path: ${LEDGER_GATEWAY_JWK_PATH:}
     operator-token: ${LEDGER_OPERATOR_TOKEN:}
+  # OM-14 (ADR-018): Ed25519 JWK outside the repo; unset = no start. anchor-dir = where signed checkpoints are copied.
+  receipts:
+    signing-key-path: ${SL_RECEIPT_SIGNING_JWK_PATH:${SL_RECEIPT_SIGNING_KEY:}}
+    anchor-dir: ${SL_RECEIPT_ANCHOR_DIR:}
+    sign-each: ${SL_RECEIPT_SIGN_EACH:false}
+    checkpoint-every: 50
+  # OM-13: unset = relay off; committed events wait in ledger.outbox_events (the backlog metric grows), nothing is lost.
+  outbox:
+    kafka-bootstrap: ${LEDGER_KAFKA_BOOTSTRAP:}
+    poll-ms: ${LEDGER_OUTBOX_POLL_MS:200}
+  # OM-20 / ADR-022: review realm. No users file or no secret = every review login refused (the rest runs).
+  review:
+    users-path: ${LEDGER_REVIEW_USERS_PATH:}
+    login-secret: ${LEDGER_REVIEW_LOGIN_SECRET:}
 management:
+  # OM-17: OTLP export to the collector, off unless SL_OTLP_ENABLED=true (as the gateway). Exporter = Spring bean →
+  # observe/SpanExporterAllowlist; metrics pushed, never scraped (health stays the only exposure).
+  otlp:
+    tracing:
+      endpoint: ${SL_OTLP_TRACES_URL:http://localhost:4318/v1/traces}
+      export:
+        enabled: ${SL_OTLP_ENABLED:false}
+    metrics:
+      export:
+        enabled: ${SL_OTLP_ENABLED:false}
+        url: ${SL_OTLP_METRICS_URL:http://localhost:4318/v1/metrics}
+        step: 15s
   endpoints:
     web:
       exposure:

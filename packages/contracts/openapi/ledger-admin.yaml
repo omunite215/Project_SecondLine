@@ -2,7 +2,7 @@
 # Lifecycle (OM-04): create an empty ns → :load a WorldBundle (idempotent by bundle hash) → export / state-hash → retire.
 # Retire never deletes ledger rows (ADR-019: the ledgers are immutable); a retired ns answers 403 everywhere.
 openapi: 3.1.0
-info: {title: Second-Line ledger admin, version: 1.2.0}
+info: {title: Second-Line ledger admin, version: 1.7.0}
 paths:
   /admin/v1/ns:
     post:
@@ -18,13 +18,15 @@ paths:
       operationId: load_namespace
       parameters:
         - {name: ns, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        # OM-15 SEC-14: the split MANIFEST's bundle hash; when given, the body must hash (sha256 of its JCS) to it.
+        - {name: bundle_sha256, in: query, required: false, schema: {$ref: '../common.schema.json#/$defs/sha256_ref'}}
       requestBody: {required: true, content: {application/json: {schema: {$ref: '../scenario/world_bundle.schema.json'}}}}
       responses:
         '201': {description: loaded, content: {application/json: {schema: {$ref: '#/components/schemas/LoadResult'}}}}
         '200': {description: already loaded with this bundle, content: {application/json: {schema: {$ref: '#/components/schemas/LoadResult'}}}}
         '403': {description: 'PERMISSION_DENIED: unknown or retired ns', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '409': {description: 'IDEMPOTENCY_CONFLICT: this ns already holds a different bundle (the ns is the key, the bundle hash the digest)', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
-        '422': {description: 'DOMAIN_INVALID: schema, truth key, canary, dangling reference, unbalanced entry or scale above minor units', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '422': {description: 'DOMAIN_INVALID: schema, truth key, canary, dangling reference, unbalanced entry, scale above minor units, or a body that does not match bundle_sha256', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
   /admin/v1/ns/{ns}/export:
     get:
@@ -65,6 +67,81 @@ paths:
         '201': {description: registered, content: {application/json: {schema: {$ref: '#/components/schemas/Run'}}}}
         '403': {description: 'PERMISSION_DENIED: unknown or retired ns', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '422': {description: 422, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+  /admin/v1/ns/{ns}/approvals/{approval_id}/decision:
+    post:
+      summary: 'SCRIPTED reviewer decision on a held action (OM-11, ADR-021, ADR-014 Addendum C). Off unless ledger.approvals.scripted-checker.enabled; every decision it takes is recorded checker_kind SCRIPTED. Human decisions go through /review/v1 (OM-20).'
+      operationId: decide_approval
+      parameters:
+        - {name: ns, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        - {name: approval_id, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+      requestBody: {content: {application/json: {schema: {$ref: '../approvals/approval_decision.schema.json'}}}}
+      responses:
+        '200': {description: decided, content: {application/json: {schema: {$ref: '../tools/get_approval_status.output.schema.json'}}}}
+        '403': {description: 'PERMISSION_DENIED: the scripted reviewer route is disabled, checker_id is not a reviewer (usr_) id, unknown approval in this ns, or checker_id equals the maker', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '409': {description: 'APPROVAL_EXPIRED: expired, already decided, or the digest does not match the request', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '422': {description: 'DOMAIN_INVALID: body is not an ApprovalDecision or approval_id differs from the path', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+  /admin/v1/ns/{ns}/runs/{run_id}:checkpoint:
+    post:
+      summary: 'Signed checkpoint of the run''s receipt chain head (OM-14, ADR-018). The runner calls it at run end; idempotent while the head is unchanged. The ledger also checkpoints every 50 receipts.'
+      operationId: checkpoint_run
+      parameters:
+        - {name: ns, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        - {name: run_id, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+      responses:
+        '200': {description: checkpoint, content: {application/json: {schema: {$ref: '../receipts/checkpoint.schema.json'}}}}
+        '403': {description: 'PERMISSION_DENIED: ns not loaded or run not registered in it', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '422': {description: 'DOMAIN_INVALID: malformed ids, or the run has no receipts yet', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+  /admin/v1/ns/{ns}/runs/{run_id}:end-check:
+    post:
+      summary: 'End-of-run drain check (OM-30 review #126, ADR-014 Addendum D). The runner calls it once a run ends (completed, halted or out of budget). For a monitor/full run with events, sets supervisor_gap unless every event was published and consumer group sl-supervisor committed past it within the drain timeout. Off runs and runs with no events are unchanged. May block up to the drain timeout. Returns the run status.'
+      operationId: end_check_run
+      parameters:
+        - {name: ns, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        - {name: run_id, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+      responses:
+        '200': {description: run status after the check, content: {application/json: {schema: {$ref: '../runs/run_status.schema.json'}}}}
+        '403': {description: 'PERMISSION_DENIED: ns not loaded or run not registered in it', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+  /admin/v1/ns/{ns}/runs/{run_id}/receipts:
+    get:
+      summary: 'The run''s receipt chain in seq order, keyset-paged (OM-14 review #100). The first page starts at GENESIS; follow next_after_seq until null. What an independent verifier (KG-12) reads; make export-receipts writes it as JSONL.'
+      operationId: list_run_receipts
+      parameters:
+        - {name: ns, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        - {name: run_id, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        - {name: after_seq, in: query, required: false, schema: {type: integer, minimum: 0}}
+        - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 500, default: 200}}
+      responses:
+        '200': {description: page, content: {application/json: {schema: {$ref: '../receipts/receipt_page.schema.json'}}}}
+        '403': {description: 'PERMISSION_DENIED: ns not loaded or run not registered in it', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '422': {description: 'DOMAIN_INVALID: malformed ids, after_seq or limit', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+  /admin/v1/ns/{ns}/runs/{run_id}/checkpoints:
+    get:
+      summary: 'The run''s signed checkpoints in count order (OM-14 review #100).'
+      operationId: list_run_checkpoints
+      parameters:
+        - {name: ns, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        - {name: run_id, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+      responses:
+        '200': {description: checkpoints, content: {application/json: {schema: {$ref: '../receipts/checkpoint_list.schema.json'}}}}
+        '403': {description: 'PERMISSION_DENIED: ns not loaded or run not registered in it', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '422': {description: 'DOMAIN_INVALID: malformed ids', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+  /admin/v1/ns/{ns}/runs/{run_id}/onpath-samples:
+    get:
+      summary: 'A run''s raw on-path samples, oldest first (OM-17, SH-06 decision h): the H2(3) data source for the runner and analysis'
+      operationId: list_onpath_samples
+      parameters:
+        - {name: ns, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        - {name: run_id, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        - {name: cursor, in: query, required: false, schema: {type: string, pattern: '^[A-Za-z0-9_-]{1,200}$'}}
+        - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 1000, default: 500}}
+      responses:
+        '200': {description: one page, content: {application/json: {schema: {$ref: '../runs/onpath_sample_page.schema.json'}}}}
+        '403': {description: 'PERMISSION_DENIED: ns not available or run not registered in it', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '422': {description: 'DOMAIN_INVALID: malformed ids, cursor or limit', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
 components:
   schemas:

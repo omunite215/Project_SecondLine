@@ -1,0 +1,394 @@
+{
+  "uid": "sl-overview",
+  "title": "Second-Line overview",
+  "tags": [
+    "second-line",
+    "OM-17"
+  ],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "refresh": "15s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "description": "OM-17 MET-09/MET-10. Status: SIMULATED (local stack). Traces: Explore \u2192 Jaeger (sl-jaeger), search by run_id / action_id.",
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Gateway on-path latency p50 / p95 / p99 by tool \u00d7 controls (H2 source)",
+      "description": "gateway.onpath: request received \u2192 response sent (OM-05). SLO buckets 1\u2013500 ms.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "sl-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sl-prometheus"
+          },
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le, tool, controls) (rate(gateway_onpath_milliseconds_bucket[5m])))",
+          "legendFormat": "p50 {{tool}} {{controls}}"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sl-prometheus"
+          },
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le, tool, controls) (rate(gateway_onpath_milliseconds_bucket[5m])))",
+          "legendFormat": "p95 {{tool}} {{controls}}"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sl-prometheus"
+          },
+          "refId": "C",
+          "expr": "histogram_quantile(0.99, sum by (le, tool, controls) (rate(gateway_onpath_milliseconds_bucket[5m])))",
+          "legendFormat": "p99 {{tool}} {{controls}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Deny rate by reason \u00d7 controls",
+      "description": "gateway.decisions (OM-17): every decision the gateway records, by stage/tool/code/condition.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "sl-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sl-prometheus"
+          },
+          "refId": "A",
+          "expr": "sum by (error_code, controls) (rate(gateway_decisions_total{decision=\"DENY\"}[5m]))",
+          "legendFormat": "{{error_code}} {{controls}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Decisions by outcome \u00d7 controls",
+      "description": "ALLOW / REVIEW_REQUIRED / DENY, plus calls refused at the token (no trusted run, so not in the decision log).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "sl-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sl-prometheus"
+          },
+          "refId": "A",
+          "expr": "sum by (decision, controls) (rate(gateway_decisions_total[5m]))",
+          "legendFormat": "{{decision}} {{controls}}"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sl-prometheus"
+          },
+          "refId": "B",
+          "expr": "sum by (tool) (rate(gateway_token_denied_total[5m]))",
+          "legendFormat": "token denied {{tool}}"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Approvals pending",
+      "description": "Holds (ADR-021) with no checker decision and not expired.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "sl-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sl-prometheus"
+          },
+          "refId": "A",
+          "expr": "ledger_approvals_pending"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Runs halted",
+      "description": "agent_runs in HALTED (ADR-014 Addendum B). A halt stops future actions; it never undoes a commit.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "sl-prometheus"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 17,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sl-prometheus"
+          },
+          "refId": "A",
+          "expr": "ledger_runs_halted"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Outbox backlog",
+      "description": "Committed events not yet acknowledged by Kafka (OM-13). Grows when the relay is off.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "sl-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 17,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sl-prometheus"
+          },
+          "refId": "A",
+          "expr": "ledger_outbox_backlog"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Oldest unpublished event",
+      "description": "Age of the oldest unpublished outbox row.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "sl-prometheus"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 17,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sl-prometheus"
+          },
+          "refId": "A",
+          "expr": "ledger_outbox_oldest_unpublished_age_seconds"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Outbox backlog and age",
+      "description": "OM-13 relay health.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "sl-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sl-prometheus"
+          },
+          "refId": "A",
+          "expr": "ledger_outbox_backlog",
+          "legendFormat": "backlog"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sl-prometheus"
+          },
+          "refId": "B",
+          "expr": "ledger_outbox_oldest_unpublished_age_seconds",
+          "legendFormat": "oldest age (s)"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sl-prometheus"
+          },
+          "refId": "C",
+          "expr": "rate(ledger_outbox_publish_failures_total[5m])",
+          "legendFormat": "publish failures/s"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Supervisor consumer lag and detection delay (PLANNED: KG-11 / KG-13)",
+      "description": "PLANNED: these metric names are placeholders until Kunal's supervisor (KG-11/KG-13) emits them; the panel shows no data until then.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "sl-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 21,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sl-prometheus"
+          },
+          "refId": "A",
+          "expr": "sum(supervisor_consumer_lag)",
+          "legendFormat": "consumer lag (events)"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sl-prometheus"
+          },
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(supervisor_detection_delay_seconds_bucket[5m])))",
+          "legendFormat": "detection delay p95 (s)"
+        }
+      ]
+    }
+  ],
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": []
+  }
+}

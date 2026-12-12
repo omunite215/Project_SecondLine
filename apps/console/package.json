@@ -1,0 +1,39 @@
+{
+  "name": "@secondline/console",
+  "private": true,
+  "version": "0.1.0",
+  "description": "OM-21 review console (Next.js). Not a security boundary: the ledger's review realm decides.",
+  "type": "module",
+  "packageManager": "pnpm@10.24.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "gen": "openapi-typescript ../../packages/contracts/openapi/review.yaml -o lib/api/review.d.ts && openapi-typescript ../../packages/contracts/openapi/eval.yaml -o lib/api/eval.d.ts && node scripts/gen-items.mjs",
+    "dev": "next dev -p 3001",
+    "build": "next build",
+    "start": "next start -p 3001",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "vitest run",
+    "test:e2e": "playwright test --project=mock",
+    "test": "pnpm typecheck && pnpm test:unit && pnpm test:e2e"
+  },
+  "dependencies": {
+    "@fontsource-variable/public-sans": "5.3.1",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "0.0.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}

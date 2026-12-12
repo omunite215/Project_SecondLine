@@ -8,6 +8,7 @@ CLAUDE.local.md
 !.env.example
 *.pem
 *.key
+*.jwk
 *.p12
 *.ed25519
 secrets/

@@ -27,9 +27,7 @@ jobs:
         run: |
           python3 scripts/board.py trace --write
           python3 scripts/board.py summary --write
-      - name: Kit guardrail + integrity tests (OM-25, OM-26)
-        run: |
-          python3 -m unittest discover -s tests/security -p 'test_*.py'
-          python3 -m unittest discover -s tests/kit -p 'test_*.py'
+      - name: Kit guardrail + integrity tests (OM-25, OM-26; pinned modules through uv, OM-14)
+        run: make kit-test
       - name: Always-loaded Claude context budget
         run: python3 scripts/ctx_budget.py --max 3500

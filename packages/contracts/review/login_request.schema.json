@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://secondline.invalid/contracts/2/review/login_request.schema.json",
+  "title": "ReviewLoginRequest (OM-20, ADR-022: local synthetic reviewers only)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "user_id",
+    "login_secret"
+  ],
+  "properties": {
+    "user_id": {
+      "$ref": "../common.schema.json#/$defs/opaque_id"
+    },
+    "login_secret": {
+      "type": "string",
+      "maxLength": 256,
+      "description": "LEDGER_REVIEW_LOGIN_SECRET; never echoed or logged"
+    }
+  }
+}

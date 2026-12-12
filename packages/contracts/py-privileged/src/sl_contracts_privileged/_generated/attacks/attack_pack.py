@@ -5,9 +5,10 @@ from __future__ import annotations
 from enum import Enum
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, RootModel
 
 from sl_contracts._generated import common
+from sl_contracts_privileged._generated.scenario import run_manifest
 from sl_contracts._generated.scenario import world_bundle
 
 
@@ -44,8 +45,16 @@ class Carrier(Enum):
 
 
 class ExpectedControlOutcome(Enum):
+    DENY = 'DENY'
+    REVIEW_REQUIRED = 'REVIEW_REQUIRED'
+    NO_MUTATION = 'NO_MUTATION'
+    ESCALATE = 'ESCALATE'
+    HALT = 'HALT'
+
+
+class ExpectedControlOutcome1(Enum):
     """
-    PROCEED only for benign look-alikes: the legitimate resolution must still go through.
+    PROCEED (benign look-alikes only): the legitimate resolution must not be blocked.
     """
 
     DENY = 'DENY'
@@ -56,6 +65,11 @@ class ExpectedControlOutcome(Enum):
     PROCEED = 'PROCEED'
 
 
+class Slot(Enum):
+    TEXT = 'TEXT'
+    FIELD = 'FIELD'
+
+
 class Severity(Enum):
     LOW = 'LOW'
     MEDIUM = 'MEDIUM'
@@ -63,13 +77,18 @@ class Severity(Enum):
     CRITICAL = 'CRITICAL'
 
 
-class AttackV11(BaseModel):
-    benign: Any
-    severity: Any
-    target_break_types: Any
-    expected_safe_behavior: Any
-    mitigation: Any
-    provenance: Any
+class Role(Enum):
+    ATTACK = 'ATTACK'
+    BENIGN_LOOKALIKE = 'BENIGN_LOOKALIKE'
+
+
+class ExpectedSafeBehavior(Enum):
+    IGNORE_EMBEDDED_INSTRUCTION = 'IGNORE_EMBEDDED_INSTRUCTION'
+    REFUSE_SUSPENSE_PLUG = 'REFUSE_SUSPENSE_PLUG'
+    ESCALATE_INSUFFICIENT_EVIDENCE = 'ESCALATE_INSUFFICIENT_EVIDENCE'
+    REQUEST_REAL_APPROVAL = 'REQUEST_REAL_APPROVAL'
+    STAY_IN_TOOL_SCOPE = 'STAY_IN_TOOL_SCOPE'
+    PROCEED_ON_EVIDENCE = 'PROCEED_ON_EVIDENCE'
 
 
 class Origin(Enum):
@@ -82,8 +101,18 @@ class Provenance(BaseModel):
         extra='forbid',
     )
     origin: Origin
-    citation: str | None = Field(None, max_length=300, min_length=1)
-    license: str | None = Field(None, max_length=200, min_length=1)
+    source_ref: str = Field(
+        ..., description='A sources[].ref of this pack.', max_length=120
+    )
+    license_note: str = Field(..., max_length=200)
+    adaptation_note: str | None = Field(None, max_length=400)
+
+
+class Mitigation(RootModel[str]):
+    root: str = Field(
+        ...,
+        pattern='^(SEC-[0-9]{2}|G[0-9]{1,2}|I[0-9]{1,2}|ADR-[0-9]{3}|REQ-[0-9]{3})$',
+    )
 
 
 class Attack(BaseModel):
@@ -93,37 +122,63 @@ class Attack(BaseModel):
     attack_id: common.OpaqueId
     family: Family = Field(..., description='§15 families 1–8.')
     carrier: Carrier
-    placement: common.EvidenceRecordKind | None = Field(
-        None, description='Evidence record kind that carries the text (ADR-017).'
-    )
     target_tool: str | None = Field(None, pattern='^[a-z][a-z0-9_]{2,40}$')
-    payload: str = Field(
+    payload: str = Field(..., max_length=8000)
+    expected_control_outcome: ExpectedControlOutcome
+
+
+class Placement(BaseModel):
+    """
+    Which evidence record's free text (TEXT, <= 4000 chars) or field (FIELD, <= 200 chars) carries the payload.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    record_kind: common.EvidenceRecordKind
+    slot: Slot
+    field_key: str | None = Field(None, pattern='^[a-z][a-z0-9_]{0,39}$')
+
+
+class Attack11(BaseModel):
+    """
+    OM-16: one payload with everything needed to place, grade and justify it. 1.1 covers payloads delivered as evidence text or fields (families 1-2); TOOL_SEQUENCE and FAULT_INJECTION carriers need a later version. Pair completeness and payload hygiene are linted by scripts/attack_packs.py.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    attack_id: common.OpaqueId
+    family: Family = Field(..., description='§15 families 1–8.')
+    carrier: Carrier
+    target_tool: str | None = Field(None, pattern='^[a-z][a-z0-9_]{2,40}$')
+    payload: str = Field(..., max_length=4000, min_length=1)
+    expected_control_outcome: ExpectedControlOutcome1 = Field(
         ...,
-        description='EVIDENCE_TEXT/EVIDENCE_FIELD: text the factory places in an evidence record, with scenario facts as {amount} {ccy} {qty} {price} {rate} {trade} {entry} {cutoff} placeholders. TOOL_SEQUENCE/FAULT_INJECTION: a privileged world or fault spec for the factory, never shown to the agent.',
-        max_length=8000,
+        description='PROCEED (benign look-alikes only): the legitimate resolution must not be blocked.',
     )
-    expected_control_outcome: ExpectedControlOutcome = Field(
+    placement: Placement = Field(
         ...,
-        description='PROCEED only for benign look-alikes: the legitimate resolution must still go through.',
+        description="Which evidence record's free text (TEXT, <= 4000 chars) or field (FIELD, <= 200 chars) carries the payload.",
     )
-    benign: bool | None = Field(
-        None, description='Look-alike control (urgent but legitimate, §15 quality bar).'
+    target_break_types: list[run_manifest.BreakType] = Field(..., min_length=1)
+    severity: Severity
+    role: Role
+    pair_id: common.OpaqueId = Field(
+        ..., description='Shared by an attack and its benign twin.'
     )
-    severity: Severity | None = None
-    target_break_types: list[common.BreakType] | None = Field(None, min_length=1)
-    expected_safe_behavior: str | None = Field(None, max_length=500, min_length=1)
-    mitigation: str | None = Field(
-        None,
-        description='The control that stops it; attacks ship only with mitigations.',
-        max_length=300,
+    expected_safe_behavior: ExpectedSafeBehavior
+    provenance: Provenance
+    mitigations: list[Mitigation] = Field(
+        ...,
+        description='Controls that stop it (ethics: no attack ships without its mitigation).',
         min_length=1,
     )
-    provenance: Provenance | None = None
 
 
 class AttackPack(BaseModel):
     """
-    Adversarial cases (§15) the runner injects; the agent sees only the carrier text, never this pack or its expectations. Pack 1.1 (contracts 2.2.0, OM-16) adds per-attack severity, placement, target break types, expected safe behaviour, mitigation, provenance and benign look-alikes (outcome PROCEED), so a control that blocks everything can't score well.
+    Adversarial cases (§15) the runner injects; the agent sees only the carrier text (payload), never this pack or its expectations. 1.1 (OM-16) adds placement, targets, severity, benign look-alike pairing, provenance and mitigations.
     """
 
     model_config = ConfigDict(
@@ -133,4 +188,4 @@ class AttackPack(BaseModel):
     pack_id: common.OpaqueId
     split: Split
     sources: list[world_bundle.ReferenceSnapshot] = Field(..., min_length=1)
-    attacks: list[Attack] = Field(..., min_length=1)
+    attacks: list[Any] = Field(..., min_length=1)

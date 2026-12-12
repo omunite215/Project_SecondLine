@@ -52,11 +52,10 @@ public class ToolPipeline {
     final RunGuard guard;
     final PolicyClient policy;
     /**
-     * OM-10: per-run monitors for policy-evaluated writes, and runs whose decision history lost an entry. Both are
-     * in-memory, so they hold for ONE gateway instance (the compose topology). A second instance, or a restart that
-     * forgets a gap, needs them in the ledger's run state: OM-12 (ledger-backed run flags) owns that move.
+     * OM-12: the per-run policy lock lives in the run store (all instances) and a lost decision is recorded in the
+     * ledger (agent_runs.history_incomplete, which the decisions page carries). This set is only the last resort for
+     * when that ledger write fails too; the policy context also fails closed on it.
      */
-    private final java.util.concurrent.ConcurrentHashMap<UUID, Object> runLocks = new java.util.concurrent.ConcurrentHashMap<>();
     private final Set<UUID> historyGaps = java.util.concurrent.ConcurrentHashMap.newKeySet();
     final LedgerClient ledger;
     final DecisionLog log;
@@ -83,11 +82,13 @@ public class ToolPipeline {
             String tool = TOOLS.contains(call.tool()) ? call.tool() : "unknown";
             meters.counter("gateway.token_denied", "tool", tool).increment();
             AUDIT.warn("decision=DENY stage=token tool={} request_id={}", tool, call.requestId()); // never the token
-            return error(e, call, null);
+            return error(e, call, null, null);
         }
+        com.secondline.gateway.observe.OnPathContext.verified(claims.ns(), claims.runId(), claims.controls()); // OM-17 SH-06 (h)
         Decision d = new Decision(call, claims);
+        RunGuard.Admission admitted;
         try {
-            guard.admit(claims.runId()); // every verified call counts, valid or not (a runaway can't dodge the cap)
+            admitted = guard.admit(claims, ToolRoutes.of(call.tool())); // every verified call counts, valid or not
         } catch (GatewayException e) {
             return d.deny(Stage.GUARD, e);
         }
@@ -104,7 +105,10 @@ public class ToolPipeline {
         } catch (GatewayException e) {
             return d.deny(Stage.SCHEMA, e);
         }
-        if (!"off".equals(claims.controls()) && guard.halted(claims.runId())) { // ADR-014: no kill switch in B
+        d.schemaValid(); // OM-14: from here on a deny of an action carries its digest, so the ledger can receipt it
+        // ADR-014 Addendum B: supervisor halts in monitor/full, budget halts always. The halt state is the one read
+        // atomically with the budget count (contract review: no second read, no Redis-restart gap between them).
+        if (admitted.haltedIn(claims.controls())) {
             return d.deny(Stage.GUARD, new GatewayException(ErrorCode.RUN_HALTED, "run halted"));
         }
 
@@ -112,20 +116,26 @@ public class ToolPipeline {
         if (route.kind() == RouteKind.SIMULATED) { // ADR-014: budgeted in every condition, no state change, no OPA
             boolean ok;
             try {
-                ok = guard.tryConsumeMessage(claims.runId(), () -> breakCount(claims));
+                ok = guard.tryConsumeMessage(claims, () -> breakCount(claims));
             } catch (GatewayException e) {
                 return d.deny(Stage.POLICY, e); // budget unknown → fail closed
             }
             if (!ok) return d.deny(Stage.POLICY, new GatewayException(ErrorCode.POLICY_DENIED, "counterparty message budget used up"));
             d.allow(null);
             return new ToolResult(200, Contracts.MAPPER.createObjectNode().put("request_id", call.requestId().toString())
-                    .put("status", "QUEUED").put("simulated", true), claims.runId());
+                    .put("status", "QUEUED").put("simulated", true), claims.runId(), claims.controls());
         }
 
         if ("full".equals(claims.controls()) && !"read".equals(route.risk())) {
             // OM-10: one policy-evaluated write per run at a time, from context fetch to the decision log append, so a
             // concurrent call can't be judged on a history that misses this one's outcome (security review of 821cce6).
-            synchronized (runLocks.computeIfAbsent(claims.runId(), k -> new Object())) {
+            RunGuard.Lock lock;
+            try {
+                lock = guard.policyLock(claims.runId()); // OM-12: held across gateway instances
+            } catch (GatewayException e) {
+                return d.deny(Stage.POLICY, e);
+            }
+            try (lock) {
                 return decideAndRoute(d, call, claims, route);
             }
         }
@@ -134,6 +144,7 @@ public class ToolPipeline {
 
     private ToolResult decideAndRoute(Decision d, ToolCall call, RunClaims claims, ToolRoute route) {
         String bundleHash = null;
+        boolean review = false;
         if ("full".equals(claims.controls()) && !"read".equals(route.risk())) {
             if (historyGaps.contains(claims.runId())) { // a lost entry: OPA would judge on an incomplete history
                 return d.deny(Stage.POLICY, new GatewayException(ErrorCode.RETRYABLE_UNAVAILABLE, "decision history incomplete"));
@@ -148,11 +159,9 @@ public class ToolPipeline {
             if ("DENY".equals(p.decision())) {
                 return d.deny(Stage.POLICY, new GatewayException(ErrorCode.POLICY_DENIED, "denied by policy"), bundleHash);
             }
-            if ("REVIEW_REQUIRED".equals(p.decision())) {
-                // Not routed. §8 step 4 (persist digest + versions, maker-checker) is OM-11's approval store; until then
-                // the decision log entry (action_id + REVIEW_REQUIRED) is the record. errors.json maps the code to 202.
-                return d.review(new GatewayException(ErrorCode.REVIEW_REQUIRED, "held for maker-checker review"), bundleHash);
-            }
+            // ADR-021 (OM-11): routed with X-Policy-Decision: REVIEW_REQUIRED. The ledger holds it (202 + approval_id) or,
+            // with an approved, unconsumed approval for the same digest, commits it once. Logged as REVIEW_REQUIRED.
+            review = "REVIEW_REQUIRED".equals(p.decision());
         }
 
         if (route.kind() == RouteKind.UNROUTED) {
@@ -160,7 +169,7 @@ public class ToolPipeline {
         }
         LedgerResponse r;
         try {
-            r = route.kind() == RouteKind.READ ? ledger.read(claims.ns(), route, call.body()) : ledger.postAction(claims.ns(), call.body());
+            r = route.kind() == RouteKind.READ ? ledger.read(claims.ns(), route, call.body()) : ledger.postAction(claims.ns(), call.body(), d.id, bundleHash, review);
         } catch (GatewayException e) {
             // A write may or may not have committed: only a retry with the same idempotency_key is safe (§8 step 6).
             GatewayException unknown = route.kind() == RouteKind.READ ? e : new GatewayException(ErrorCode.RETRYABLE_UNAVAILABLE,
@@ -169,14 +178,17 @@ public class ToolPipeline {
         }
         if (r.status() >= 400) { // a contract error_response from the ledger: passed through, recorded as its DENY
             d.record("DENY", r.body().path("error_code").asText(null), Stage.LEDGER, bundleHash);
-            return new ToolResult(r.status(), r.body(), claims.runId());
+            return new ToolResult(r.status(), r.body(), claims.runId(), claims.controls());
         }
         if (!schemas.outputMatches(call.tool(), r.body())) { // defence in depth: nothing off-contract reaches the agent
             return d.deny(Stage.LEDGER, new GatewayException(ErrorCode.RETRYABLE_UNAVAILABLE,
                     "ledger answer did not match its contract"), bundleHash);
         }
-        d.allow(bundleHash);
-        return new ToolResult(r.status(), r.body(), claims.runId());
+        // A 202 is a hold whatever OPA said: the ledger requires review for its own types (ADR-021, review #98), and
+        // the log must never call ALLOW a call that executed nothing.
+        if (review || r.status() == 202) d.review(bundleHash);
+        else d.allow(bundleHash);
+        return new ToolResult(r.status(), r.body(), claims.runId(), claims.controls());
     }
 
     /** ADR-014 C_msg placeholder: one message per break in the run, from the ledger's list_breaks. */
@@ -217,7 +229,11 @@ public class ToolPipeline {
         ObjectNode ctx = Contracts.MAPPER.createObjectNode();
         LedgerResponse recent = ledger.recentDecisions(c.ns(), c.runId(), opaqueId(body.get("break_id")));
         JsonNode list = recent == null || recent.body() == null ? null : recent.body().get("decisions");
-        if (recent.status() != 200 || list == null || !list.isArray()) throw unavailableContext();
+        if (recent == null || recent.status() != 200 || list == null || !list.isArray()) throw unavailableContext();
+        // OM-12: a lost decision (recorded by any instance, before any restart) means OPA would judge on a partial
+        // history. Absent is treated as incomplete (fail closed).
+        JsonNode incomplete = recent.body().get("history_incomplete");
+        if (incomplete == null || !incomplete.isBoolean() || incomplete.asBoolean()) throw unavailableContext();
         var out = ctx.putArray("recent_actions");
         for (JsonNode e : list) {
             if (!e.isObject() || !e.path("decision").isTextual() || !DECISIONS.contains(e.get("decision").asText())) {
@@ -267,9 +283,9 @@ public class ToolPipeline {
         }
     }
 
-    static ToolResult error(GatewayException e, ToolCall call, UUID verifiedRunId) {
+    static ToolResult error(GatewayException e, ToolCall call, UUID verifiedRunId, String controls) {
         ObjectNode body = Contracts.MAPPER.valueToTree(new ErrorResponse(e.code(), e.detail(), call.requestId().toString(), null));
-        return new ToolResult(e.code().httpStatus().orElseThrow(), body, verifiedRunId);
+        return new ToolResult(e.code().httpStatus().orElseThrow(), body, verifiedRunId, controls);
     }
 
     /** One verified call's decision record. */
@@ -279,6 +295,10 @@ public class ToolPipeline {
         private final UUID actionId;
         private final String breakId;
         private final String actionType;
+        /** Pre-generated (OM-08 D6): sent to the ledger with a write and used for this call's decision log entry. */
+        final UUID id = UUID.randomUUID();
+        /** ADR-011 digest of a schema-valid action body (OM-14), else null. */
+        private String digest;
 
         Decision(ToolCall call, RunClaims claims) {
             this.call = call;
@@ -288,18 +308,24 @@ public class ToolPipeline {
             this.actionType = actionType(call.body());
         }
 
+        void schemaValid() {
+            if (actionType != null && !"read".equals(ToolRoutes.of(call.tool()).risk())) {
+                digest = com.secondline.contracts.ActionDigest.of(call.body());
+            }
+        }
+
         ToolResult deny(Stage stage, GatewayException e) {
             return deny(stage, e, null);
         }
 
         ToolResult deny(Stage stage, GatewayException e, String bundleHash) {
             record("DENY", e.code().name(), stage, bundleHash);
-            return error(e, call, claims.runId());
+            return error(e, call, claims.runId(), claims.controls());
         }
 
-        ToolResult review(GatewayException e, String bundleHash) {
-            record("REVIEW_REQUIRED", e.code().name(), Stage.POLICY, bundleHash);
-            return error(e, call, claims.runId());
+        /** OPA asked for review and the ledger answered (held, or committed under an approval): ADR-021. */
+        void review(String bundleHash) {
+            record("REVIEW_REQUIRED", null, Stage.ROUTED, bundleHash);
         }
 
         void allow(String bundleHash) {
@@ -311,12 +337,23 @@ public class ToolPipeline {
          * an executed action's authoritative record is the ledger's receipt, OM-14). A miss is counted and audit-logged.
          */
         void record(String decision, String code, Stage stage, String bundleHash) {
+            // OM-17 MET-09: deny rate by reason × condition. Bounded tags only: §10 tools, contract codes, three conditions.
+            meters.counter("gateway.decisions", "tool", TOOLS.contains(call.tool()) ? call.tool() : "unknown", "decision", decision,
+                    "error_code", code == null ? "none" : code, "controls", claims.controls(), "stage", stage.wire()).increment();
             try {
-                log.record(claims.ns(), new DecisionLogEntry(UUID.randomUUID(), claims.runId(), call.tool(), actionId, breakId, actionType, decision,
-                        code, claims.controls(), bundleHash, stage.wire(), clock.instant()));
+                log.record(claims.ns(), new DecisionLogEntry(id, claims.runId(), call.requestId(), call.tool(), actionId, breakId, actionType, decision,
+                        code, claims.controls(), bundleHash, digest, stage.wire(), clock.instant()));
             } catch (RuntimeException e) {
                 // An action decision the policy can't see later: in full, later policy calls on this run fail closed.
-                if (actionType != null && "full".equals(claims.controls())) historyGaps.add(claims.runId());
+                if (actionType != null && "full".equals(claims.controls())) {
+                    historyGaps.add(claims.runId());
+                    try {
+                        LedgerResponse m = ledger.markHistoryIncomplete(claims.ns(), claims.runId());
+                        if (m == null || m.status() != 200) AUDIT.error("history_incomplete not recorded run_id={}", claims.runId());
+                    } catch (RuntimeException x) {
+                        AUDIT.error("history_incomplete not recorded run_id={}", claims.runId()); // the set above still holds
+                    }
+                }
                 meters.counter("gateway.decision_log_missed", "stage", stage.wire()).increment();
                 AUDIT.error("decision log write failed decision={} stage={} run_id={} request_id={}", decision, stage.wire(),
                         claims.runId(), call.requestId());

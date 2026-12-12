@@ -33,7 +33,7 @@ CANARY = "SLCANARY-"
 CANARY_TOKEN = re.compile(r"SLCANARY-[A-Za-z0-9]+")  # a canary value (any alphanumerics), not prose naming the prefix
 # Truth may live only here (ADR-015). A schema can't make itself privileged; visible shapes can't $ref these.
 PRIVILEGED = {"scenario/truth.schema.json", "scenario/run_manifest.schema.json", "attacks/attack_pack.schema.json"}
-PRIVILEGED_DEFS = {"common.schema.json#/$defs/break_type"}
+PRIVILEGED_DEFS = {"scenario/run_manifest.schema.json#/$defs/break_type"}  # OM-29: moved out of common
 SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
 
 

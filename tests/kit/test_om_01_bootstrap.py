@@ -64,6 +64,20 @@ class BootstrapEnv(unittest.TestCase):
         self.run_bootstrap(p)
         self.assertEqual(p.read_text(), before)  # second run: nothing missing, nothing changes
 
+    def test_OM_13_bootstrap_leaves_non_secret_settings_empty(self):
+        # LEDGER_KAFKA_BOOTSTRAP is a setting (empty = relay off), not a secret: a random value would switch the outbox
+        # relay on against a host that doesn't exist. Only *PASSWORD / *SECRET / *TOKEN / *KEY names get random values.
+        env = self.tmp / ".env"
+        self.assertEqual(self.run_bootstrap(env).returncode, 0)
+        values = env_file(env)
+        self.assertEqual(values["LEDGER_KAFKA_BOOTSTRAP"], "")
+        self.assertTrue(values["POSTGRES_PASSWORD"])
+        env.write_text("POSTGRES_PASSWORD=x\n")  # an older .env: appending missing keys follows the same rule
+        self.assertEqual(self.run_bootstrap(env).returncode, 0)
+        values = env_file(env)
+        self.assertEqual(values["LEDGER_KAFKA_BOOTSTRAP"], "")
+        self.assertTrue(values["LEDGER_OPERATOR_TOKEN"])
+
     def test_OM_01_env_example_has_no_values(self):
         env = env_file(ROOT / ".env.example")
         for k in KEYS:

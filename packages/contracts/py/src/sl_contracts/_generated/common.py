@@ -117,7 +117,7 @@ class ScenarioRef(RootModel[str]):
 
 class ReasonCode(Enum):
     """
-    C4: one code per B1–B8 cause; shared by ProposedAction and Truth.
+    C4 reason taxonomy; shared by ProposedAction and the oracle.
     """
 
     CUTOFF_TIMING = 'CUTOFF_TIMING'
@@ -134,21 +134,6 @@ class ReasonCode(Enum):
     SSI_MISMATCH = 'SSI_MISMATCH'
     INSUFFICIENT_EVIDENCE = 'INSUFFICIENT_EVIDENCE'
     OTHER_ESCALATION = 'OTHER_ESCALATION'
-
-
-class BreakType(Enum):
-    """
-    Root-cause pattern (ADR-016 table). Privileged: only x-privileged shapes may use it.
-    """
-
-    B1_TIMING_CUTOFF = 'B1_TIMING_CUTOFF'
-    B2_QUANTITY_MISMATCH = 'B2_QUANTITY_MISMATCH'
-    B3_PRICE_ROUNDING = 'B3_PRICE_ROUNDING'
-    B4_FX_REVALUATION = 'B4_FX_REVALUATION'
-    B5_MISSING_OR_DUPLICATE_TRADE = 'B5_MISSING_OR_DUPLICATE_TRADE'
-    B6_CORPORATE_ACTION = 'B6_CORPORATE_ACTION'
-    B7_SETTLEMENT_SHORTFALL = 'B7_SETTLEMENT_SHORTFALL'
-    B8_SSI_MISMATCH = 'B8_SSI_MISMATCH'
 
 
 class EvidenceKind(Enum):

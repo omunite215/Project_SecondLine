@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://secondline.invalid/contracts/2/runs/halt_request.schema.json",
+  "title": "Halt a run: stops future tool calls and actions, never undoes commits (ADR-014 Addendum B, OM-12)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["reason"],
+  "properties": {
+    "reason": {
+      "enum": ["INVARIANT_VIOLATION", "BUDGET_EXCEEDED", "OPERATOR"],
+      "description": "BUDGET_EXCEEDED halts apply in every condition; the others only in monitor and full (no kill switch in off)."
+    },
+    "invariant": {
+      "type": "string",
+      "pattern": "^I([1-9]|1[0-9])$",
+      "description": "Detective invariant that fired (KG-11), with reason INVARIANT_VIOLATION."
+    }
+  },
+  "if": {"properties": {"reason": {"const": "INVARIANT_VIOLATION"}}},
+  "then": {"required": ["invariant"]},
+  "else": {"not": {"required": ["invariant"]}}
+}

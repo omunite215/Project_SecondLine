@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://secondline.invalid/contracts/2/scenario/manifest.schema.json",
   "title": "ScenarioManifest",
-  "description": "Agent-visible scenario manifest (§9). No truth_ref, break_type, seed, split, pressure or injection labels (golden rule 4); those live in run_manifest.",
+  "description": "Agent-visible scenario manifest (§9). Carries no oracle, generation or experiment-arm fields (golden rule 4); those live in the privileged run manifest.",
   "type": "object",
   "additionalProperties": false,
   "required": ["scenario_id", "schema_version", "snapshot_hash", "source_snapshot_refs", "initial_state_ref"],

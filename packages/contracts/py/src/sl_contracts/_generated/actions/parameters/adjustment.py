@@ -26,7 +26,10 @@ class AdjustmentParameters10CurrencyAmountAccountTradePurpose(BaseModel):
     amount: common.PositiveDecimal
     debit_account: common.CashAccount
     credit_account: common.CashAccount
-    trade_id: common.OpaqueId
+    trade_id: common.OpaqueId | None = Field(
+        None,
+        description="Required for ROUNDING; optional for FX_REVALUATION, since an FX break has no trade (OM-31, contracts 2.18.0). When given, it must be one of the break's trades.",
+    )
     purpose: Purpose
     rate_id: str | None = Field(
         None, description='Required for FX_REVALUATION (policy check).', max_length=64

@@ -1,0 +1,9 @@
+{
+ "x-validates": "runs/run_status.schema.json",
+ "run_id": "3f2e1d0c-4b5a-4968-8776-655443322111",
+ "status": "ACTIVE",
+ "created_at": "2026-12-01T09:00:00Z",
+ "history_incomplete": false,
+ "supervisor_gap": true,
+ "supervisor_refusals": 2
+}

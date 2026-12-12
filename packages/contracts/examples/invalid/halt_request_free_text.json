@@ -1,0 +1,5 @@
+{
+ "x-validates": "runs/halt_request.schema.json",
+ "reason": "OPERATOR",
+ "note": "stop it"
+}

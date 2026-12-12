@@ -14,7 +14,8 @@ from sl_factory.generate import VARIANTS, generate_scenario
 
 BREAK_VARIANTS = [(b, v) for b, vs in VARIANTS.items() for v in vs]
 REASON_CODES = json.loads((ROOT / "packages/contracts/common.schema.json").read_text())["$defs"]["reason_code"]["enum"]
-BREAK_TYPES = json.loads((ROOT / "packages/contracts/common.schema.json").read_text())["$defs"]["break_type"]["enum"]
+_RUN_MANIFEST = ROOT / "packages/contracts/scenario/run_manifest.schema.json"  # OM-29: break_type is privileged-only
+BREAK_TYPES = json.loads(_RUN_MANIFEST.read_text())["$defs"]["break_type"]["enum"]
 PRIVILEGED_NAMES = [
     "root_cause",
     "break_type",

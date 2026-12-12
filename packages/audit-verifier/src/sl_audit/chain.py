@@ -89,9 +89,9 @@ REQUIRED = (
     "issued_at",
 )
 ENUMS: dict[str, tuple[str, ...]] = {f: spec[1] for f, spec in FIELDS.items() if spec[0] == "enum"}
-PENDING_CONTRACT: dict[str, Any] = {
-    "dropped_required": {"policy_bundle_hash"},
-    "added_enum": {"evidence_validation": {"NOT_CHECKED"}},
+PENDING_CONTRACT: dict[str, Any] = {  # emptied: the OM-08 (#96) receipt contract landed (contracts 2.9.0+)
+    "dropped_required": set(),
+    "added_enum": {},
 }
 # common.schema.json $defs patterns, verbatim (pinned by the test)
 PATTERNS = {

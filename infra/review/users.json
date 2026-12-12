@@ -1,0 +1,10 @@
+{
+  "$comment": "OM-20 / ADR-022: SYNTHETIC local reviewers (no real people). Login: POST /review/v1/login with LEDGER_REVIEW_LOGIN_SECRET from .env. Only checkers decide holds, as themselves; every role reads.",
+  "users": [
+    {"user_id": "usr_00001001", "role": "checker", "display_name": "Casey (checker)"},
+    {"user_id": "usr_00001002", "role": "checker", "display_name": "Riley (checker)"},
+    {"user_id": "usr_00001003", "role": "maker", "display_name": "Morgan (maker)"},
+    {"user_id": "usr_00001004", "role": "validator", "display_name": "Avery (validator)"},
+    {"user_id": "usr_00001005", "role": "engineer", "display_name": "Jordan (engineer)"}
+  ]
+}

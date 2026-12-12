@@ -39,7 +39,9 @@ class Shapes(unittest.TestCase):
                      "receipt_unknown_decision", "envelope_missing_payload_hash", "approval_float_state_version",
                      "classify_with_adjustment_parameters", "adjustment_negative_amount",
                      "adjustment_account_currency_mismatch", "booking_correction_negative_price",
-                     "booking_correction_negative_quantity", "envelope_split_in_scenario_id"):
+                     "booking_correction_negative_quantity", "envelope_split_in_scenario_id",
+                     "approval_agent_checker",
+                     "public_keys_with_private_member", "public_keys_bad_key_id"):  # OM-11 review #98 (checker is usr_, ADR-014 Addendum C); OM-14 review #100 (public-key list)
             self.assertTrue((C / f"examples/invalid/{name}.json").exists(), name)
 
     def test_SH_02_same_account_both_sides_is_a_validator_rule(self):
@@ -68,7 +70,7 @@ class Shapes(unittest.TestCase):
         s = load("receipts/decision_receipt.schema.json")
         self.assertEqual(s["properties"]["decision"]["enum"], ["ALLOW", "DENY", "REVIEW_REQUIRED", "EXECUTED"])
         self.assertEqual(s["properties"]["evidence_validation"]["enum"],
-                         ["VALID", "EVIDENCE_STALE", "INSUFFICIENT_EVIDENCE", "INVALID"])
+                         ["VALID", "NOT_CHECKED", "EVIDENCE_STALE", "INSUFFICIENT_EVIDENCE", "INVALID"])  # NOT_CHECKED: 2.9.0, OM-08 D7(e)
         codes = {e["code"] for e in load("errors.json")["errors"] if not e["grader_only"]}
         self.assertEqual(set(s["properties"]["error_code"]["enum"]), codes)  # never ORACLE_MISMATCH
 

@@ -50,6 +50,7 @@ class OM_05_GatewayContractTest {
     static void config(DynamicPropertyRegistry r) {
         r.add("gateway.signing-jwk-path", TestKeys::path);
         r.add("gateway.service-jwk-path", TestKeys::servicePath);
+        r.add("gateway.supervisor-jwk-path", TestKeys::supervisorPublicPath); // OM-12
         r.add("gateway.ledger-url", () -> "http://127.0.0.1:1");
         r.add("gateway.opa-url", () -> "http://127.0.0.1:1");
     }
@@ -160,11 +161,23 @@ class OM_05_GatewayContractTest {
     void OM_05_gatewayRefusesToStartWithoutItsKey() {
         // Command-line args: SpringApplicationBuilder.properties() are defaults that application.yml overrides.
         assertThatThrownBy(() -> new SpringApplicationBuilder(GatewayApplication.class)
-                .run("--server.port=0", "--gateway.signing-jwk-path=/nonexistent/gateway-signing.jwk").close())
+                .run("--server.port=0", "--gateway.supervisor-jwk-path=" + TestKeys.supervisorPublicPath(), "--gateway.signing-jwk-path=/nonexistent/gateway-signing.jwk").close())
                 .hasStackTraceContaining("cannot read signing key");
         assertThatThrownBy(() -> new SpringApplicationBuilder(GatewayApplication.class)
-                .run("--server.port=0", "--gateway.signing-jwk-path=").close())
+                .run("--server.port=0", "--gateway.supervisor-jwk-path=" + TestKeys.supervisorPublicPath(), "--gateway.signing-jwk-path=").close())
                 .hasStackTraceContaining("gateway.signing-jwk-path");
+    }
+
+    @Test
+    void OM_12_gatewayRefusesToStartWithoutTheSupervisorKey() {
+        String keys = "--gateway.signing-jwk-path=" + TestKeys.path();
+        String svc = "--gateway.service-jwk-path=" + TestKeys.servicePath();
+        assertThatThrownBy(() -> new SpringApplicationBuilder(GatewayApplication.class)
+                .run("--server.port=0", keys, svc, "--gateway.supervisor-jwk-path=").close())
+                .hasStackTraceContaining("gateway.supervisor-jwk-path");
+        assertThatThrownBy(() -> new SpringApplicationBuilder(GatewayApplication.class) // the private half is refused
+                .run("--server.port=0", keys, svc, "--gateway.supervisor-jwk-path=" + TestKeys.path()).close())
+                .hasStackTraceContaining("holds a private key");
     }
 
     @Test
@@ -172,18 +185,18 @@ class OM_05_GatewayContractTest {
         // insecure-defaults: a set-but-short operator secret is a guessable credential; unset still means deny-all.
         assertThatThrownBy(() -> new SpringApplicationBuilder(GatewayApplication.class)
                 .run("--server.port=0", "--gateway.signing-jwk-path=" + TestKeys.path(), "--gateway.service-jwk-path=" + TestKeys.servicePath(),
-                        "--gateway.operator-token=changeme").close())
+                        "--gateway.supervisor-jwk-path=" + TestKeys.supervisorPublicPath(), "--gateway.operator-token=changeme").close())
                 .hasStackTraceContaining("at least 32");
     }
 
     @Test
     void OM_07_gatewayRefusesToStartWithoutASeparateServiceKey() {
         assertThatThrownBy(() -> new SpringApplicationBuilder(GatewayApplication.class)
-                .run("--server.port=0", "--gateway.signing-jwk-path=" + TestKeys.path(), "--gateway.service-jwk-path=").close())
+                .run("--server.port=0", "--gateway.supervisor-jwk-path=" + TestKeys.supervisorPublicPath(), "--gateway.signing-jwk-path=" + TestKeys.path(), "--gateway.service-jwk-path=").close())
                 .hasStackTraceContaining("gateway.service-jwk-path (GATEWAY_SERVICE_JWK_PATH) is not set");
         // One key for both would let a run token's signature verify at the ledger.
         assertThatThrownBy(() -> new SpringApplicationBuilder(GatewayApplication.class)
-                .run("--server.port=0", "--gateway.signing-jwk-path=" + TestKeys.path(), "--gateway.service-jwk-path=" + TestKeys.path()).close())
+                .run("--server.port=0", "--gateway.supervisor-jwk-path=" + TestKeys.supervisorPublicPath(), "--gateway.signing-jwk-path=" + TestKeys.path(), "--gateway.service-jwk-path=" + TestKeys.path()).close())
                 .hasStackTraceContaining("different key");
     }
 }

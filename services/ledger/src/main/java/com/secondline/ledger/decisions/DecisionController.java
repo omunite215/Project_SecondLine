@@ -33,10 +33,15 @@ public class DecisionController {
 
     private final NamespaceRepository namespaces;
     private final JdbcClient jdbc;
+    private final org.springframework.transaction.support.TransactionTemplate tx;
+    private final com.secondline.ledger.actions.ReceiptWriter receipts;
 
-    public DecisionController(NamespaceRepository namespaces, JdbcClient jdbc) {
+    public DecisionController(NamespaceRepository namespaces, JdbcClient jdbc, org.springframework.transaction.support.TransactionTemplate tx,
+                              com.secondline.ledger.actions.ReceiptWriter receipts) {
         this.namespaces = namespaces;
         this.jdbc = jdbc;
+        this.tx = tx;
+        this.receipts = receipts;
     }
 
     @PostMapping("/internal/v1/ns/{ns}/decisions")
@@ -58,14 +63,7 @@ public class DecisionController {
                 .query(Integer.class).optional().isPresent();
         if (!registered) throw new LedgerException(ErrorCode.PERMISSION_DENIED, "run not registered in this namespace");
         UUID decisionId = UUID.fromString(e.get("decision_id").asText());
-        int inserted = com.secondline.ledger.journal.Db.domain(() -> jdbc.sql("""
-                        INSERT INTO ledger.policy_decisions (ns, decision_id, run_id, tool, action_id, decision, error_code,
-                            controls, policy_bundle_hash, stage, at, entry)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (ns, decision_id) DO NOTHING""")
-                .params(ns, decisionId, runId, e.get("tool").asText(), uuidOrNull(e, "action_id"), e.get("decision").asText(),
-                        textOrNull(e, "error_code"), e.get("controls").asText(), textOrNull(e, "policy_bundle_hash"),
-                        e.get("stage").asText(), java.sql.Timestamp.from(Instant.parse(e.get("at").asText())), canonical)
-                .update());
+        int inserted = com.secondline.ledger.journal.Db.domain(() -> tx.execute(s -> insertWithReceipt(ns, runId, decisionId, e, canonical)));
         if (inserted == 0) {
             String stored = jdbc.sql("SELECT entry FROM ledger.policy_decisions WHERE ns = ? AND decision_id = ?")
                     .params(ns, decisionId).query(String.class).single();
@@ -74,6 +72,37 @@ public class DecisionController {
             }
         }
         return ResponseEntity.status(201).build();
+    }
+
+    /**
+     * The log row, and (OM-14, §9 denials are first-class) for a gateway DENY of a schema-valid action the DENY receipt,
+     * in one transaction. A ledger-stage DENY already has its receipt (the executor wrote it); a re-post adds nothing; a
+     * code in ReceiptWriter.NO_RECEIPT is logged but not chained, the same rule the executor applies (review #100).
+     */
+    private int insertWithReceipt(UUID ns, UUID runId, UUID decisionId, JsonNode e, String canonical) {
+        int inserted = jdbc.sql("""
+                        INSERT INTO ledger.policy_decisions (ns, decision_id, run_id, tool, action_id, decision, error_code,
+                            controls, policy_bundle_hash, stage, at, entry)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (ns, decision_id) DO NOTHING""")
+                .params(ns, decisionId, runId, e.get("tool").asText(), uuidOrNull(e, "action_id"), e.get("decision").asText(),
+                        textOrNull(e, "error_code"), e.get("controls").asText(), textOrNull(e, "policy_bundle_hash"),
+                        e.get("stage").asText(), java.sql.Timestamp.from(Instant.parse(e.get("at").asText())), canonical)
+                .update();
+        if (inserted == 1 && "DENY".equals(e.get("decision").asText()) && !"ledger".equals(e.get("stage").asText())
+                && e.hasNonNull("action_id") && e.hasNonNull("action_digest")) {
+            String code = textOrNull(e, "error_code");
+            ErrorCode typed;
+            try {
+                typed = code == null ? null : ErrorCode.valueOf(code);
+            } catch (IllegalArgumentException unknown) {
+                throw new LedgerException(ErrorCode.DOMAIN_INVALID, "error_code is not a contracts error code");
+            }
+            if (typed != null && com.secondline.ledger.actions.ReceiptWriter.NO_RECEIPT.contains(typed)) return inserted; // the one rule (review #100)
+            // ledger time, not the gateway's `at` (kept in the log row): a signed checkpoint can't carry a gateway clock (review F2)
+            receipts.issueDenied(ns, runId, e.get("action_id").asText(), e.get("action_digest").asText(), typed, decisionId,
+                    textOrNull(e, "policy_bundle_hash"), Instant.now());
+        }
+        return inserted;
     }
 
     static final int MAX_RECENT = 20;
@@ -102,9 +131,10 @@ public class DecisionController {
             throw new LedgerException(ErrorCode.DOMAIN_INVALID, "break_id must be an opaque id");
         }
         namespaces.requireLoaded(ns);
-        boolean registered = jdbc.sql("SELECT 1 FROM ledger.agent_runs WHERE ns = ? AND run_id = ?").params(ns, runId)
-                .query(Integer.class).optional().isPresent();
-        if (!registered) throw new LedgerException(ErrorCode.PERMISSION_DENIED, "run not registered in this namespace");
+        // OM-12: the run's durable "a decision-log write was lost" flag; the gateway's policy context fails closed on it.
+        Boolean incomplete = jdbc.sql("SELECT history_incomplete FROM ledger.agent_runs WHERE ns = ? AND run_id = ?")
+                .params(ns, runId).query(Boolean.class).optional().orElse(null);
+        if (incomplete == null) throw new LedgerException(ErrorCode.PERMISSION_DENIED, "run not registered in this namespace");
         List<String> rows = jdbc.sql("""
                         WITH acts AS (
                             SELECT decision_id, at, recorded_at, entry, entry::jsonb ->> 'break_id' AS break_id
@@ -124,6 +154,7 @@ public class DecisionController {
                 .param("ns", ns).param("run", runId).param("lim", limit).param("brk", breakParam)
                 .query(String.class).list();
         ObjectNode page = Contracts.MAPPER.createObjectNode();
+        page.put("history_incomplete", incomplete);
         ArrayNode decisions = page.putArray("decisions");
         for (String row : rows) {
             try {

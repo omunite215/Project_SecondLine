@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://secondline.invalid/contracts/2/receipts/checkpoint_list.schema.json",
+  "title": "One run's signed checkpoints, in count order (OM-14 review #100)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "run_id",
+    "items"
+  ],
+  "properties": {
+    "run_id": {
+      "$ref": "../common.schema.json#/$defs/uuid"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "checkpoint.schema.json"
+      }
+    }
+  }
+}

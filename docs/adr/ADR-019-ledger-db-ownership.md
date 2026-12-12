@@ -43,3 +43,20 @@ OM-01's `00-roles.sql` made `ledger_app` the owner of schema `ledger`, and the r
 - `DELETE /admin/v1/ns/{ns}` sets `namespaces.status = 'RETIRED'`. Every route for that namespace then answers 403 `PERMISSION_DENIED`, and a retired namespace can't be un-retired (V005 `namespace_guard`). Ledger rows are kept, because the app role has no DELETE (this ADR) and the ledgers are immutable (T-DOM-05).
 - Physically purging a retired namespace (disk space after campaigns) is a migrator-role job and out of scope for v1. It must never run from the `ledger` service.
 - Tests: `OM_04_AdminApiTest.OM_04_retiredNamespaceIsDeniedButKept`, `OM_04_SchemaTest.OM_04_snapshotIsWriteOnce`.
+
+## Addendum B — 2026-12-06 (OM-09): write-path isolation level · om ☑ kunal ☐
+- **Decision:** the action commit runs at **READ COMMITTED** (Postgres default). Correctness comes from row locks and
+  constraints, not from the isolation level:
+  - the run row is read `FOR SHARE`, so a halt racing a commit is decided by the database (T-SEC-07, OM-12);
+  - the break is locked `FOR UPDATE`, which serializes every action on one break, I7 and the OM-09 replay lookup
+    included;
+  - `ledger.idempotency_records` has its key as PRIMARY KEY, so the same key on two breaks (no shared lock) has
+    one winner, and the loser's whole commit rolls back with `IDEMPOTENCY_CONFLICT`;
+  - deferred balance triggers (I1) and immutability triggers stay in force at any level.
+- **Why not SERIALIZABLE:** it would add serialization-failure retries (SQLSTATE 40001) on every hot break, with no
+  extra guarantee for these writes: each one reads and writes rows it has already locked. REPEATABLE READ would make
+  the replay lookup miss a row committed while the action waited on the break lock, turning a valid retry into a
+  STATE_CONFLICT.
+- **Tests:** `OM_09_IdempotencyTest.T_SWE_02_concurrentDuplicatesHaveOneEffect` (20 threads → one effect, 20
+  identical answers), `T_SWE_02_sameKeyDifferentPayloadConflicts`, `OM_09_sameKeyOtherBreakConcurrentlyCommitsOnce`,
+  `OM_08_ExecutorTest.OM_08_concurrentActionsOnOneBreakCommitOnce`, `T_SEC_07_haltRacingACommitIsDecidedByTheDatabase`.

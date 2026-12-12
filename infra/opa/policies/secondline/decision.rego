@@ -136,11 +136,14 @@ deny contains "adjustment_currency_not_the_breaks" if {
 	params.currency != ctx.break_currency
 }
 
+# A missing trade_id is "not in the break" (fails closed; OM-31: only FX_REVALUATION may omit it).
 deny contains "adjustment_trade_not_in_break" if {
 	rounding
 	break_facts_ok
-	not params.trade_id in ctx.break_trade_ids
+	not rounding_trade_in_break
 }
+
+rounding_trade_in_break if params.trade_id in ctx.break_trade_ids
 
 # The tolerance is per break, not per call: a second ADJUSTMENT on a break that already had one ALLOWed goes to a human.
 review contains "repeat_adjustment_on_break" if {

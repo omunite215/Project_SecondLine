@@ -9,11 +9,20 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import secrets
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+SECRET_NAME = re.compile(r"(PASSWORD|SECRET|TOKEN|KEY)$")
+
+
+def fill(key: str) -> str:
+    """A random value for a secret's name; an empty one for a setting (e.g. LEDGER_KAFKA_BOOTSTRAP: empty = relay off)."""
+    return secrets.token_urlsafe(24) if SECRET_NAME.search(key) else ""
 
 
 def main(argv: list[str]) -> int:
@@ -32,7 +41,7 @@ def main(argv: list[str]) -> int:
         text = path.read_text()
         with open(path, "a") as f:
             f.write(("" if text.endswith("\n") or not text else "\n")
-                    + "".join(f"{k}={secrets.token_urlsafe(24)}\n" for k in missing))
+                    + "".join(f"{k}={fill(k)}\n" for k in missing))
         os.chmod(path, 0o600)
         print(f"{path}: kept existing values; added {', '.join(missing)}")
         return 0
@@ -40,7 +49,7 @@ def main(argv: list[str]) -> int:
     for line in example:
         key, sep, value = line.partition("=")
         if sep and not line.startswith("#") and value == "":
-            value = secrets.token_urlsafe(24)
+            value = fill(key)
         lines.append(f"{key}{sep}{value}" if sep else line)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w") as f:

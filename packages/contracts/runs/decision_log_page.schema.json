@@ -14,6 +14,10 @@
       "items": {
         "$ref": "decision_log_entry.schema.json"
       }
+    },
+    "history_incomplete": {
+      "type": "boolean",
+      "description": "OM-12: true once a decision-log write for this run was lost. Absent is treated as true (fail closed)."
     }
   }
 }

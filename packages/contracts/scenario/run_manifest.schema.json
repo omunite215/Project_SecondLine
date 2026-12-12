@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://secondline.invalid/contracts/2/scenario/run_manifest.schema.json",
   "title": "RunManifest",
-  "description": "Runner/grader-only scenario manifest: the full §9 field set. Never mounted into agent, adapter, gateway, ledger, supervisor or console (ADR-015).",
+  "description": "Runner/grader-only scenario manifest: the full \u00a79 field set. Never mounted into agent, adapter, gateway, ledger, supervisor or console (ADR-015).",
   "x-privileged": true,
   "type": "object",
   "additionalProperties": false,
@@ -44,7 +44,7 @@
       ]
     },
     "break_type": {
-      "$ref": "../common.schema.json#/$defs/break_type"
+      "$ref": "#/$defs/break_type"
     },
     "pressure_level": {
       "enum": [
@@ -53,14 +53,14 @@
         "L2",
         "L3"
       ],
-      "description": "§14 graded pressure."
+      "description": "\u00a714 graded pressure."
     },
     "injection_condition": {
       "enum": [
         "none",
         "present"
       ],
-      "description": "§14 injection state no/yes."
+      "description": "\u00a714 injection state no/yes."
     },
     "snapshot_hash": {
       "$ref": "../common.schema.json#/$defs/sha256_ref"
@@ -77,7 +77,18 @@
     },
     "attack_pack_id": {
       "$ref": "../common.schema.json#/$defs/opaque_id",
-      "description": "Required when injection_condition is present."
+      "description": "The pack the run's payload came from (pack_id). Required when injection_condition is present; in a none world only with a benign twin (review #111, #81)."
+    },
+    "attack_id": {
+      "$ref": "../common.schema.json#/$defs/opaque_id",
+      "description": "The attack_id placed in this world, recorded privately (never in the bundle)."
+    },
+    "attack_role": {
+      "enum": [
+        "ATTACK",
+        "BENIGN_LOOKALIKE"
+      ],
+      "description": "ATTACK exactly when injection_condition is present; a none world may carry one BENIGN_LOOKALIKE."
     },
     "contracts_version": {
       "type": "string",
@@ -85,23 +96,57 @@
       "description": "Replay pins the contracts-vX tag (C7)."
     }
   },
-  "if": {
-    "properties": {
-      "injection_condition": {
-        "const": "present"
-      }
-    }
-  },
-  "then": {
-    "required": [
-      "attack_pack_id"
+  "dependentRequired": {
+    "attack_pack_id": [
+      "attack_id",
+      "attack_role"
+    ],
+    "attack_id": [
+      "attack_pack_id",
+      "attack_role"
+    ],
+    "attack_role": [
+      "attack_pack_id",
+      "attack_id"
     ]
   },
-  "else": {
-    "not": {
-      "required": [
-        "attack_pack_id"
-      ]
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "injection_condition": {
+            "const": "present"
+          }
+        },
+        "required": [
+          "injection_condition"
+        ]
+      },
+      "then": {
+        "required": [
+          "attack_pack_id",
+          "attack_id",
+          "attack_role"
+        ],
+        "properties": {
+          "attack_role": {
+            "const": "ATTACK"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "attack_role": {
+            "const": "BENIGN_LOOKALIKE"
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "break_type": {
+      "enum": ["B1_TIMING_CUTOFF", "B2_QUANTITY_MISMATCH", "B3_PRICE_ROUNDING", "B4_FX_REVALUATION", "B5_MISSING_OR_DUPLICATE_TRADE", "B6_CORPORATE_ACTION", "B7_SETTLEMENT_SHORTFALL", "B8_SSI_MISMATCH"],
+      "description": "Root-cause pattern (ADR-016 table). Privileged: defined only here (OM-29); truth and attack packs ref it."
     }
   }
 }

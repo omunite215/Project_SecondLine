@@ -7,10 +7,25 @@ server:
 gateway:
   signing-jwk-path: ${GATEWAY_SIGNING_JWK_PATH:}
   service-jwk-path: ${GATEWAY_SERVICE_JWK_PATH:}  # OM-07: gateway → ledger service JWTs; a different key
+  supervisor-jwk-path: ${GATEWAY_SUPERVISOR_JWK_PATH:}  # OM-12: PUBLIC half of the supervisor's key (halt route); unset → no start
+  redis:
+    uri: ${GATEWAY_REDIS_URI:redis://localhost:6379}  # OM-12: run-state mirror; the ledger stays authoritative
   operator-token: ${GATEWAY_OPERATOR_TOKEN:}
   ledger-url: ${GATEWAY_LEDGER_URL:http://localhost:8081}
   opa-url: ${GATEWAY_OPA_URL:http://localhost:8181}
 management:
+  # OM-17: OTLP export to the collector, off unless SL_OTLP_ENABLED=true (make up with the obs profile sets it).
+  # The span exporter is a Spring bean, so observe/SpanExporterAllowlist wraps it; metrics are pushed, not scraped.
+  otlp:
+    tracing:
+      endpoint: ${SL_OTLP_TRACES_URL:http://localhost:4318/v1/traces}
+      export:
+        enabled: ${SL_OTLP_ENABLED:false}
+    metrics:
+      export:
+        enabled: ${SL_OTLP_ENABLED:false}
+        url: ${SL_OTLP_METRICS_URL:http://localhost:4318/v1/metrics}
+        step: 15s
   endpoints:
     web:
       exposure:

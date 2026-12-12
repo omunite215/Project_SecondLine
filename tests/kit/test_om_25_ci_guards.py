@@ -252,7 +252,9 @@ class CiConsistency(unittest.TestCase):
         ci = (WORKFLOWS / "kit-checks.yml").read_text()
         self.assertNotIn("test_om_26_*", mk + ci)
         self.assertRegex(mk, r"-p 'test_\*\.py'")
-        self.assertEqual(len(re.findall(r"-p 'test_\*\.py'", ci)), 2)
+        # CI runs the same target (OM-14: through uv with the pinned modules), over both kit directories
+        self.assertRegex(ci, r"run: make kit-test\b")
+        self.assertRegex(mk, re.compile(r"^KIT_TESTS \?= tests/security tests/kit$", re.M))
 
 
 class DocsMatchSettings(unittest.TestCase):

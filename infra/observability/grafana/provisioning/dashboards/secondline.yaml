@@ -1,0 +1,10 @@
+# OM-17: dashboards load from files on every start; UI edits are not saved (change the JSON in git instead).
+apiVersion: 1
+providers:
+  - name: secondline
+    folder: Second-Line
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

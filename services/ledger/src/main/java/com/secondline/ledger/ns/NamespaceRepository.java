@@ -48,9 +48,21 @@ public class NamespaceRepository {
                 .orElseThrow(() -> new LedgerException(ErrorCode.PERMISSION_DENIED, "namespace not available"));
     }
 
-    public void markLoaded(UUID ns, String snapshotId) {
-        jdbc.sql("UPDATE ledger.namespaces SET snapshot_id = ?, status = 'LOADED', loaded_at = now() WHERE ns = ?")
-                .params(snapshotId, ns).update();
+    public void markLoaded(UUID ns, String snapshotId, String scenarioId, java.time.LocalDate asOf) {
+        jdbc.sql("UPDATE ledger.namespaces SET snapshot_id = ?, scenario_id = ?, as_of = ?, status = 'LOADED', loaded_at = now() WHERE ns = ?")
+                .params(snapshotId, scenarioId, asOf, ns).update();
+    }
+
+    /** The scenario the loaded bundle named (OM-08 D7(c): the §12 envelope's scenario_id). */
+    public String scenarioId(UUID ns) {
+        return jdbc.sql("SELECT scenario_id FROM ledger.namespaces WHERE ns = ?").param(ns).query(String.class).optional()
+                .orElseThrow(() -> new LedgerException(ErrorCode.PERMISSION_DENIED, "namespace not available"));
+    }
+
+    /** The world's business date (the bundle's as_of): what action postings carry as business_date (OM-08). */
+    public java.time.LocalDate asOf(UUID ns) {
+        return jdbc.sql("SELECT as_of FROM ledger.namespaces WHERE ns = ?").param(ns).query(java.time.LocalDate.class).optional()
+                .orElseThrow(() -> new LedgerException(ErrorCode.PERMISSION_DENIED, "namespace not available"));
     }
 
     /** Next ns state version; call once per committed domain transaction, inside it (OM-08). */

@@ -115,8 +115,9 @@ class ContractsCheck(unittest.TestCase):
     def priv(self):
         self.write("scenario/truth.schema.json", schema("scenario/truth.schema.json", {"k": {"type": "string"}},
                                                         **{"x-privileged": True}))
-        self.write("common.schema.json", {"$schema": SCHEMA, "$id": BASE + "common.schema.json",
-                                          "$defs": {"break_type": {"enum": ["B1_TIMING_CUTOFF"]}}})
+        # OM-29: break_type lives in the privileged run manifest, never in common.
+        self.write("scenario/run_manifest.schema.json", {**schema("scenario/run_manifest.schema.json", {},
+                   **{"x-privileged": True}), "$defs": {"break_type": {"enum": ["B1_TIMING_CUTOFF"]}}})
 
     def test_SH_02_visible_schema_cannot_ref_privileged(self):
         self.priv()
@@ -125,14 +126,14 @@ class ContractsCheck(unittest.TestCase):
 
     def test_SH_02_visible_schema_cannot_ref_break_type(self):
         self.priv()
-        self.write("tool.schema.json", schema("tool.schema.json", {"x": {"$ref": "common.schema.json#/$defs/break_type"}}))
+        self.write("tool.schema.json", schema("tool.schema.json", {"x": {"$ref": "scenario/run_manifest.schema.json#/$defs/break_type"}}))
         self.assertFails("privileged")
 
     def test_SH_02_privileged_ref_bypasses_rejected(self):
         self.priv()
         for ref in (BASE + "scenario/truth.schema.json",                 # absolute $id URL
-                    "common.schema.json#/%24defs/break_type",            # percent-encoded pointer
-                    "common.schema.json#/$defs/break_type/enum",         # pointer into the definition
+                    "scenario/run_manifest.schema.json#/%24defs/break_type",  # percent-encoded pointer
+                    "scenario/run_manifest.schema.json#/$defs/break_type/enum",  # pointer into the definition
                     "./scenario/../scenario/truth.schema.json"):         # non-normalised path
             with self.subTest(ref=ref):
                 self.write("tool.schema.json", schema("tool.schema.json", {"x": {"$ref": ref}}))
@@ -145,7 +146,7 @@ class ContractsCheck(unittest.TestCase):
     def test_SH_02_privileged_schema_may_ref_break_type(self):
         self.priv()
         self.write("scenario/truth.schema.json", schema("scenario/truth.schema.json",
-                   {"b": {"$ref": "../common.schema.json#/$defs/break_type"}}, **{"x-privileged": True}))
+                   {"b": {"$ref": "run_manifest.schema.json#/$defs/break_type"}}, **{"x-privileged": True}))
         r = self.check()
         self.assertEqual(r.returncode, 0, r.stdout)
 

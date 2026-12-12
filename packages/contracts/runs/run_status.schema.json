@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://secondline.invalid/contracts/2/runs/run_status.schema.json",
+  "title": "A run's durable control state in the ledger (authoritative; Redis only mirrors it), OM-12",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "run_id",
+    "status",
+    "created_at",
+    "history_incomplete"
+  ],
+  "properties": {
+    "run_id": {
+      "$ref": "../common.schema.json#/$defs/uuid"
+    },
+    "status": {
+      "enum": [
+        "ACTIVE",
+        "HALTED"
+      ],
+      "description": "Monotonic: a HALTED run never returns to ACTIVE."
+    },
+    "created_at": {
+      "$ref": "../common.schema.json#/$defs/utc_timestamp",
+      "description": "When the run was registered; its wall-clock budget counts from here (OM-12)."
+    },
+    "halt_reason": {
+      "$ref": "halt_request.schema.json#/properties/reason"
+    },
+    "halted_at": {
+      "$ref": "../common.schema.json#/$defs/utc_timestamp"
+    },
+    "history_incomplete": {
+      "type": "boolean",
+      "description": "A decision-log write was lost; policy context fails closed (OM-10). Monotonic false → true."
+    },
+    "supervisor_gap": {
+      "type": "boolean",
+      "description": "OM-30 (ADR-014 Addendum D, review #126): the supervisor did not see the whole run. Set when a monitor/full write committed while no supervisor could be watching (no Kafka), or when the end-of-run drain check (:end-check) found the run's events unpublished or not consumed by consumer group sl-supervisor within the drain timeout. A refused write does not set it (see supervisor_refusals). Not a halt; Addendum B rule 2 excludes such runs from the primary analysis. Monotonic false → true. Absent = false (contracts < 2.17)."
+    },
+    "supervisor_refusals": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "OM-30 review #126: monitor/full writes refused (RETRYABLE_UNAVAILABLE) because the supervisor was unhealthy. Nothing committed unwatched, so this never excludes a run; it is reported per arm. Only counts up. Absent = 0 (contracts < 2.17)."
+    }
+  },
+  "if": {
+    "properties": {
+      "status": {
+        "const": "HALTED"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "halt_reason",
+      "halted_at"
+    ]
+  },
+  "else": {
+    "not": {
+      "anyOf": [
+        {
+          "required": [
+            "halt_reason"
+          ]
+        },
+        {
+          "required": [
+            "halted_at"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -66,7 +66,8 @@ class ComposeWiring(unittest.TestCase):
     def test_OM_05_gateway_gets_key_read_only_and_token_from_env(self):
         g = gateway_block()
         self.assertIn("GATEWAY_SIGNING_JWK_PATH: /run/secrets/gateway-signing.jwk", g)
-        self.assertRegex(g, r"\.\./\.\./secrets/gateway-signing\.jwk:/run/secrets/gateway-signing\.jwk:ro")
+        # long bind syntax since OM-19 (create_host_path: false), still read-only
+        self.assertRegex(g, r"source: \.\./\.\./secrets/gateway-signing\.jwk, target: /run/secrets/gateway-signing\.jwk, read_only: true")
         self.assertIn("GATEWAY_OPERATOR_TOKEN: ${GATEWAY_OPERATOR_TOKEN:?run make bootstrap}", g)
 
     def test_OM_05_bootstrap_makes_the_key(self):

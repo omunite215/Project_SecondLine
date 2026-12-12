@@ -31,6 +31,7 @@ public class DecisionLog {
         ObjectNode j = Contracts.MAPPER.createObjectNode();
         j.put("decision_id", e.decisionId().toString());
         j.put("run_id", e.runId().toString());
+        if (e.requestId() != null) j.put("request_id", e.requestId().toString());
         j.put("tool", e.tool());
         if (e.actionId() != null) j.put("action_id", e.actionId().toString());
         if (e.breakId() != null) j.put("break_id", e.breakId());
@@ -39,6 +40,7 @@ public class DecisionLog {
         if (e.errorCode() != null) j.put("error_code", e.errorCode());
         j.put("controls", e.controls());
         if (e.policyBundleHash() != null) j.put("policy_bundle_hash", e.policyBundleHash());
+        if (e.actionDigest() != null) j.put("action_digest", e.actionDigest());
         j.put("stage", e.stage());
         j.put("at", e.at().truncatedTo(ChronoUnit.MILLIS).toString());
         return j;

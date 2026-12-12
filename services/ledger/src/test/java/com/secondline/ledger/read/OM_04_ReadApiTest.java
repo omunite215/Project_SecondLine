@@ -35,6 +35,7 @@ import org.springframework.test.web.servlet.MvcResult;
 
 /** OM-04 §10 REQ-001 REQ-002: the read tools' behaviour (as-of versions, provenance, denial) through HTTP. */
 class OM_04_ReadApiTest {
+    static final TruthKeys TRUTH_KEYS = TruthKeys.load();
     static final MockMvc MVC = Services.readMvc();
     static UUID ns;
 
@@ -208,7 +209,7 @@ class OM_04_ReadApiTest {
                 JsonNode n = todo.pop();
                 n.properties().forEach(e -> {
                     if (!declared.contains(e.getKey())) {
-                        assertThat(TruthKeys.load()).as(path).doesNotContain(e.getKey().toLowerCase());
+                        assertThat(TRUTH_KEYS.contains(e.getKey())).as(path + " " + e.getKey()).isFalse();
                     }
                 });
                 n.forEach(todo::push);

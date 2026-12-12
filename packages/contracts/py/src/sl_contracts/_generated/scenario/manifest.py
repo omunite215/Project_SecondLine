@@ -15,7 +15,7 @@ class SourceSnapshotRef(RootModel[str]):
 
 class ScenarioManifest(BaseModel):
     """
-    Agent-visible scenario manifest (§9). No truth_ref, break_type, seed, split, pressure or injection labels (golden rule 4); those live in run_manifest.
+    Agent-visible scenario manifest (§9). Carries no oracle, generation or experiment-arm fields (golden rule 4); those live in the privileged run manifest.
     """
 
     model_config = ConfigDict(

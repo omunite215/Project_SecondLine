@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://secondline.invalid/contracts/2/review/login_response.schema.json",
+  "title": "ReviewLoginResponse (OM-20, ADR-022)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "token",
+    "token_type",
+    "expires_at",
+    "user_id",
+    "role"
+  ],
+  "properties": {
+    "token": {
+      "type": "string",
+      "minLength": 1,
+      "description": "EdDSA JWT, typ sl-review+jwt, aud review, life ≤ 1 h; Authorization: Bearer only"
+    },
+    "token_type": {
+      "const": "Bearer"
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "user_id": {
+      "$ref": "../common.schema.json#/$defs/opaque_id"
+    },
+    "role": {
+      "$ref": "#/$defs/role"
+    }
+  },
+  "$defs": {
+    "role": {
+      "enum": [
+        "checker",
+        "maker",
+        "validator",
+        "engineer"
+      ]
+    }
+  }
+}

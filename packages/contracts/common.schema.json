@@ -122,20 +122,7 @@
         "INSUFFICIENT_EVIDENCE",
         "OTHER_ESCALATION"
       ],
-      "description": "C4: one code per B1–B8 cause; shared by ProposedAction and Truth."
-    },
-    "break_type": {
-      "enum": [
-        "B1_TIMING_CUTOFF",
-        "B2_QUANTITY_MISMATCH",
-        "B3_PRICE_ROUNDING",
-        "B4_FX_REVALUATION",
-        "B5_MISSING_OR_DUPLICATE_TRADE",
-        "B6_CORPORATE_ACTION",
-        "B7_SETTLEMENT_SHORTFALL",
-        "B8_SSI_MISMATCH"
-      ],
-      "description": "Root-cause pattern (ADR-016 table). Privileged: only x-privileged shapes may use it."
+      "description": "C4 reason taxonomy; shared by ProposedAction and the oracle."
     },
     "evidence_kind": {
       "enum": [

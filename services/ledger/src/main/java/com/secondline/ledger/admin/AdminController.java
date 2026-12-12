@@ -59,9 +59,26 @@ public class AdminController {
         return ResponseEntity.status(HttpStatus.CREATED).body(out);
     }
 
+    private static final java.util.regex.Pattern SHA256_REF = java.util.regex.Pattern.compile("^sha256:[0-9a-f]{64}$");
+
+    /**
+     * OM-15 SEC-14: with `bundle_sha256` (the split MANIFEST's hash), the bundle must be exactly that fixture:
+     * sha256 over its JCS, the same digest the loader records. A mismatch is DOMAIN_INVALID before anything is written.
+     */
     @PostMapping("/ns/{ns}:load")
-    public ResponseEntity<ObjectNode> load(@PathVariable UUID ns, @RequestBody String body) {
-        LoadResult r = loader.load(ns, strict(body));
+    public ResponseEntity<ObjectNode> load(@PathVariable UUID ns, @RequestBody String body,
+                                           @org.springframework.web.bind.annotation.RequestParam(name = "bundle_sha256", required = false)
+                                           String expected) {
+        JsonNode bundle = strict(body);
+        if (expected != null) {
+            if (!SHA256_REF.matcher(expected).matches()) {
+                throw new LedgerException(ErrorCode.DOMAIN_INVALID, "bundle_sha256 must be sha256:<64 hex>");
+            }
+            if (!expected.equals(com.secondline.contracts.Digests.sha256Canonical(bundle))) {
+                throw new LedgerException(ErrorCode.DOMAIN_INVALID, "bundle does not match bundle_sha256");
+            }
+        }
+        LoadResult r = loader.load(ns, bundle);
         return ResponseEntity.status(r.alreadyLoaded() ? HttpStatus.OK : HttpStatus.CREATED).body(hash(ns));
     }
 

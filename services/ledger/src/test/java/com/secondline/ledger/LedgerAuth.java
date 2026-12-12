@@ -49,6 +49,30 @@ public final class LedgerAuth {
     public static void register(DynamicPropertyRegistry r) {
         r.add("ledger.auth.gateway-jwk-path", LedgerAuth::publicJwkPath);
         r.add("ledger.auth.operator-token", () -> OPERATOR);
+        // OM-14: the SH-08 test-only receipt key (kid sl-receipt-test-v1), allowed only because tests say so
+        r.add("ledger.receipts.signing-key-path", LedgerAuth::receiptKeyPath);
+        r.add("ledger.receipts.allow-test-key", () -> "true");
+    }
+
+    private static Path receiptKey;
+
+    /** The SH-08 part 2 test key as a private Ed25519 JWK file (a temp file; the vectors hold its public seed). */
+    public static synchronized String receiptKeyPath() {
+        if (receiptKey == null) {
+            try {
+                var v = com.secondline.contracts.CanonicalJson.parse(Files.readString(
+                        Path.of(System.getProperty("contracts.root"), "test-vectors/receipts/signatures.json"))).get("test_key");
+                var pub = v.get("public_jwk");
+                Path f = Files.createTempFile("sl-receipt-test", ".jwk");
+                f.toFile().deleteOnExit();
+                Files.writeString(f, "{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"" + pub.get("kid").asText() + "\",\"x\":\""
+                        + pub.get("x").asText() + "\",\"d\":\"" + v.get("private_seed_b64url").asText() + "\"}");
+                receiptKey = f;
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+        return receiptKey.toString();
     }
 
     /** What the real gateway sends: the producer's own code, so a claim drift breaks this test. */

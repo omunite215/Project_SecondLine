@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://secondline.invalid/contracts/2/runs/onpath_sample.schema.json",
+  "title": "Gateway on-path sample (OM-17, SH-06 decision h)",
+  "description": "One per tool call with a verified run: the raw gateway.onpath duration (request received to response sent at OnPathFilter, the H2 latency span) and the ledger time inside it. Written after the response, off the measured path; joined to the decision log by request_id. Never histogram data.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "request_id",
+    "run_id",
+    "tool",
+    "http_status",
+    "controls",
+    "onpath_ms",
+    "ledger_ms",
+    "decision_log_ms",
+    "at"
+  ],
+  "properties": {
+    "request_id": {
+      "$ref": "../common.schema.json#/$defs/uuid"
+    },
+    "run_id": {
+      "$ref": "../common.schema.json#/$defs/uuid"
+    },
+    "tool": {
+      "anyOf": [
+        {
+          "$ref": "../common.schema.json#/$defs/tool_name"
+        },
+        {
+          "const": "unknown"
+        }
+      ]
+    },
+    "http_status": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 599
+    },
+    "controls": {
+      "$ref": "run_request.schema.json#/properties/controls"
+    },
+    "onpath_ms": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.[0-9]{3}$",
+      "description": "gateway.onpath for this call, ms with 3 decimals (\u00b5s); the same measurement the histogram records"
+    },
+    "ledger_ms": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.[0-9]{3}$",
+      "description": "sum of gateway.ledger.call (LedgerClient read/postAction) inside this call; decision (c)"
+    },
+    "decision_log_ms": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.[0-9]{3}$",
+      "description": "the decision-log append inside this call, kept apart from ledger_ms so (c) stays as signed"
+    },
+    "at": {
+      "$ref": "../common.schema.json#/$defs/utc_timestamp"
+    }
+  }
+}

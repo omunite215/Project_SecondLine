@@ -265,6 +265,14 @@ class CiConsistency(unittest.TestCase):
         self.assertEqual(inside, [])
         self.assertIn(("uv", "/"), entries)
 
+    def test_OM_25_python_bumps_respect_the_14_day_rule(self):
+        # KG-08 A1 / KG-10 S2 pin only releases >= 14 days old; Dependabot must not propose younger ones (#161).
+        text = (ROOT / ".github/dependabot.yml").read_text()
+        block = text.split("package-ecosystem: uv", 1)[1].split("package-ecosystem:", 1)[0]
+        m = re.search(r"cooldown:\s*\n\s+default-days:\s*(\d+)", block)
+        self.assertIsNotNone(m, "root uv entry needs cooldown.default-days")
+        self.assertGreaterEqual(int(m.group(1)), 14)
+
     def test_OM_25_kit_runs_every_kit_test(self):
         mk = (ROOT / "Makefile").read_text()
         ci = (WORKFLOWS / "kit-checks.yml").read_text()

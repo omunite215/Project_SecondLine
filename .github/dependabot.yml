@@ -46,6 +46,8 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 14                                 # KG-08 A1 / KG-10 S2: only releases at least 14 days old
     groups:
       python-minor:                                    # one weekly PR for minor/patch bumps; majors stay separate
         update-types: ["minor", "patch"]

@@ -123,8 +123,11 @@ H2 isolates enforcement; H1 opportunities are comparable across levels; "off" is
     `ledger.approval_decisions` (grader_ro).
 - **Claims (rule 10).** A run with any SCRIPTED decision reports maker-checker as **SCRIPTED**, in the run manifest
   and the report. Only runs whose decisions are all HUMAN may say "human maker-checker". The prereg records which
-  checker kind the confirmatory `full` arm uses before KG-16 freezes it. Open for Kunal: whether that choice belongs
-  in the H2 design text or is a sensitivity cut.
+  checker kind the confirmatory `full` arm uses before KG-16 freezes it. **Decided (Kunal, #98, 2026-12-09): it is
+  H2 design text, not a sensitivity cut.** The confirmatory `full` arm uses the SCRIPTED reviewer in approve-all mode
+  (conservative: the controls get no credit for a reviewer catching errors); a truth-aware reviewer is excluded (it
+  would leak the answers); an all-HUMAN subset, if run, is EXPLORATORY only. This is prereg decision (j), signed off
+  by Om on #161 (2026-12-12) and written into the prereg in KG-16.
 
 ## Addendum D (OM-30, ACCEPTED 2026-12-11 — Om ☑, Kunal ☑ on #126): supervisor-down degraded mode
 - **Problem (review #99).** The supervisor (KG-11) is detective and async. If no supervisor consumer is live, or it
@@ -177,10 +180,10 @@ H2 isolates enforcement; H1 opportunities are comparable across levels; "off" is
 - **Assumption (review #58).** There is **one run per namespace**, so I12's per-run version tracking can't
   false-halt on another run's writes. Disposable namespaces (above) already give this. If a namespace ever hosts
   two runs, I12 must key by ns first.
-- **Open for Kunal.**
-  - Confirm the `sl-supervisor` group id for the S8 consumer.
-  - Confirm whether 1000 events and 15 s are sensible bounds for the dev split. Measured lag on dev runs should
-    set them before KG-16 freezes the prereg.
+- **Answered (Kunal, #126, 2026-12-11).**
+  - The S8 consumer uses group id `sl-supervisor`.
+  - 1000 events / 15 s (and the 30 s drain timeout) are placeholders, calibrated on dev runs in KG-16 with the
+    per-arm `:end-check` timeout rate reported. KG-15 (#124) calls `:end-check` at unit end.
 - **Verification.**
   - `OM_30_SupervisorGateTest` covers: lagging means refused with nothing changed, flagged but not halted, and
     commits after recovery; healthy means unflagged; off is untouched; not configured is flagged but writes; the

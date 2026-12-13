@@ -19,7 +19,7 @@ Commands: `make test-supervisor` · `make up PROFILES="core app events"` (the le
 - Alert once per state change (the PoC's repeat-alert defect); every invariant has true-positive AND false-alarm tests.
 - Thresholds tuned on dev only; frozen before KG-18.
 - Halt signing: no hand-written Ed25519. Halts fail closed (HALT_UNAVAILABLE incident, offset not committed, service stops → supervisor_gap) until `cryptography` 51.0.1 (already in uv.lock) passes the 14-day release rule on 2026-12-18; then pin it as a supervisor dependency and add a JwkSigner reading SL_SUPERVISOR_JWK_PATH.
-- I9 is NOT_EVALUATED (no status, `i9_not_evaluated` counted) until Om's OM-34 posted-lines route lands; I10–I12 are live.
+- I9 reads OM-34's posted-lines route (#175, contracts 2.21.0) via `HttpLedgerReader` (`SL_LEDGER_SUPERVISOR_URL`, supervisor realm, token audience `ledger-supervisor`, `ns` from the record's sl-ns header). 200 → lines (decimal strings; `account_code == "1900"` exactly, sides D/C); 403 and other refusals → None → I9 fail-closed alarm (the route never answers 404); 422 → LedgerRequestInvalid; 503 / transport / redirect → retried, then LedgerUnavailable (record unacked, service stops). The reader is `available` only once a signer exists, so until 2026-12-18 I9 stays NOT_EVALUATED (no status, `i9_not_evaluated` counted); I10–I12 are live. I9 is cash 1900 only (ADR-016).
 
 ## Decisions recorded (review #183)
 - **Missing `sl-ns` = stop + alert, no DLQ (Kunal, #126/#183).** A record without its namespace header records an

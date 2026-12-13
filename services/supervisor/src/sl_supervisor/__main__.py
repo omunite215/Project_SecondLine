@@ -1,5 +1,6 @@
 """`python -m sl_supervisor`: the KG-11 service (S8). Consumes `ledger.events` as group `sl-supervisor`, runs I10–I12
-(I9 NOT_EVALUATED until OM-34's posted-lines route), and asks the gateway to halt on a violation.
+and I9 (via OM-34's posted-lines route once a token signer exists; NOT_EVALUATED until then), and asks the gateway to
+halt on a violation.
 
 Environment (no secrets are read from the environment; the signing key is a mounted file):
   SL_KAFKA_BOOTSTRAP           e.g. kafka:29092 (required)
@@ -8,9 +9,12 @@ Environment (no secrets are read from the environment; the signing key is a moun
                                monitor/full runs, ADR-014, so the service always asks and the gateway decides)
   SL_SUPERVISOR_HEARTBEAT      heartbeat file touched after every poll (default /tmp/sl-supervisor.alive)
   SL_SUPERVISOR_JWK_PATH       the supervisor's private signing JWK (mounted; unused until a signer is approved)
-  SL_SUPERVISOR_I9             must be `not_evaluated` while the OM-34 posted-lines route is absent: the service
-                               refuses to start otherwise (review #183 must-fix 3), so running without I9 is an
-                               explicit, logged choice, never a silent one
+  SL_LEDGER_SUPERVISOR_URL     the ledger's OM-34 supervisor realm, e.g. http://ledger:8081 (#175). Unset: no
+                               posted-lines reader at all
+  SL_SUPERVISOR_I9             must be `not_evaluated` whenever I9 can't run (no SL_LEDGER_SUPERVISOR_URL, or no
+                               approved token signer yet: cryptography passes the 14-day rule on 2026-12-18): the
+                               service refuses to start otherwise (review #183 must-fix 3), so running without I9 is
+                               an explicit, logged choice, never a silent one
 
 Exit codes: 0 stopped by signal · 2 configuration refused · 3 stopped fail-closed (MISSING_NS, HALT_UNAVAILABLE,
 PROCESSING_ERROR, KAFKA_ERROR, REPLAY_ERROR, or any unexpected error).
@@ -29,7 +33,7 @@ from typing import Any
 
 from sl_supervisor.halt_http import HttpHaltSink, UnavailableSigner
 from sl_supervisor.kafka_adapter import GROUP, TOPIC, Adapter, Stopped, read_history
-from sl_supervisor.ledger import UnavailableLedger
+from sl_supervisor.ledger import HttpLedgerReader, LedgerReader, UnavailableLedger
 from sl_supervisor.obs import Telemetry, configure
 from sl_supervisor.supervisor import Supervisor
 
@@ -51,18 +55,21 @@ def _log(record: dict[str, Any]) -> None:
 def build_supervisor(
     env: Mapping[str, str], gateway: str, condition: str, telemetry: Telemetry | None = None
 ) -> Supervisor:
-    """The ledger reader is UnavailableLedger until OM-34 (#175) lands, so I9 can't run: refuse to start unless the
-    operator set SL_SUPERVISOR_I9=not_evaluated, and say so at startup (review #183 must-fix 3)."""
-    ledger = UnavailableLedger()
-    if env.get("SL_SUPERVISOR_I9", "").strip() != I9_LABEL:
+    """I9 reads OM-34's posted-lines route (#175) through HttpLedgerReader when SL_LEDGER_SUPERVISOR_URL is set. While
+    I9 can't run (no URL, or no approved signer) the service refuses to start unless the operator set
+    SL_SUPERVISOR_I9=not_evaluated, and says so at startup (review #183 must-fix 3)."""
+    signer = UnavailableSigner()
+    url = env.get("SL_LEDGER_SUPERVISOR_URL", "").strip()
+    ledger: LedgerReader = HttpLedgerReader(url, signer) if url else UnavailableLedger()
+    i9_runs = getattr(ledger, "available", True) is not False
+    if not i9_runs and env.get("SL_SUPERVISOR_I9", "").strip() != I9_LABEL:
         print(
-            f"sl-supervisor: I9 cannot run ({ledger.reason}); set SL_SUPERVISOR_I9={I9_LABEL} to start without it",
+            f"sl-supervisor: I9 cannot run ({getattr(ledger, 'reason', '')}); "
+            f"set SL_SUPERVISOR_I9={I9_LABEL} to start without it",
             file=sys.stderr,
         )
         raise SystemExit(2)
-    return Supervisor(
-        ledger, HttpHaltSink(gateway, UnavailableSigner()), condition=condition, telemetry=telemetry, log=_log
-    )
+    return Supervisor(ledger, HttpHaltSink(gateway, signer), condition=condition, telemetry=telemetry, log=_log)
 
 
 async def _kafka_history(bootstrap: str, group: Any) -> list[Any]:
@@ -110,7 +117,7 @@ async def _main() -> int:
                 "group": GROUP,
                 "topic": TOPIC,
                 "condition": condition,
-                "i9": "NOT_EVALUATED (OM-34)",
+                "i9": "LIVE" if sup.i9_available else "NOT_EVALUATED",
                 "i9_label": I9_LABEL,
             }
         ),

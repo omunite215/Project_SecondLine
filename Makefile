@@ -20,7 +20,7 @@ endef
  bootstrap up down ps logs reset db-shell lint test codegen codegen-java codegen-py lint-py contracts-check attacks-check attacks-hash \
  test-ledger test-gateway test-mcp test-policy test-py test-agent test-factory test-eval test-supervisor test-console \
  test-int test-sec test-redteam test-chaos test-load leakage-check refdata-verify refdata-fetch \
- factory factory-all run-one pilot pilot-draw campaign analyze replay prereg-freeze prereg-verify verify-chain test-audit export-receipts demo-up demo-seed demo-run demo-test demo-playback demo-fixtures campaign-merge manifest-check
+ factory factory-all run-one pilot pilot-draw campaign analyze analyze-glmer replay prereg-freeze prereg-verify verify-chain test-audit export-receipts demo-up demo-seed demo-run demo-test demo-playback demo-fixtures campaign-merge manifest-check
 
 help: ## List targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -206,8 +206,17 @@ campaign-merge: ## Merge shards: make campaign-merge CAMPAIGN=experiments/runs/<
 	@$(UV) run python -m sl_eval.runner merge $(CAMPAIGN)
 manifest-check: ## NFR-06 manifest completeness (counts only): make manifest-check CAMPAIGN=experiments/runs/<campaign_id>
 	@$(UV) run python -m sl_eval.runner check $(CAMPAIGN)
-analyze: ## Stats + figures: make analyze CAMPAIGN=<id>
-	$(call todo,KG-19)
+analyze: ## Stats + figures (KG-19): make analyze CAMPAIGN=<dir> [OUT=analysis] [DESIGN=f] [R_FIT=f] [B=10000] [RESULTS=<eval campaign dir>]
+	@test -n "$(CAMPAIGN)" || { echo "usage: make analyze CAMPAIGN=<dir> [OUT=analysis] [DESIGN=f] [R_FIT=f] [B=10000] [RESULTS=<eval campaign dir>]"; exit 2; }
+	$(UV) run python -m sl_eval.stats analyze --campaign "$(CAMPAIGN)" --out "$(or $(OUT),analysis)" \
+		$(if $(DESIGN),--design "$(DESIGN)") $(if $(R_FIT),--r-fit "$(R_FIT)") $(if $(B),--b $(B)) \
+		$(if $(RESULTS),--results-dir "$(RESULTS)")
+analyze-glmer: ## Registered H1 fit in the pinned R container: make analyze-glmer CELLS=<h1_cells.csv> OUT=<fit.json>
+	@test -n "$(CELLS)" -a -n "$(OUT)" || { echo "usage: make analyze-glmer CELLS=<h1_cells.csv> OUT=<fit.json>"; exit 2; }
+	docker build -q --platform linux/amd64 -t sl-kg19-glmer:dev infra/analysis/r-glmer >/dev/null
+	docker run --rm --platform linux/amd64 -v "$(abspath $(dir $(CELLS)))":/in -v "$(abspath $(dir $(OUT)))":/out \
+		sl-kg19-glmer:dev /in/$(notdir $(CELLS)) /out/$(notdir $(OUT))
+	$(UV) run python -m sl_eval.stats bind-fit --cells "$(CELLS)" --fit "$(OUT)"
 replay: ## Replay (KG-20): make replay MODE=action RUN=<unit dir> CONTROLS=off|monitor|full [DET=1] [STACK=http|fake] | make replay MODE=live CFG=<paired yaml> [STACK=...]
 	@case "$(MODE)" in \
 	  action) test -n "$(RUN)" -a -n "$(CONTROLS)" || { echo "usage: make replay MODE=action RUN=<unit dir> CONTROLS=off|monitor|full [DET=1]"; exit 2; }; \

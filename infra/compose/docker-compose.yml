@@ -88,6 +88,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${LEDGER_SVC_PASSWORD:?run make bootstrap}
       # OM-07 realms: only the PUBLIC half of the gateway's service key, and the harness operator bearer.
       LEDGER_GATEWAY_JWK_PATH: /run/secrets/gateway-service.pub.jwk
+      LEDGER_SUPERVISOR_JWK_PATH: /run/secrets/supervisor-service.pub.jwk  # OM-34: public half only
       LEDGER_OPERATOR_TOKEN: ${LEDGER_OPERATOR_TOKEN:?run make bootstrap}
       # OM-13: set to kafka:29092 when the events profile runs; empty = relay off, events wait in the outbox.
       LEDGER_KAFKA_BOOTSTRAP: ${LEDGER_KAFKA_BOOTSTRAP:-}
@@ -103,6 +104,7 @@ services:
       SL_OTLP_METRICS_URL: http://otel-collector:4318/v1/metrics
     volumes:
       - {type: bind, source: ../../secrets/gateway-service.pub.jwk, target: /run/secrets/gateway-service.pub.jwk, read_only: true}  # `make up` checks this file first (scripts/check_secrets.py, OM-19)
+      - {type: bind, source: ../../secrets/supervisor-service.pub.jwk, target: /run/secrets/supervisor-service.pub.jwk, read_only: true}  # `make up` checks this file first (scripts/check_secrets.py, OM-19)
       - {type: bind, source: ../../secrets/receipt-signing.jwk, target: /run/secrets/receipt-signing.jwk, read_only: true}  # `make up` checks this file first (scripts/check_secrets.py, OM-19)
       - ../../experiments/anchors:/anchors
       - ../review/users.json:/run/review/users.json:ro

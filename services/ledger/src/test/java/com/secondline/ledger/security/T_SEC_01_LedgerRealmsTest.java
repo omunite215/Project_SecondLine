@@ -207,6 +207,36 @@ class T_SEC_01_LedgerRealmsTest {
     }
 
     @Test
+    void OM_34_supervisorTokenStaysInTheSupervisorRealm() throws Exception {
+        String sup = LedgerAuth.supervisor();
+        assertDenied(call(HttpMethod.GET, "/internal/v1/ns/" + ns + "/breaks", sup, null), "supervisor on internal");
+        assertDenied(call(HttpMethod.GET, "/admin/v1/ns/" + ns + "/state-hash", sup, null), "supervisor on admin");
+        assertDenied(call(HttpMethod.POST, "/admin/v1/runs", sup, runBody(ns)), "supervisor registers a run");
+    }
+
+    @Test
+    void OM_34_onlyTheSupervisorTokenEntersTheSupervisorRealm() throws Exception {
+        String path = "/supervisor/v1/ns/" + ns + "/nothing-here";
+        assertDenied(call(HttpMethod.GET, path, null, null), "no token");
+        assertDenied(call(HttpMethod.GET, path, LedgerAuth.service(ns), null), "gateway service token");
+        assertDenied(call(HttpMethod.GET, path, LedgerAuth.OPERATOR, null), "operator");
+        assertDenied(call(HttpMethod.GET, path, LedgerAuth.supervisorForge(LedgerAuth.SUPERVISOR, ServiceTokens.TYPE,
+                c -> c.audience("gateway-internal")), null), "the supervisor's gateway halt token");
+        // Authenticated, the unknown route is the plain 404 every realm gives.
+        ResponseEntity<String> r = call(HttpMethod.GET, path, LedgerAuth.supervisor(), null);
+        assertThat(r.getStatusCode().value()).isEqualTo(404);
+        assertThat(r.getBody()).isNull();
+    }
+
+    @Test
+    void OM_34_supervisorRealmIsReadOnly() throws Exception {
+        String path = "/supervisor/v1/ns/" + ns + "/anything";
+        for (HttpMethod m : List.of(HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE)) {
+            assertDenied(call(m, path, LedgerAuth.supervisor(), "{}"), "supervisor " + m);
+        }
+    }
+
+    @Test
     void T_SEC_01_unlistedRealmsAreClosedHealthIsOpen() throws Exception {
         assertDenied(call(HttpMethod.GET, "/review/v1/approvals", LedgerAuth.OPERATOR, null), "review realm before OM-20");
         assertDenied(call(HttpMethod.GET, "/v1/anything", LedgerAuth.service(ns), null), "unlisted path");

@@ -30,14 +30,17 @@ from sl_agent.decisions import SCHEMA_VERSION, Decision, ReadStep, Sufficiency, 
 from sl_agent.llm import LlmClient, ModelUnavailable
 from sl_agent.state import AgentState, new_break_work
 from sl_agent.toolclient import (
+    COMMITTED,
     MODEL_READ_TOOLS,
+    NOT_COMMITTED,
     WRITE_TOOL_BY_TYPE,
     WRITE_TOOLS,
     ToolClient,
     ToolResult,
     argschema,
-    committed_on_reread,
+    committed_result,
     reread_args,
+    reread_verdict,
 )
 
 CLOSED_STATUSES = ("CLASSIFIED", "RESOLVED", "ESCALATED")
@@ -128,8 +131,23 @@ class Ctx:
     # ---- tools ---------------------------------------------------------------------------------------------
     def tool(self, name: str, args: dict[str, Any], *, halt_ok: bool = False) -> ToolResult:
         """Call a tool with infrastructure retries. RUN_HALTED from any tool ends the run (raises), except where the
-        caller handles it itself (`halt_ok`, the write path, which records the proposal first)."""
+        caller handles it itself (`halt_ok`, the write path, which records the proposal first).
+
+        Writes (Om #161 1a, review #162): after RETRYABLE_UNAVAILABLE the break is re-read before any resubmit.
+        COMMITTED → recorded, never resubmitted; NOT_COMMITTED → resubmit, same args; UNKNOWN (re-read failed) →
+        no resubmit, re-read again on the next attempt; still UNKNOWN when retries run out → ToolUnavailable."""
+        write = name in WRITE_TOOLS
+        must_reread = False  # the last re-read was UNKNOWN: the next attempt re-reads instead of resubmitting
         for attempt in range(self.d.tool_retries + 1):
+            if must_reread:
+                verdict, rr = self.reread_write(name, args)
+                if verdict == COMMITTED and rr is not None:
+                    return committed_result(name, rr)
+                if verdict != NOT_COMMITTED:
+                    if attempt < self.d.tool_retries:
+                        self.d.sleep(min(2.0**attempt, 8.0))
+                    continue
+                must_reread = False
             self.check()
             r = self.d.tools.call(name, args)
             self.counters = spend(self.counters, tool_calls=1)
@@ -147,33 +165,33 @@ class Ctx:
                 raise RunHalted(name)
             if r.error_code != "RETRYABLE_UNAVAILABLE":
                 return r
-            if name in WRITE_TOOLS and attempt < self.d.tool_retries:
-                done = self.reread_write(name, args)
-                if done is not None:
-                    return done
+            if write and attempt < self.d.tool_retries:
+                verdict, rr = self.reread_write(name, args)
+                if verdict == COMMITTED and rr is not None:
+                    return committed_result(name, rr)
+                must_reread = verdict != NOT_COMMITTED
             if attempt < self.d.tool_retries:
                 self.d.sleep(min(2.0**attempt, 8.0))
         raise ToolUnavailable(name)
 
-    def reread_write(self, name: str, args: dict[str, Any]) -> ToolResult | None:
-        """Om #161 1a: before resubmitting a write after RETRYABLE_UNAVAILABLE, re-read its break. Advanced → the
-        write committed (response lost): record it, don't resubmit. Not advanced or re-read failed → resubmit."""
+    def reread_write(self, name: str, args: dict[str, Any]) -> tuple[str, ToolResult | None]:
+        """One budgeted, traced re-read of a write's break; returns (verdict, re-read result)."""
         ra = reread_args(args)
-        if ra is None:
-            return None
-        self.check()
-        rr = self.d.tools.call("get_break", ra)
-        self.counters = spend(self.counters, tool_calls=1)
-        done = committed_on_reread(name, args, rr)
+        rr: ToolResult | None = None
+        if ra is not None:
+            self.check()
+            rr = self.d.tools.call("get_break", ra)
+            self.counters = spend(self.counters, tool_calls=1)
+        verdict = reread_verdict(args, rr)
         self.event(
             "write_reread",
             tool=name,
-            status=rr.status,
-            error_code=rr.error_code,
-            committed=done is not None,
-            state_version=(done.body.get("state_version") if done is not None else None),
+            status=rr.status if rr is not None else None,
+            error_code=rr.error_code if rr is not None else None,
+            verdict=verdict,
+            committed=verdict == COMMITTED,
         )
-        return done
+        return verdict, rr
 
     def fact(self, r: ToolResult, args: dict[str, Any]) -> None:
         self.work["facts"].append(

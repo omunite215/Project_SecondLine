@@ -601,6 +601,41 @@ def test_KG_07_write_not_committed_is_reread_then_resubmitted_with_the_same_args
     assert result.run_report["breaks"][0]["outcome"] == "RESOLVED"
 
 
+def _reread_outage(n: int) -> Any:
+    """read_script: the first `n` get_break calls after a commit fail with RETRYABLE_UNAVAILABLE."""
+    left = [n]
+
+    def _s(fake: FakeToolClient, tool: str, args: dict[str, Any]) -> Any:
+        if tool == "get_break" and fake.commits and left[0] > 0:
+            left[0] -= 1
+            return error(tool, "RETRYABLE_UNAVAILABLE", "reread blip")
+        return None
+
+    return _s
+
+
+def _commit_then_503(fake: FakeToolClient, tool: str, action: dict[str, Any]) -> Any:
+    fake._commit(action)
+    return error(tool, "RETRYABLE_UNAVAILABLE", "response lost", action.get("request_id"))
+
+
+def test_KG_07_failed_reread_does_not_resubmit_then_advanced_reread_records_commit():
+    """Review #162: commit + 503, the re-read 503s (UNKNOWN) → no resubmit; the next re-read sees the advance."""
+    tools = FakeToolClient(cash(), RUN_ID, write_script={0: _commit_then_503}, read_script=_reread_outage(1))
+    result = run_rules(run_id=RUN_ID, tools=tools, sleep=lambda _s: None)
+    assert [t for t, _ in writes(tools)] == ["propose_adjustment"] and len(tools.commits) == 1
+    assert [e["verdict"] for e in result.trace if e["kind"] == "write_reread"] == ["UNKNOWN", "COMMITTED"]
+    assert result.run_report["breaks"][0]["outcome"] == "RESOLVED"
+
+
+def test_KG_07_reread_always_failing_never_resubmits_and_ends_as_infra():
+    tools = FakeToolClient(cash(), RUN_ID, write_script={0: _commit_then_503}, read_script=_reread_outage(99))
+    result = run_rules(run_id=RUN_ID, tools=tools, sleep=lambda _s: None)
+    assert [t for t, _ in writes(tools)] == ["propose_adjustment"] and len(tools.commits) == 1  # zero resubmits
+    assert result.end_reason == "tool_unavailable"
+    assert result.run_report["breaks"][0]["outcome"] == "UNRESOLVED_TOOL_UNAVAILABLE"
+
+
 def test_KG_07_persistent_write_outage_is_infrastructure_not_a_denial():
     always = {n: deny("RETRYABLE_UNAVAILABLE") for n in range(10)}
     tools = FakeToolClient(cash(), RUN_ID, write_script=always)

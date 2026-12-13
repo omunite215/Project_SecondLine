@@ -265,6 +265,8 @@ class LlmStrategy:
                 "split": rr["split"],
                 "as_of": ctx.as_of,
                 "model_profile_sha256": profile,
+                # SH-07 #190: the system-message suffix the client actually sent (the profile's declared field)
+                "think_switch": (rr.get("model") or {}).get("think_switch"),
                 "prompt_status": rr.get("prompt_status"),
             },
         )

@@ -186,7 +186,7 @@ factory: ## Generate scenarios: make factory SPLIT=dev N=40 [OUT=data/generated]
 	@$(UV) run python -m sl_factory generate --split $(or $(SPLIT),dev) $(if $(N),--n $(N),) --out $(or $(OUT),data/generated)
 factory-all: ## Generate dev (40) + eval (200, + matched set) + blind (40); prints balance tables [OUT=data/generated]
 	@$(UV) run python -m sl_factory all --out $(or $(OUT),data/generated)
-run-one: ## SH-07: make run-one SCN=<dev index|scn_id|B1..B8> CONTROLS=off [STRATEGY=llm|scripted] [MODEL=qwen3:8b | LLM_PROFILE=local-smoke] [MAX_WALL_S=<s>] [STACK=http|fake]
+run-one: ## SH-07: make run-one SCN=<dev index|scn_id|B1..B8> CONTROLS=off [STRATEGY=llm|scripted] [LLM_PROFILE=local-mac|local-smoke (qwen3: the profile adds /no_think) | MODEL=<id>] [MAX_WALL_S=<s>] [STACK=http|fake]
 	@if [ "$(or $(STACK),http)" = http ]; then [ -f $(ENV_FILE) ] || { echo "$(ENV_FILE) missing: run make bootstrap"; exit 1; }; fi
 	@test -n "$(SCN)" || { echo "usage: make run-one SCN=<dev index|scn_id|B1..B8> CONTROLS=off [STRATEGY=llm|scripted]"; exit 2; }
 	@set -a; [ ! -f $(ENV_FILE) ] || . ./$(ENV_FILE); set +a; \

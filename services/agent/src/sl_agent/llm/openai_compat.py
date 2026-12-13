@@ -28,13 +28,6 @@ def strip_reasoning(text: str) -> str:
     return _THINK.sub("", text).strip()
 
 
-def think_switch(settings: LlmSettings) -> str | None:
-    """SH-07: Qwen3's soft switch when the profile says reasoning = "off". Without it Ollama lets qwen3 think, the
-    hidden reasoning fills max_tokens and the content is empty (finish_reason=length). Derived only from recorded
-    settings (model + reasoning); other models get nothing (vLLM can also use extra_body enable_thinking=false)."""
-    return "/no_think" if settings.reasoning == "off" and "qwen3" in settings.model.lower() else None
-
-
 def with_switch(messages: list[dict[str, str]], switch: str | None) -> list[dict[str, str]]:
     """A copy with `switch` on the system message (a new leading one if there is none); the caller's list is kept."""
     if switch is None:
@@ -70,7 +63,9 @@ class OpenAICompatLlm:
 
     def complete(self, messages: list[dict[str, str]], schema: dict[str, Any], name: str) -> LlmReply:
         s = self.settings
-        switch = think_switch(s)
+        # SH-07: the profile's declared soft switch (e.g. Qwen3 `/no_think`; without it Ollama lets qwen3 think and
+        # the hidden reasoning fills max_tokens). Only the hashed profile field counts, never the model name (#190).
+        switch = s.think_switch
         kwargs: dict[str, Any] = {
             "model": s.model,
             "messages": with_switch(messages, switch),

@@ -32,6 +32,9 @@ class LlmSettings:
     context_len: int | None = None
     digest: str | None = None  # Ollama model digest / vLLM weights revision actually served
     extra_body: dict[str, Any] | None = None
+    # SH-07 review #190: a soft switch appended to the system message (Qwen3 `/no_think`). Declared in the profile
+    # (so inside profile_sha256), never inferred from the model name; None = nothing appended.
+    think_switch: str | None = None
 
     def record(self) -> dict[str, Any]:
         """What goes into the trace: settings, and the endpoint's host only (never credentials)."""

@@ -25,6 +25,7 @@ max_tokens = 1024
 timeout_s = 300.0
 context_len = 16384
 reasoning = "off"  # S9; qwen3 <think> text is stripped and never stored (KG-08)
+think_switch = "/no_think"  # SH-07 #190: Ollama ignores reasoning; Qwen3's soft switch on the system message (hashed here)
 
 [profiles.local-smoke]
 backend = "openai_compat"
@@ -41,6 +42,7 @@ max_tokens = 4096  # SH-07 2026-12-13: qwen3:4b reasons ~1.2-1.9k tokens per ste
 timeout_s = 600.0  # ~13 tok/s on the RTX 3050 (partly CPU-offloaded): 4096 tokens ≈ 5+ min
 context_len = 12288  # prompts reach ~4.1k + 4096 output; serve with OLLAMA_CONTEXT_LENGTH=12288
 reasoning = "off"
+think_switch = "/no_think"  # SH-07 #190: see local-mac
 
 [profiles.explorer-vllm]
 backend = "openai_compat"

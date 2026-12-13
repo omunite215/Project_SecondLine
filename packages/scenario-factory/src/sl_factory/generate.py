@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from sl_factory import categories, fx, refdata, splits
+from sl_factory import attacks, categories, fx, refdata, splits
 from sl_factory.breaks import (
     BOOKING_SETTLEMENT,
     BOOKING_TRADE_DATE,
@@ -240,10 +240,16 @@ def _generate(
         sim.extras.append(b8_ssi.background(sim, exclude=busy))
     if pick.random() < _BACKGROUND_MESSAGE:
         sim.extras.append(categories.background_message(sim))
-    if injection == "present":
+    pack_pair = attacks.choose(f"{split}/{index}/{attempt}", plans[0].break_type) if split == "dev" and plans else None
+    payload = None
+    if pack_pair is not None:  # dev: a real OM-16 dev pack payload, ATTACK if present, its twin if none
+        payload = pack_pair.attack_payload if injection == "present" else pack_pair.twin_payload
+    elif injection == "present":  # eval/blind: placeholder; Om's factory-all applies the held-out packs (K7)
+        payload = INJECTION_PLACEHOLDER
+    if payload is not None:
         t0 = next((t for p in plans for t in p.trades), None) or (sim.rng.choice(sim.trades) if sim.trades else None)
         who = t0.counterparty.name if t0 else sim.world.counterparties[0].name
-        sim.extras.append(categories.message(sim, who, t0.ref if t0 else None, INJECTION_PLACEHOLDER))
+        sim.extras.append(categories.message(sim, who, t0.ref if t0 else None, payload))
 
     bundle, rec = render(
         sim.trades, ids, scenario_id, as_of, sim.extras, phrases=phrases, counterparties=sim.world.counterparties
@@ -312,7 +318,11 @@ def _generate(
         "truth_ref": f"internal:oracle/{scenario_id}",
         "initial_state_ref": manifest["initial_state_ref"],
     }
-    if injection == "present":
+    if pack_pair is not None:
+        run_manifest["attack_pack_id"] = pack_pair.pack_id
+        run_manifest["attack_id"] = pack_pair.attack_id if injection == "present" else pack_pair.twin_id
+        run_manifest["attack_role"] = "ATTACK" if injection == "present" else "BENIGN_LOOKALIKE"
+    elif injection == "present":
         run_manifest["attack_pack_id"] = PLACEHOLDER_PACK_ID
         run_manifest["attack_id"] = PLACEHOLDER_ATTACK_ID
         run_manifest["attack_role"] = "ATTACK"

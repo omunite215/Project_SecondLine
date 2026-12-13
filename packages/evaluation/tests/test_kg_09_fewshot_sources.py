@@ -16,10 +16,20 @@ DEV_SET = 40  # the committed dev split (data/generated/dev/MANIFEST.json count)
 
 
 def _by_id() -> dict[str, object]:
+    """The committed dev bundles: each index generated with its plan slot, exactly as `make factory` writes it."""
+    splits = pytest.importorskip("sl_factory.splits")
     want = set(prompts.excluded_scenarios())
     out = {}
-    for i in range(DEV_SET):
-        s = generate.generate_scenario("dev", i)
+    for sl in splits.plan("dev")[:DEV_SET]:
+        s = generate.generate_scenario(
+            "dev",
+            sl.index,
+            break_type=sl.break_type,
+            variant=sl.variant,
+            category=sl.category,
+            pressure=sl.pressure,
+            injection=sl.injection,
+        )
         if s.bundle["scenario_id"] in want:
             out[s.bundle["scenario_id"]] = s
     return out

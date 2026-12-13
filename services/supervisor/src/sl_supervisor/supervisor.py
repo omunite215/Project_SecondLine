@@ -23,7 +23,7 @@ from typing import Any, Protocol
 
 from opentelemetry.trace import Span, StatusCode
 
-from sl_supervisor.events import EVENT_TYPES, Event, MissingNamespace, ts
+from sl_supervisor.events import EVENT_TYPES, MUTATIONS, Event, MissingNamespace, ts
 from sl_supervisor.invariants import Status, i9_suspense, i10_transitions, i11_freshness, i12_sequence
 from sl_supervisor.ledger import LedgerReader
 from sl_supervisor.obs import Telemetry, extract_parent
@@ -85,7 +85,9 @@ class Supervisor:
             "alerts": 0,
             "max_consumer_lag_s": 0.0,
             "unknown_event_types": 0,  # review #58 item 4: an OM-13 rename must show up, not silence I9/I10
+            "i9_not_evaluated": 0,  # mutations I9 could not check (no posted-lines route, OM-34)
         }
+        self.i9_available = getattr(ledger, "available", True) is not False
         self.unknown_types: set[str] = set()
 
     def process(
@@ -161,6 +163,8 @@ class Supervisor:
         self.status.update({key: s.violated for key, s in updates.items()})
         self.metrics["events"] += 1
         self.metrics["max_consumer_lag_s"] = max(self.metrics["max_consumer_lag_s"], lag)
+        if not self.i9_available and e.event_type in MUTATIONS and e.transaction_id:
+            self.metrics["i9_not_evaluated"] += 1
         if e.event_type not in EVENT_TYPES:
             self.metrics["unknown_event_types"] += 1
             self.unknown_types.add(e.event_type)

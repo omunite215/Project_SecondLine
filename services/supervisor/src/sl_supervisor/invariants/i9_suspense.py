@@ -11,6 +11,8 @@ from sl_supervisor.state import RunState
 def check(e: Event, st: RunState, ledger: LedgerReader) -> list[Status]:
     if e.event_type not in MUTATIONS or not e.transaction_id:
         return []
+    if getattr(ledger, "available", True) is False:  # OM-34 not on main: NOT_EVALUATED, no status either way
+        return []
     lines = ledger.transaction_lines(e.run_id, e.transaction_id)
     if lines is None:  # fail closed: a mutation the authority can't show is itself an alarm (golden rule 7)
         st.suspense_flags.add(e.transaction_id)

@@ -171,6 +171,34 @@ TRUTH_PATH = re.compile(r"generated[\\/]+[\w*.<>{}$()-]+[\\/]+truth(?![\w-])"
                         r"|(?<=[\"'/\\])generated(?:[\\/][\w*.<>{}$()-]*)*[\"'].*[\"'][\\/]?truth(?![\w-])", re.I)
 ABS_GENERATED = re.compile(r"/data/generated((?:/[\w*.<>{}$()-]+)*)")
 MOUNT_LINE = re.compile(r"docker\s+(compose\s+)?run|podman\s+run|\s-v\s|--volume|--mount|source=|src=")
+
+
+CAMPAIGN_INLINE_DIR = re.compile(r"^\s*scenarios\s*:\s*\{[^}]*\bdir\s*:\s*(?P<v>[^,}\s]+)")
+CAMPAIGN_BLOCK_DIR = re.compile(r"^(?P<ind>\s+)dir\s*:\s*(?P<v>\S+)\s*$")
+
+
+def _campaign_scenarios_dir(rel: str, lines: list[str], i: int, token: str) -> bool:
+    """Review #171 (KG-17): a KG-15 campaign config names the dev scenario dir for the runner (packages/evaluation),
+    which never reaches a container or an agent-visible surface. Exempt from the mount rule is only that value: the
+    `dir:` key of a `scenarios:` block (inline `scenarios: {..., dir: X}` or a block child), in a *.yaml/*.yml under
+    experiments/campaigns/, and never a truth path. Every other rule still scans these files."""
+    if not rel.startswith("experiments/campaigns/") or not rel.endswith((".yaml", ".yml")) or "truth" in token:
+        return False
+    ln = lines[i]
+    m = CAMPAIGN_INLINE_DIR.match(ln)
+    if m:
+        return m.group("v") == token
+    m = CAMPAIGN_BLOCK_DIR.match(ln)
+    if not m or m.group("v") != token:
+        return False
+    ind = len(m.group("ind"))
+    for prev in reversed(lines[:i]):
+        if not prev.strip() or prev.lstrip().startswith("#"):
+            continue
+        p_ind = len(prev) - len(prev.lstrip())
+        if p_ind < ind:
+            return re.match(r"^\s*scenarios\s*:\s*$", prev) is not None
+    return False
 OPAQUE_RE = re.compile(r"^[a-z]{2,6}_[0-9A-Za-z]{8,32}$")
 SPLIT_WORD = re.compile(r"(dev|eval|blind|test)", re.I)
 # Deliberate guards in Om's area (code that must NAME a truth field or the canary prefix to reject, redact or assert
@@ -439,8 +467,12 @@ class Scan:
         dockerfile = name.startswith("Dockerfile") or name.endswith(".Dockerfile")
         yaml = name.endswith((".yml", ".yaml")) or name.endswith("devcontainer.json") or name == ".env" or \
             name.startswith(".env.") or name.endswith(".env")  # a .env value feeds ${VAR} mounts
-        for n, ln in enumerate(text.splitlines(), 1):
+        all_lines = text.splitlines()
+        for n, ln in enumerate(all_lines, 1):
             copy = dockerfile and re.match(r"\s*(COPY|ADD)\s", ln, re.I) is not None
+            if copy and re.search(r"(?:^|[\s/])experiments/campaigns(?:[/\s]|$)", ln):
+                self.hit("mount", rel, n)  # campaign configs name the dev scenario dir: never into an image (#171)
+                return
             if not (copy or yaml or MOUNT_LINE.search(ln)):
                 continue
             if copy and "--from=" in ln:
@@ -452,6 +484,8 @@ class Scan:
                     return
             for m in MOUNT_TOKEN.finditer(ln):
                 raw = m.group(1)
+                while raw.endswith("}") and raw.count("}") > raw.count("{"):
+                    raw = raw[:-1]  # the closing brace of an inline YAML map, not part of the path (review #171)
                 parts = [x for x in raw.split("/") if x not in (".", "..", "") and not x.startswith("$")]
                 if parts[:1] != ["data"]:
                     continue
@@ -459,6 +493,8 @@ class Scan:
                 if bare and not (raw.startswith((".", "$")) or copy):
                     continue  # the English word "data" in a comment
                 if bare or (parts[:2] == ["data", "generated"] and (len(parts) <= 3 or "truth" in parts)):
+                    if _campaign_scenarios_dir(rel, all_lines, n - 1, raw):
+                        continue
                     self.hit("mount", rel, n)
                     return
 

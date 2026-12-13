@@ -80,3 +80,22 @@ def test_SH_07_default_factory_refuses_a_bad_pin(
     with pytest.raises(InfraError) as e:
         LlmStrategy._default_llm({"endpoint_env": "SL_LLM_URL", **model}, 1, digest_fetch=_no_digest)
     assert (e.value.cls, e.value.code) == ("config", code)
+
+
+def test_SH_07_max_wall_s_is_a_recorded_budget_override() -> None:
+    from sl_eval.runner.strategies import budgets_from
+
+    kw: dict[str, Any] = {"controls": "off", "strategy": "llm", "model": None, "policy": "oracle", "stamp": "s"}
+    doc = one.build_config(1, "scn_x", max_wall_s=3600, **kw)
+    parse_config(doc)
+    assert doc["budgets"] == {"max_wall_s": "3600"}  # a Decimal string: config budgets carry no floats
+    assert budgets_from(doc["budgets"]).max_wall_s == 3600.0
+    assert "budgets" not in one.build_config(1, "scn_x", **kw)  # default: the agent's PLANNED budgets
+
+
+@pytest.mark.parametrize("bad", ["0", "-5", "abc", "1e9"])
+def test_SH_07_max_wall_s_refuses_non_positive_or_huge(
+    bad: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert one.main(["--scn", "B1", "--stack", "fake", "--out", str(tmp_path), "--max-wall-s", bad]) == 2
+    assert "max-wall-s" in capsys.readouterr().err

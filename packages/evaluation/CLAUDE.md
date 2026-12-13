@@ -5,7 +5,7 @@ src/sl_eval/grader/    Truth + ns export + action/decision/receipt log → label
 src/sl_eval/scripted/  oracle / shortcut / retry / sloppy golden drivers (fresh code, §16 concepts)
 src/sl_eval/runner/    campaigns, units, manifests, resume, --shard i/n
 src/sl_eval/replay/    KG-20: action replay (re-keyed recorded proposals, verified reset) + paired live (KG-15 arms differing only in controls)
-src/sl_eval/stats/     cluster bootstrap, H1 mixed model, H2 paired, H3 pass^k
+src/sl_eval/stats/     KG-19: cluster bootstrap, H1 GLMM (AGQ-10 cross-check; registered fit = infra/analysis/r-glmer), H2 paired, H3 pass^k, Holm
 src/sl_eval/replay/    action replay + paired live (mandatory mode field)
 src/sl_eval/api/       eval API (openapi/eval.yaml 1.2.0, KG-21, owner Om) + export builder [built]
                        every route: Bearer SL_EVAL_OPERATOR_TOKEN (≥ 32 chars, else no start; any refusal 403) ·
@@ -19,6 +19,9 @@ src/sl_eval/prereg/    KG-16 freeze: collect F2 inputs, refuse while unfinished,
 Commands: `uv run pytest packages/evaluation/tests` (KG-21) · `SL_EVAL_OPERATOR_TOKEN=… uv run uvicorn --factory sl_eval.api.app:from_env --port 8090` (SL_RESULTS_DIR) · `uv run python -m sl_eval.api.export experiments/results/<id>` · `make test-eval` · `make pilot` · `make campaign CFG=… SHARD=1/2` · `make campaign-merge CAMPAIGN=…` · `make manifest-check CAMPAIGN=…` · `make analyze CAMPAIGN=…` · `make replay RUN=… MODE=action|live`
 - The grader never treats agent narrative as evidence; ORACLE_MISMATCH is reported, never auto-fixed.
 - Rules: .claude/rules/experiment-integrity.md.
+- Stats (KG-19): `make analyze CAMPAIGN=<dir>` regenerates every number/figure; a second run is byte-identical. The registered H1
+  fit is `make analyze-glmer` (pinned R image); without it H1 is PROVISIONAL. Never analyse eval/blind from an agent
+  session (the CLI refuses). `python -m sl_eval.stats simulate` writes SIMULATED fixtures only.
 - Prereg freeze (KG-16): Claude runs `make prereg-freeze DRY_RUN=1` only; the real freeze refuses in an agent session, without a TTY and the typed date. The dry run never opens data/generated/{eval,blind}/** (HASHES.txt is the only held-out-adjacent file hashed).
 - Frozen-dir history check (`tests/kit/test_kg_16_frozen.py::history_problems`) needs full git history: CI's kit job checks out with `fetch-depth: 0`, and a shallow clone fails the check instead of passing it (review #137 M1).
 - Replay (KG-20): Claude replays dev units only; `mode` is required on every output and modes are never compared; runner-observed streams are refused for campaign analysis (prereg rule (c) needs O1).

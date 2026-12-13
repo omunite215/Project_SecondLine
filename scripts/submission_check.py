@@ -32,7 +32,7 @@ CRITERIA = {"O": ("Code organization", 20), "D": ("Technical documentation", 20)
 SKIP = {".git", "build", ".gradle", "node_modules", ".venv", ".next", "__pycache__", "_generated", ".superpowers",
         ".mypy_cache", ".ruff_cache", ".pytest_cache"}
 SKIP_PATHS = ("data/generated", "experiments/runs")
-ROOT_FILES = {"README.md", "CLAUDE.md", ".gitleaks.toml", "LICENSE", "Makefile", ".gitignore", ".gitattributes",
+ROOT_FILES = {"README.md", "ARCHITECTURE.md", "CLAUDE.md", ".gitleaks.toml", "LICENSE", "Makefile", ".gitignore", ".gitattributes",
               ".dockerignore", ".env.example", ".pre-commit-config.yaml", ".python-version", "pyproject.toml",
               "uv.lock", "settings.gradle.kts", "build.gradle.kts", "gradle.properties", "gradlew", "gradlew.bat",
               }
@@ -187,8 +187,8 @@ def run_checks(root: Path, deploy: bool = False, ref: str | None = None) -> list
     for f in fs:
         text = (root / f).read_text(errors="replace") if f.endswith((".yml", ".yaml")) or Path(f).name == "Dockerfile" else ""
         built = set(re.findall(r"(?m)^\s*image:\s*([^\s#]+)\s*\n\s*pull_policy:\s*build", text))  # built here
-        for img in re.findall(r"(?m)^\s*(?:image:|FROM)\s+([^\s#]+)", text):
-            if img in built:
+        for img in re.findall(r"(?m)^\s*(?:image:|FROM)\s+(?:--[a-z-]+=\S+\s+)*([^\s#]+)", text):  # FROM --platform=… img
+            if img in built or re.search(r"@sha256:[0-9a-f]{64}$", img):  # built here, or pinned by digest
                 continue
             tag = img.rsplit(":", 1)[1] if ":" in img.split("/")[-1] else ""
             if not img.startswith("${") and (not re.search(r"\d", tag) or "latest" in tag):

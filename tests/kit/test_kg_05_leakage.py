@@ -437,6 +437,35 @@ class LeakageReview55Round2(unittest.TestCase):
                     "services/gateway/Dockerfile:2", "tools/run.sh:1"):
             self.assertIn(f"LEAK mount {rel}", r.stdout, rel)
 
+    # review #171 (KG-17): a campaign config names the dev scenario dir for the KG-15 runner; only that `dir:` key in a
+    # `scenarios:` block is exempt from the mount rule. Every other rule still applies to experiments/campaigns.
+    def test_KG_05_campaign_scenarios_dir_passes(self) -> None:
+        write(self.root, "experiments/campaigns/pilot/templates/pilot-dev-llm.yaml",
+              "campaign_id: cmp_pilot\nscenarios: {source: dir, dir: data/generated/dev}\n")
+        write(self.root, "experiments/campaigns/main/open-weight.yaml",
+              "campaign_id: cmp_main\nscenarios:\n  source: dir\n  dir: data/generated/dev\n")
+        self.passes()
+
+    def test_KG_05_campaign_configs_are_not_privileged(self) -> None:
+        cases = {
+            "experiments/campaigns/a.yaml": ("scenarios: {source: dir, dir: data/generated/dev}\nroot_cause: B3\n",
+                                             "truth-field"),
+            "experiments/campaigns/b.yaml": (f"scenarios: {{source: dir, dir: data/generated/dev}}\nnote: {CANARY}\n",
+                                             "canary"),
+            "experiments/campaigns/c.yaml": ("services:\n  runner:\n    volumes:\n      - ./data/generated/dev:/x\n",
+                                             "mount"),
+            "experiments/campaigns/d.yaml": ("scenarios: {source: dir, dir: data/generated/dev/truth}\n", "mount"),
+            "experiments/campaigns/e.yaml": ("other:\n  dir: data/generated/dev\n", "mount"),
+        }
+        for rel, (text, rule) in cases.items():
+            write(self.root, rel, text)
+        write(self.root, "services/runner/Dockerfile", "FROM python\nCOPY experiments/campaigns /cfg\n")
+        r = run(self.root)
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        for rel, (_, rule) in cases.items():
+            self.assertIn(f"LEAK {rule} {rel}", r.stdout, rel)
+        self.assertIn("LEAK mount services/runner/Dockerfile:2", r.stdout)
+
     def test_KG_05_dockerignore_and_unrelated_mounts_pass(self) -> None:
         write(self.root, ".dockerignore", "data/generated\ndata/attacks\n")
         write(self.root, "infra/compose/x.yml", "# data plane services\nservices:\n  db:\n    volumes:\n"

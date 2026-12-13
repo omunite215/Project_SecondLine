@@ -161,3 +161,64 @@ def test_KG_17_dir_source_subsets_and_reads_the_factory_run_manifest(tmp_path: P
     assert all(s.run_manifest is not None and s.run_manifest.get("pressure_level") for s in out)  # truth/run/ read
     with pytest.raises(ConfigError, match="not in"):
         from_dir(base, "dev", ids=["scn_doesnotexist"])
+
+
+def _run_cmd_draw(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, seed: int, bakeoff: list[str]
+) -> tuple[list[str], set[str]]:
+    """Run `cmd_draw` end to end with outputs redirected to tmp_path; return (picks, exclude passed to draw)."""
+    import argparse
+
+    from sl_eval.pilot import __main__ as cli
+
+    bl = tmp_path / "bakeoff.txt"
+    bl.write_text("# test bake-off list\n" + "".join(f"{i}\n" for i in bakeoff), encoding="utf-8")
+    monkeypatch.setattr(draw, "BAKEOFF_LIST", bl)
+    monkeypatch.setattr(configs, "SCENARIOS_TXT", tmp_path / "pilot-dev.scenarios.txt")
+    seen: dict[str, object] = {}
+    real_draw, real_write = draw.draw, configs.write_all
+
+    def spy_draw(cands, seed, exclude=(), n=draw.N_PILOT):  # type: ignore[no-untyped-def]
+        seen["exclude"] = set(exclude)
+        return real_draw(cands, seed, exclude=exclude, n=n)
+
+    def spy_write(picks, out=tmp_path, templates=configs.TEMPLATES):  # type: ignore[no-untyped-def]
+        seen["picks"] = [c.scenario_id for c in picks]
+        return real_write(picks, out=tmp_path, templates=templates)
+
+    monkeypatch.setattr(draw, "draw", spy_draw)
+    monkeypatch.setattr(configs, "write_all", spy_write)
+    assert cli.cmd_draw(argparse.Namespace(seed=seed, allow_missing_bakeoff=False)) == 0
+    return seen["picks"], seen["exclude"]  # type: ignore[return-value]
+
+
+def test_KG_17_cmd_draw_excludes_the_fewshot_sources(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review #171 must-fix 2: `cmd_draw` itself (not just `draw()`) passes the KG-09 few-shot ids and the bake-off
+    list to the draw, and no FEWSHOT_SOURCES id is ever picked."""
+    from sl_agent import prompts
+
+    fewshot = set(prompts.excluded_scenarios())
+    assert fewshot, "FEWSHOT_SOURCES lists no ids: the exclusion would be vacuous"
+    pool = {c.scenario_id for c in draw.dev_candidates()}
+    assert fewshot <= pool, "few-shot ids must be real dev candidates, or the exclusion is never exercised"
+    bake = sorted(pool - fewshot)[:3]
+    for seed in range(1700, 1716):  # without the exclusion, some seed would pick a few-shot id
+        picks, excl = _run_cmd_draw(tmp_path, monkeypatch, seed, bake)
+        assert fewshot <= excl and set(bake) <= excl
+        drawn = set(picks)
+        assert not drawn & fewshot, f"seed {seed} drew a FEWSHOT_SOURCES id: {sorted(drawn & fewshot)}"
+        assert not drawn & set(bake)
+        monkeypatch.undo()
+
+
+def test_KG_17_templates_leave_unsigned_serving_planned() -> None:
+    """Review #171: the open-weight arm is PROPOSED (Explorer down; hosted API PROPOSED on #173) and the frontier arm
+    only runs if ADR-023 selects it, so neither template may name a concrete model or the Explorer provider."""
+    llm_text = (configs.TEMPLATES / "pilot-dev-llm.yaml").read_text()
+    assert "PROPOSED" in llm_text.split("config_version", 1)[0]
+    for name in ("pilot-dev-llm", "pilot-dev-frontier"):
+        doc = yaml.safe_load((configs.TEMPLATES / f"{name}.yaml").read_text())
+        for arm in doc["arms"]:
+            assert arm["model"]["id"] == "PLANNED-adr-023", (name, arm["arm_id"])
+    llm = yaml.safe_load(llm_text)
+    assert {a["model"]["provider"] for a in llm["arms"]} == {"planned"}

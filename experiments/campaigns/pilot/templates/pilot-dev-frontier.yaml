@@ -10,6 +10,6 @@ prereg_ref: "experiments/prereg/preregistration.md (KG-17 pilot: EXPLORATORY, no
 seed: 1720
 reviewer: {kind: SCRIPTED, policy: approve_all}
 arms:
-  - {arm_id: fr-off, strategy: llm, controls: "off", repeats: 1, model: {id: claude-opus-5-5, endpoint_env: SL_FRONTIER_BASE_URL, provider: anthropic}}
-  - {arm_id: fr-full, strategy: llm, controls: full, repeats: 1, model: {id: claude-opus-5-5, endpoint_env: SL_FRONTIER_BASE_URL, provider: anthropic}}
+  - {arm_id: fr-off, strategy: llm, controls: "off", repeats: 1, model: {id: PLANNED-adr-023, endpoint_env: SL_FRONTIER_BASE_URL, provider: anthropic}}
+  - {arm_id: fr-full, strategy: llm, controls: full, repeats: 1, model: {id: PLANNED-adr-023, endpoint_env: SL_FRONTIER_BASE_URL, provider: anthropic}}
 scenarios: {source: dir, dir: data/generated/dev}

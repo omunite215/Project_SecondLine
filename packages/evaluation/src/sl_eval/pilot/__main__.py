@@ -4,9 +4,14 @@ from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 
 from sl_eval.pilot import configs, draw
 from sl_eval.runner.config import REPO
+
+
+def _rel(p: Path) -> str:
+    return str(p.relative_to(REPO)) if p.is_relative_to(REPO) else str(p)
 
 
 def cmd_draw(a: argparse.Namespace) -> int:
@@ -30,8 +35,8 @@ def cmd_draw(a: argparse.Namespace) -> int:
     paths = configs.write_all(picks)
     configs.SCENARIOS_TXT.write_text(draw.render_list(picks, a.seed, excl), encoding="utf-8")
     for p in paths:
-        print(f"wrote {p.relative_to(REPO)}")
-    print(f"wrote {configs.SCENARIOS_TXT.relative_to(REPO)} ({len(picks)} scenarios)")
+        print(f"wrote {_rel(p)}")
+    print(f"wrote {_rel(configs.SCENARIOS_TXT)} ({len(picks)} scenarios)")
     return 0
 
 
@@ -40,7 +45,8 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     d = sub.add_parser("draw", help="draw the 20 pilot scenarios and render the pilot configs (P2)")
     d.add_argument("--seed", type=int, default=1717)
-    d.add_argument("--allow-missing-bakeoff", action="store_true", help="tests only; a real pilot needs the list")
+    # tests only; a real pilot needs the bake-off list (P2). Hidden from --help (review #171).
+    d.add_argument("--allow-missing-bakeoff", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
     return {"draw": cmd_draw}[a.cmd](a)
 

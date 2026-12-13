@@ -127,12 +127,39 @@ class OM_34_EntryActionIdTest {
                 .containsExactlyInAnyOrder(actions.get(0).get("action_id").asText(), actions.get(1).get("action_id").asText());
     }
 
+    /** Security review of V017: action_id is client-chosen and unique per run only, so entries also carry the run. */
+    @Test
+    void OM_34_sameActionIdInTwoRunsKeepsLinesApart() throws Exception {
+        UUID[] nr = OM_08_ExecutorTest.loadedRun(Bundles.with(b -> {
+            ObjectNode first = (ObjectNode) b.withArray("breaks").get(0);
+            b.withArray("breaks").add(first.deepCopy().put("break_id", "brk_0000F002"));
+        }), "off");
+        UUID ns = nr[0];
+        superseding(ns);
+        UUID otherRun = UUID.fromString(OM_05_DecisionLogTest.json(Services.adminMvc().perform(
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/admin/v1/runs")
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(Contracts.MAPPER.createObjectNode()
+                                .put("ns", ns.toString()).put("controls", "off").put("agent_id", "agt_00000002")
+                                .put("manifest_ref", "experiments/manifests/pilot-001.json").toString())).andReturn()).get("run_id").asText());
+        String shared = UUID.randomUUID().toString();
+        for (UUID[] rb : new UUID[][] {{nr[1]}, {otherRun}}) {
+            String brk = rb[0].equals(nr[1]) ? "brk_0000F001" : "brk_0000F002";
+            MvcResult r = OM_08_ExecutorTest.send(Services.actionsMvc(), ns, rounding(rb[0], brk).put("action_id", shared).toString());
+            assertThat(r.getResponse().getStatus()).as(r.getResponse().getContentAsString()).isEqualTo(200);
+        }
+        for (UUID run : new UUID[] {nr[1], otherRun}) {
+            assertThat(query(app(), "SELECT count(*)::text FROM ledger.journal_headers WHERE ns = ? AND run_id = ? AND action_id = ?::uuid",
+                    ns, run, shared)).isEqualTo("1");
+        }
+    }
+
     @Test
     void OM_34_loaderEntriesHaveNoAction() throws Exception {
         UUID[] nr = OM_08_ExecutorTest.loadedRun(Bundles.minimal(), "off");
         assertThat(query(app(), "SELECT count(*)::text FROM ledger.journal_headers WHERE ns = ?", nr[0])).isNotEqualTo("0");
         assertThat(actionIds(nr[0], "journal_headers", "true")).isEqualTo("NULL");
         assertThat(actionIds(nr[0], "securities_entries", "true")).isEqualTo("NULL");
+        assertThat(query(app(), "SELECT count(*)::text FROM ledger.journal_headers WHERE ns = ? AND run_id IS NOT NULL", nr[0])).isEqualTo("0");
     }
 
     @Test
@@ -143,8 +170,9 @@ class OM_34_EntryActionIdTest {
         UUID second = UUID.randomUUID();
         try (Connection c = superuser().getConnection()) {
             c.setAutoCommit(false);
-            try (PreparedStatement s = c.prepareStatement("SELECT set_config('ledger.action_id', ?, true)")) {
-                s.setString(1, action.toString());
+            try (PreparedStatement s = c.prepareStatement("SELECT set_config('ledger.run_id', ?, true), set_config('ledger.action_id', ?, true)")) {
+                s.setString(1, UUID.randomUUID().toString());
+                s.setString(2, action.toString());
                 s.execute();
             }
             header(c, ns, first);

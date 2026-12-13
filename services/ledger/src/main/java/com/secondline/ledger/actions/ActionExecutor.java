@@ -222,9 +222,11 @@ public class ActionExecutor {
             // Every ActionType has a handler; a future enum value without one fails closed.
             throw new LedgerException(ErrorCode.DOMAIN_INVALID, "this action type is not executable yet");
         }
-        // OM-34 (ADR-024, I9): the entry trigger stamps every entry this handler posts with the action's id. Transaction-
-        // local (is_local = true): it ends with this commit or rollback and never leaks to the pooled connection's next use.
-        jdbc.sql("SELECT set_config('ledger.action_id', ?, true)").param(action.actionId().toString()).query(String.class).single();
+        // OM-34 (ADR-024, I9): the entry trigger stamps every entry this handler posts with (run_id, action_id); action_id is
+        // unique per run only. Transaction-local (is_local = true): ends with this commit or rollback, never leaks to the
+        // pooled connection's next use.
+        jdbc.sql("SELECT set_config('ledger.run_id', ?, true), set_config('ledger.action_id', ?, true)")
+                .params(runId.toString(), action.actionId().toString()).query((rs, i) -> rs.getString(1)).single();
         ActionHandler.Result result = handler.apply(c);
         long breakVersion = brk.stateVersion() + 1;
         jdbc.sql("UPDATE ledger.breaks SET status = ?, state_version = ? WHERE ns = ? AND id = ?")

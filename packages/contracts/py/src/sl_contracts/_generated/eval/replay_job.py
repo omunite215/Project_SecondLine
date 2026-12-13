@@ -93,3 +93,9 @@ class EvalreplayjobOm22DraftAReplayAndItsVerifiedStateDiff(BaseModel):
         description='present once COMPLETED (absent while QUEUED/RUNNING; FAILED may carry what was computed)',
     )
     error_code: str | None = Field(None, max_length=64)
+    caveat: str | None = Field(
+        None,
+        description='Plain-text limitation the console shows with this replay (ADR-007, KG-20 R7: e.g. action replay re-decides recorded proposals and says nothing about what the model would do now). Optional; never carries truth, labels or per-run eval results.',
+        max_length=300,
+        min_length=1,
+    )

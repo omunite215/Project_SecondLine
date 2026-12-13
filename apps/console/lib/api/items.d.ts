@@ -418,6 +418,8 @@ export interface components {
                 replay: string;
             }[];
             error_code?: string;
+            /** @description Plain-text limitation the console shows with this replay (ADR-007, KG-20 R7: e.g. action replay re-decides recorded proposals and says nothing about what the model would do now). Optional; never carries truth, labels or per-run eval results. */
+            caveat?: string;
         } & (unknown & unknown);
         /** EvalExportStatus (OM-22 draft): the validation package and its chain verification */
         "export_status.schema": {

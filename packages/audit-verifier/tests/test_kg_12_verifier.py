@@ -291,7 +291,10 @@ def test_KG_12_signature_of_the_wrong_type_is_malformed(value: object) -> None:
 
 def test_KG_12_cli_signed_chain_exits_1_unless_chain_only(tmp_path: Path) -> None:
     f = tmp_path / "receipts.json"
-    f.write_text(json.dumps(_signed(1)))
+    chain = copy.deepcopy(GOOD)
+    for r in chain:  # sign-each is ledger-wide: every receipt carries a signature (a partly signed chain is MALFORMED)
+        r["signature"], r["signature_key_id"] = "not-a-signature", "kid-unknown"
+    f.write_text(json.dumps(chain))
     r = run_cli(str(f))
     out = json.loads(r.stdout)
     assert r.returncode == 1 and out["ok"] is False and out["reason"] == "UNVERIFIED_SIGNATURES"

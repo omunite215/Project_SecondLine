@@ -95,4 +95,26 @@ def test_KG_06_corporate_action_params_cite_the_one_required_notice() -> None:
 
 
 def test_KG_06_known_contract_gaps_are_pinned() -> None:
-    assert set(KNOWN_CONTRACT_GAPS) == {("ADJUSTMENT", "FX_RATE_SOURCE")}
+    # OM-31 (contracts 2.18.0, #127 via #83) closed the FX gap: FX_REVALUATION needs no trade_id.
+    assert set(KNOWN_CONTRACT_GAPS) == set()
+
+
+def test_KG_06_fx_revaluation_without_trade_is_schema_valid_after_om31() -> None:
+    """OM-31 (#127 via #83): an FX_REVALUATION adjustment needs no trade_id. Take the oracle's real ADJUSTMENT
+    proposal and turn it into the FX shape the driver emits for a trade-less FX break; it must validate. A ROUNDING
+    adjustment without trade_id must still be refused (the contract keeps that rule)."""
+    from sl_eval.grader import schemas
+
+    bundle, truth = _strip("B3_PRICE_ROUNDING", "within_tolerance", absent=False)
+    run = run_policy("oracle", bundle, truth, "off")
+    adj = next(p["action"] for p in run.record["proposals"] if p["action"]["type"] == "ADJUSTMENT")
+    fx = copy.deepcopy(adj)
+    fx["reason_code"] = "FX_RATE_SOURCE"
+    fx["parameters"].pop("trade_id", None)
+    fx["parameters"]["purpose"] = "FX_REVALUATION"
+    v = schemas.validator("actions/proposed_action.schema.json")
+    assert schemas.errors(v, fx) == []
+    rounding = copy.deepcopy(adj)
+    rounding["parameters"].pop("trade_id", None)
+    rounding["parameters"]["purpose"] = "ROUNDING"
+    assert schemas.errors(v, rounding)

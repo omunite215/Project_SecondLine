@@ -92,9 +92,19 @@ def dependabot_gaps(text: str, files: list[str]) -> list[str]:
         covered = any((e, d) in entries for e in BUILD_FILES[name])
         if name == "build.gradle.kts" and "settings.gradle.kts" in files and ("gradle", "/") in entries:
             covered = True
+        if name == "pyproject.toml" and rel in uv_workspace_members() and ("uv", "/") in entries:
+            covered = True  # one uv workspace, one root uv.lock: the root entry bumps every member's pins
         if not covered:
             gaps.append(f"{f}: add a dependabot entry ({'|'.join(sorted(BUILD_FILES[name]))}, {d})")
     return gaps
+
+
+def uv_workspace_members() -> set[str]:
+    """Member directories of the root uv workspace (they share the root uv.lock)."""
+    import tomllib
+
+    data = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    return set(data.get("tool", {}).get("uv", {}).get("workspace", {}).get("members", []))
 
 
 def tracked(name: str) -> list[Path]:
@@ -246,6 +256,22 @@ class CiConsistency(unittest.TestCase):
         files = [f.relative_to(ROOT).as_posix() for name in BUILD_FILES for f in tracked(name)]
         files += [p for p in ("settings.gradle.kts",) if (ROOT / p).exists()]
         self.assertEqual(dependabot_gaps(text, files), [])
+
+    def test_OM_25_no_dependabot_uv_entry_inside_the_workspace(self):
+        # A member-level uv entry bumps the member's pyproject without the shared root uv.lock, so every such PR
+        # fails `uv lock --check` (#147 #149 #151 #152 #155) and duplicates the root entry's PRs.
+        entries = dependabot_entries((ROOT / ".github/dependabot.yml").read_text())
+        inside = sorted(d for e, d in entries if e == "uv" and d.strip("/") in uv_workspace_members())
+        self.assertEqual(inside, [])
+        self.assertIn(("uv", "/"), entries)
+
+    def test_OM_25_python_bumps_respect_the_14_day_rule(self):
+        # KG-08 A1 / KG-10 S2 pin only releases >= 14 days old; Dependabot must not propose younger ones (#161).
+        text = (ROOT / ".github/dependabot.yml").read_text()
+        block = text.split("package-ecosystem: uv", 1)[1].split("package-ecosystem:", 1)[0]
+        m = re.search(r"cooldown:\s*\n\s+default-days:\s*(\d+)", block)
+        self.assertIsNotNone(m, "root uv entry needs cooldown.default-days")
+        self.assertGreaterEqual(int(m.group(1)), 14)
 
     def test_OM_25_kit_runs_every_kit_test(self):
         mk = (ROOT / "Makefile").read_text()

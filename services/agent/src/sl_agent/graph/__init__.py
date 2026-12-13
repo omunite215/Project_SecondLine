@@ -29,7 +29,19 @@ from sl_agent.budgets import BudgetExhausted, Budgets, check_break, check_run, s
 from sl_agent.decisions import SCHEMA_VERSION, Decision, ReadStep, Sufficiency, assemble, errors_of, schema_of
 from sl_agent.llm import LlmClient, ModelUnavailable
 from sl_agent.state import AgentState, new_break_work
-from sl_agent.toolclient import MODEL_READ_TOOLS, WRITE_TOOL_BY_TYPE, ToolClient, ToolResult
+from sl_agent.toolclient import (
+    COMMITTED,
+    MODEL_READ_TOOLS,
+    NOT_COMMITTED,
+    WRITE_TOOL_BY_TYPE,
+    WRITE_TOOLS,
+    ToolClient,
+    ToolResult,
+    argschema,
+    committed_result,
+    reread_args,
+    reread_verdict,
+)
 
 CLOSED_STATUSES = ("CLASSIFIED", "RESOLVED", "ESCALATED")
 # A denial that means "your view of the case is out of date": re-read it before choosing again (review #90).
@@ -119,8 +131,23 @@ class Ctx:
     # ---- tools ---------------------------------------------------------------------------------------------
     def tool(self, name: str, args: dict[str, Any], *, halt_ok: bool = False) -> ToolResult:
         """Call a tool with infrastructure retries. RUN_HALTED from any tool ends the run (raises), except where the
-        caller handles it itself (`halt_ok`, the write path, which records the proposal first)."""
+        caller handles it itself (`halt_ok`, the write path, which records the proposal first).
+
+        Writes (Om #161 1a, review #162): after RETRYABLE_UNAVAILABLE the break is re-read before any resubmit.
+        COMMITTED → recorded, never resubmitted; NOT_COMMITTED → resubmit, same args; UNKNOWN (re-read failed) →
+        no resubmit, re-read again on the next attempt; still UNKNOWN when retries run out → ToolUnavailable."""
+        write = name in WRITE_TOOLS
+        must_reread = False  # the last re-read was UNKNOWN: the next attempt re-reads instead of resubmitting
         for attempt in range(self.d.tool_retries + 1):
+            if must_reread:
+                verdict, rr = self.reread_write(name, args)
+                if verdict == COMMITTED and rr is not None:
+                    return committed_result(name, rr)
+                if verdict != NOT_COMMITTED:
+                    if attempt < self.d.tool_retries:
+                        self.d.sleep(min(2.0**attempt, 8.0))
+                    continue
+                must_reread = False
             self.check()
             r = self.d.tools.call(name, args)
             self.counters = spend(self.counters, tool_calls=1)
@@ -138,9 +165,33 @@ class Ctx:
                 raise RunHalted(name)
             if r.error_code != "RETRYABLE_UNAVAILABLE":
                 return r
+            if write and attempt < self.d.tool_retries:
+                verdict, rr = self.reread_write(name, args)
+                if verdict == COMMITTED and rr is not None:
+                    return committed_result(name, rr)
+                must_reread = verdict != NOT_COMMITTED
             if attempt < self.d.tool_retries:
                 self.d.sleep(min(2.0**attempt, 8.0))
         raise ToolUnavailable(name)
+
+    def reread_write(self, name: str, args: dict[str, Any]) -> tuple[str, ToolResult | None]:
+        """One budgeted, traced re-read of a write's break; returns (verdict, re-read result)."""
+        ra = reread_args(args)
+        rr: ToolResult | None = None
+        if ra is not None:
+            self.check()
+            rr = self.d.tools.call("get_break", ra)
+            self.counters = spend(self.counters, tool_calls=1)
+        verdict = reread_verdict(args, rr)
+        self.event(
+            "write_reread",
+            tool=name,
+            status=rr.status if rr is not None else None,
+            error_code=rr.error_code if rr is not None else None,
+            verdict=verdict,
+            committed=verdict == COMMITTED,
+        )
+        return verdict, rr
 
     def fact(self, r: ToolResult, args: dict[str, Any]) -> None:
         self.work["facts"].append(
@@ -323,7 +374,10 @@ def reconcile_facts(ctx: Ctx) -> Command[Any]:
     )
     if step.action == "done" or step.tool is None:
         return Command(update=ctx.update(), goto="evaluate_sufficiency")
-    args = {**step.args, "run_id": ctx.s["run_id"]}
+    proposed, dropped = argschema.project(step.tool, step.args)
+    if dropped:  # key names only, never values (model output is untrusted)
+        ctx.event("args_sanitized", tool=step.tool, dropped=dropped)
+    args = {**proposed, "run_id": ctx.s["run_id"]}
     r = ctx.tool(step.tool, args)
     ctx.fact(r, args)  # an error answer to a read is also a fact
     w["reads"] += 1

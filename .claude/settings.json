@@ -64,6 +64,7 @@
       "Read(~/.config/gh/**)",
       "Read(/data/generated/eval/**)",
       "Read(/data/generated/blind/**)",
+      "Read(/data/attacks/eval/**)",
       "Edit(/docs/spec/MASTER_SPEC.md)",
       "Edit(/docs/spec/sections/**)",
       "Edit(/experiments/prereg/frozen/**)",

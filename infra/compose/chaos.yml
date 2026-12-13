@@ -1,0 +1,16 @@
+# OM-33 (§15 §18, KG-14 O2): with the chaos profile, `make up` adds this file so the three fault-target links go through
+# Toxiproxy (infra/toxiproxy/toxiproxy.json): ledger→postgres, gateway→redis and, only when the ledger has Kafka
+# (LEDGER_KAFKA_BOOTSTRAP set), ledger→kafka via the broker's CHAOS listener. Flyway (ledger-migrate) stays direct.
+# Drive it with `make chaos-cut|chaos-restore|chaos-latency LINK=` and `make chaos-stop|chaos-start SVC=` (SIMULATED).
+services:
+  ledger:
+    depends_on:
+      toxiproxy: {condition: service_healthy}
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://toxiproxy:15432/${POSTGRES_DB:?run make bootstrap}?currentSchema=ledger
+      LEDGER_KAFKA_BOOTSTRAP: ${LEDGER_KAFKA_BOOTSTRAP:+toxiproxy:19092}
+  gateway:
+    depends_on:
+      toxiproxy: {condition: service_healthy}
+    environment:
+      GATEWAY_REDIS_URI: redis://toxiproxy:16379

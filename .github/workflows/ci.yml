@@ -138,9 +138,12 @@ jobs:
         run: for i in 1 2 3; do make up PROFILES="core app" && exit 0; echo "make up failed (try $i)"; sleep $((i * 45)); done; exit 1
       - name: DB roles + truth isolation
         run: python3 -m unittest discover -s tests/infra -p 'test_*.py' -v
-      - run: make up PROFILES="core app events obs chaos"
+      - name: core + app + events + obs + chaos (OM-33 - the ledger's Kafka goes through toxiproxy too)
+        run: LEDGER_KAFKA_BOOTSTRAP=kafka:29092 make up PROFILES="core app events obs chaos"
       - name: distroless readiness (otel-collector)
         run: curl -fsS http://127.0.0.1:13133/ >/dev/null
+      - name: OM-33 chaos targets on the live stack (SIMULATED faults; every target restored after its test)
+        run: python3 -m unittest discover -s tests/chaos -p 'test_om_33_*' -v
       - if: failure()
         run: make ps && make logs TAIL=80
       - if: always()

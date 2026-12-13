@@ -44,11 +44,15 @@ def healthy(url: str) -> bool:
         return False
 
 
+CHAOS_PROFILES = ("core", "app", "events", "obs", "ui", "chaos")  # = scripts/chaos.py PROFILES (kit-tested)
+
+
 def kafka_route() -> tuple[bool, str]:
     """(routed?, what the ledger container reports) — the evidence goes into the failure message."""
     r = subprocess.run(["docker", "compose", "-f", str(ROOT / "infra/compose/docker-compose.yml"), "--env-file",
-                        os.environ.get("ENV_FILE", str(ROOT / ".env")), "--profile", "app", "exec", "-T", "ledger",
-                        "printenv", "LEDGER_KAFKA_BOOTSTRAP"], capture_output=True, text=True, timeout=30)
+                        os.environ.get("ENV_FILE", str(ROOT / ".env")),
+                        *[a for p in CHAOS_PROFILES for a in ("--profile", p)],  # one profile alone is an invalid project
+                        "exec", "-T", "ledger", "printenv", "LEDGER_KAFKA_BOOTSTRAP"], capture_output=True, text=True, timeout=30)
     seen = f"exit={r.returncode} stdout={r.stdout.strip()!r} stderr={r.stderr.strip()[-200:]!r}"
     return r.stdout.strip() == "toxiproxy:19092", seen
 

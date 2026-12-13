@@ -142,10 +142,13 @@ jobs:
         run: LEDGER_KAFKA_BOOTSTRAP=kafka:29092 make up PROFILES="core app events obs chaos"
       - name: distroless readiness (otel-collector)
         run: curl -fsS http://127.0.0.1:13133/ >/dev/null
-      - name: OM-33 routing as the containers see it
+      - name: OM-33 routing as the containers see it (diagnostic only)
+        continue-on-error: true
         run: |
-          docker compose -f infra/compose/docker-compose.yml --env-file .env --profile app exec -T ledger printenv SPRING_DATASOURCE_URL LEDGER_KAFKA_BOOTSTRAP | sed -E 's#//[^@/]*@#//#'
-          docker compose -f infra/compose/docker-compose.yml --env-file .env --profile app exec -T gateway printenv GATEWAY_REDIS_URI GATEWAY_LEDGER_URL
+          for svc in ledger gateway; do
+            c=$(docker ps -q --filter "label=com.docker.compose.service=$svc" | head -1)
+            docker exec "$c" printenv SPRING_DATASOURCE_URL LEDGER_KAFKA_BOOTSTRAP GATEWAY_REDIS_URI GATEWAY_LEDGER_URL | sed -E 's#//[^@/]*@#//#' || true
+          done
       - name: OM-33 chaos targets on the live stack (SIMULATED faults; every target restored after its test)
         run: python3 -m unittest discover -s tests/chaos -p 'test_om_33_*' -v
       - if: failure()

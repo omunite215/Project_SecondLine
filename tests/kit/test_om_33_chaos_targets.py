@@ -222,5 +222,26 @@ class Routing(unittest.TestCase):
         self.assertEqual(s["gateway"]["environment"]["GATEWAY_LEDGER_URL"], "http://ledger:8081")
 
 
+
+class LiveProbe(unittest.TestCase):
+    """#188 CI: the live test's routing probe ran `compose exec` with only `--profile app`, so compose rejected the
+    project (gateway depends on core's redis), stdout was empty and the Kafka case failed with routing correct."""
+
+    def test_OM_33_kafka_route_probe_names_every_chaos_profile(self):
+        import importlib.util
+        from unittest import mock
+        spec = importlib.util.spec_from_file_location("om33_live", ROOT / "tests/chaos/test_om_33_live.py")
+        live = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(live)
+        cs = importlib.util.spec_from_file_location("om33_chaos", SCRIPT)
+        chaos = importlib.util.module_from_spec(cs)
+        cs.loader.exec_module(chaos)
+        done = subprocess.CompletedProcess([], 0, "toxiproxy:19092\n", "")
+        with mock.patch.object(live.subprocess, "run", return_value=done) as run:
+            self.assertEqual(live.kafka_route()[0], True)
+        argv = run.call_args.args[0]
+        profiles = [argv[i + 1] for i, a in enumerate(argv) if a == "--profile"]
+        self.assertEqual(sorted(profiles), sorted(chaos.PROFILES))
+
 if __name__ == "__main__":
     unittest.main()

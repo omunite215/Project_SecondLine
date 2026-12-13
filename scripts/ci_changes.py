@@ -29,7 +29,8 @@ JOBS: dict[str, tuple[str, ...]] = {
               "Makefile", "scripts/bootstrap_env.py", "tests/infra/*"),
     # KG-01 (review #14): the Python workspace; moved here from an inline filter in kit-checks.yml.
     "python": ("packages/*", "services/agent/*", "services/supervisor/*", "services/mcp-adapter/*",
-               "tests/workspace/*", "scripts/codegen_py.py", "pyproject.toml", "uv.lock", ".python-version",
+               "tests/workspace/*", "tests/redteam/*", "scripts/codegen_py.py", "pyproject.toml", "uv.lock",
+               ".python-version",
                "Makefile", ".dockerignore"),
     # OM-21: the console, the contracts its API types and mock fixtures come from, and the review users file.
     "console": ("apps/console/*", "packages/contracts/*", "infra/review/*", "Makefile"),

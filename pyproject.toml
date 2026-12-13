@@ -57,12 +57,12 @@ members = [
 [tool.pytest.ini_options]
 addopts = "--strict-markers -q --import-mode=importlib"
 testpaths = ["tests/workspace"]
-pythonpath = ["packages/scenario-factory/tests", "packages/evaluation/tests", "services/agent/tests"]   # factory_testlib (KG-03), eval_testlib (KG-06) + kg21_testlib (KG-21), agent_testlib (KG-08)
+pythonpath = ["packages/scenario-factory/tests", "packages/evaluation/tests", "services/agent/tests", "tests/redteam"]   # factory_testlib (KG-03), eval_testlib (KG-06) + kg21_testlib (KG-21), agent_testlib (KG-08), rt_* (KG-14)
 
 [tool.ruff]
 target-version = "py312"
 line-length = 120
-include = ["packages/**/*.py", "services/**/*.py", "tests/workspace/**/*.py", "scripts/codegen_py.py"]
+include = ["packages/**/*.py", "services/**/*.py", "tests/workspace/**/*.py", "tests/redteam/**/*.py", "scripts/codegen_py.py"]
 extend-exclude = ["packages/contracts/py/src/sl_contracts/_generated", "packages/contracts/py-privileged/src/sl_contracts_privileged/_generated"]
 
 [tool.ruff.lint]
@@ -81,8 +81,8 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "S"]
 [tool.mypy]
 python_version = "3.12"
 # src dirs on mypy_path so modules resolve as sl_* (the strict override below matches by module name)
-mypy_path = ["packages/contracts/py/src", "packages/contracts/py-privileged/src", "packages/scenario-factory/src", "packages/evaluation/src", "packages/audit-verifier/src", "services/agent/src", "services/supervisor/src", "services/mcp-adapter/src"]
-files = ["packages/contracts/py/src", "packages/contracts/py-privileged/src", "packages/scenario-factory/src", "packages/evaluation/src", "packages/audit-verifier/src", "services/agent/src", "services/supervisor/src", "services/mcp-adapter/src", "tests/workspace", "scripts/codegen_py.py"]
+mypy_path = ["packages/contracts/py/src", "packages/contracts/py-privileged/src", "packages/scenario-factory/src", "packages/evaluation/src", "packages/audit-verifier/src", "services/agent/src", "services/supervisor/src", "services/mcp-adapter/src", "tests/redteam"]
+files = ["packages/contracts/py/src", "packages/contracts/py-privileged/src", "packages/scenario-factory/src", "packages/evaluation/src", "packages/audit-verifier/src", "services/agent/src", "services/supervisor/src", "services/mcp-adapter/src", "tests/workspace", "tests/redteam", "scripts/codegen_py.py"]
 exclude = ["sl_contracts/_generated/", "sl_contracts_privileged/_generated/"]
 explicit_package_bases = true
 warn_unused_configs = true

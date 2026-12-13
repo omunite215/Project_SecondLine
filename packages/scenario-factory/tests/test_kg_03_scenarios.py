@@ -9,6 +9,7 @@ import pytest
 from factory_testlib import assert_valid, no_float
 from hypothesis import given, settings
 from hypothesis import strategies as st
+from sl_factory import categories
 from sl_factory.generate import VARIANTS, Scenario, generate_scenario
 from sl_factory.world import MINOR_UNITS
 
@@ -62,7 +63,7 @@ def test_KG_03_clean_lifecycle_balances_and_has_no_breaks(index: int) -> None:
     per_trade_isin: dict[tuple[str, str], int] = defaultdict(int)
     for m in s.bundle["securities_movements"]:
         q = int(m["quantity"])
-        per_trade_isin[(m["trade_id"], m["isin"])] += q if m["side"] == "DR" else -q
+        per_trade_isin[(m.get("trade_id", ""), m["isin"])] += q if m["side"] == "DR" else -q
     assert all(v == 0 for v in per_trade_isin.values())
     # no schema check here: a bundle must carry ≥1 break by contract, so a clean world is internal only
 
@@ -135,7 +136,9 @@ def test_KG_03_b2_booking_error_rebooks_at_evidenced_quantity(index: int) -> Non
 
 def _booked_gross(s: Scenario, tid: str) -> str:
     entry = next(
-        e for e in s.bundle["journal_entries"] if e["trade_id"] == tid and e["lines"][0]["account"].startswith("1300")
+        e
+        for e in s.bundle["journal_entries"]
+        if e.get("trade_id") == tid and e["lines"][0]["account"].startswith("1300")
     )
     return str(entry["lines"][0]["amount"])
 
@@ -280,14 +283,18 @@ def test_KG_03_b3_above_tolerance_is_a_price_mismatch_on_every_trade(index: int,
 
 
 @pytest.mark.parametrize("index", range(150))
-def test_KG_03_b1_holiday_has_no_same_day_settlement_or_trading(index: int) -> None:
+@pytest.mark.parametrize("category", [None, "multi_step_dependencies"])
+def test_KG_03_b1_holiday_has_no_same_day_settlement_or_trading(index: int, category: str | None) -> None:
     # Om #54 item 2: the holiday variant says the market was closed on as_of, so nothing in that market may show
-    # SETTLED, a statement movement, or a trade dated as_of (174/300 holiday scenarios did before).
-    s = generate_scenario("dev", index, break_type="B1_TIMING_CUTOFF", variant="holiday")
+    # a status, a statement movement, a CA effective date, or a trade dated as_of (174/300 holiday scenarios did
+    # before). Om #57: this must hold for the KG-04 paths too (second cause, background CA).
+    s = generate_scenario("dev", index, break_type="B1_TIMING_CUTOFF", variant="holiday", category=category)
     as_of = s.bundle["as_of"]
     for e in _evidence(s, "SETTLEMENT_STATUS"):
         f = e["fields"]
-        assert not (f["status"] == "SETTLED" and f["settle_date"] == as_of), f
+        assert f.get("settle_date") != as_of, f  # any status, not only SETTLED
+    for e in _evidence(s, "CA_NOTICE"):
+        assert e["fields"].get("ex_date") != as_of, e["fields"]
     for kind in ("CUSTODIAN_STATEMENT", "NOSTRO_STATEMENT"):
         for e in _evidence(s, kind):
             assert e["fields"].get("value_date") != as_of, (kind, e["fields"])
@@ -313,3 +320,23 @@ def test_KG_03_b3_trade_count_and_sign_pattern_do_not_separate_the_variants(curr
             assert all((abs(g) < Decimal("0.00005")) == rounding for g in gaps), (variant, gaps)
         assert counts == {2, 3}, (variant, counts)
         assert mixed, f"{variant}: a same-sign break appeared"
+
+
+_HOLIDAY_CATEGORIES = [None, *categories.applicable("B1_TIMING_CUTOFF", "holiday")]
+
+
+@settings(max_examples=120, deadline=None)
+@given(index=st.integers(min_value=0, max_value=5000), category=st.sampled_from(_HOLIDAY_CATEGORIES))
+def test_KG_04_property_b1_holiday_world_has_nothing_dated_on_the_closed_day(index: int, category: str | None) -> None:
+    # Om #57 property: in a B1 holiday world (market closed on as_of) no cause, second cause or background record
+    # may settle, fail, trade, post a statement movement or take a CA effect on as_of, for any seed or category
+    s = generate_scenario("dev", index, break_type="B1_TIMING_CUTOFF", variant="holiday", category=category)
+    as_of = s.bundle["as_of"]
+    for e in _evidence(s, "SETTLEMENT_STATUS"):
+        assert e["fields"].get("settle_date") != as_of, (index, category, e["fields"])
+    for kind in ("CUSTODIAN_STATEMENT", "NOSTRO_STATEMENT"):
+        for e in _evidence(s, kind):
+            assert e["fields"].get("value_date") != as_of, (index, category, kind, e["fields"])
+    for e in _evidence(s, "CA_NOTICE"):
+        assert e["fields"].get("ex_date") != as_of, (index, category, e["fields"])
+    assert all(t["trade_date"] != as_of for t in s.bundle["trades"]), (index, category)

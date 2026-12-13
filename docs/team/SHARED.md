@@ -69,7 +69,7 @@ The driver owns the outcome and schedules the session; the other person contribu
 ## M-3 Audit
 
 ### SH-08 · Receipt canonicalization test vectors
-- meta: P1 | M-3 | om=0.5d kg=0.25d | driver: om | deps: SH-02 | status: review
+- meta: P1 | M-3 | om=0.5d kg=0.25d | driver: om | deps: SH-02 | status: done
 - refs: §9 §12 | REQ-009 | T-SEC-05 | SEC-09 | ADR-012
 - build: packages/contracts/test-vectors/receipts: RFC 8785 inputs/outputs, sha256 digests, a test-only Ed25519 keypair, signatures, a 5-receipt chain incl. one DENY.
 - done: Java (OM-14) and Python (KG-12) both pass the same vectors in CI.
@@ -108,7 +108,7 @@ The driver owns the outcome and schedules the session; the other person contribu
 ## M-5 Delivery
 
 ### SH-12 · Risk-control matrix & governance crosswalk
-- meta: P1 | M-5 | om=0.5d kg=0.5d | driver: om | deps: OM-10, KG-14 | status: review
+- meta: P1 | M-5 | om=0.5d kg=0.5d | driver: om | deps: OM-10, KG-14 | status: done
 - refs: §3 §11 §21 | F1..F10 | SEC-01..14 | REQ-015 | NFR-05
 - build: docs/risk-control-matrix.md: F1–F10 and SEC-01–14 → preventive / detective control → test ID → evidence → result; crosswalk to NIST AI RMF (Govern / Map / Measure / Manage), NIST GenAI profile, FINOS AIGF agentic risks, OWASP LLM06 and BCBS 239, stating "mapping ≠ compliance".
 - done: every row links a test or states the gap; the claims rule passes.

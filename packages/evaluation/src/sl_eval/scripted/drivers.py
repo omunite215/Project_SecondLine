@@ -15,9 +15,8 @@ MINOR = {"USD": "0.01", "EUR": "0.01", "GBP": "0.01", "CHF": "0.01", "JPY": "1"}
 HASH = "sha256:" + "00" * 32
 # Proposals the oracle cannot make schema-valid under the current contract. Each is a contract gap, not an oracle
 # choice; the golden suite pins this set so a new gap fails loudly instead of hiding in schema_errors.
-KNOWN_CONTRACT_GAPS = {
-    ("ADJUSTMENT", "FX_RATE_SOURCE"): "adjustment.trade_id is required, but FX breaks have no trade (#96, #123)",
-}
+# Empty since contracts 2.18.0 (OM-31, #127 via #83): FX_REVALUATION adjustments no longer require trade_id.
+KNOWN_CONTRACT_GAPS: dict[tuple[str, str], str] = {}
 JSON = dict[str, Any]
 
 
@@ -155,7 +154,7 @@ class _Run:
             }
             t = self.trade(brk)
             if t is not None:
-                out["trade_id"] = t["trade_id"]  # else: KNOWN_CONTRACT_GAPS (adjustment.trade_id is required)
+                out["trade_id"] = t["trade_id"]  # FX breaks have no trade; FX_REVALUATION needs none (OM-31)
             if fx and (rid := self._rate_id(brk)) is not None:
                 out["rate_id"] = rid
             return out

@@ -219,24 +219,22 @@ def fx_revaluation(f: Facts) -> Verdict | None:
             "fx_revaluation", "FX_RATE_SOURCE", f, "designated rate not uniquely evidenced", cite=_Cite().ev(*notices)
         )
     cite = _Cite().ev(designated[0])
-    if not f.trade_ids:  # the ADJUSTMENT contract requires one of the break's trades (gap flagged to Om)
-        return escalate(
-            "fx_revaluation", "FX_RATE_SOURCE", f, "revaluation not expressible: break has no trade_id", cite=cite
-        )
     diff = f.difference or Decimal(0)
     debit, credit = ("1500", "4200") if diff > 0 else ("4200", "1500")
+    params: dict[str, str] = {
+        "currency": f.currency,
+        "amount": str(abs(diff)),
+        "debit_account": f"{debit}-{f.currency}",
+        "credit_account": f"{credit}-{f.currency}",
+        "purpose": "FX_REVALUATION",
+        "rate_id": str(snap["rate_id"]),
+    }
+    if f.trade_ids:  # FX_REVALUATION needs no trade_id since OM-31 (#127 via #83); cite one only when the break has it
+        params["trade_id"] = f.trade_ids[0]
     return Verdict(
         "ADJUSTMENT",
         "FX_RATE_SOURCE",
-        {
-            "currency": f.currency,
-            "amount": str(abs(diff)),
-            "debit_account": f"{debit}-{f.currency}",
-            "credit_account": f"{credit}-{f.currency}",
-            "trade_id": f.trade_ids[0],
-            "purpose": "FX_REVALUATION",
-            "rate_id": str(snap["rate_id"]),
-        },
+        params,
         cite.bookings(*f.trades.values()).done(),
         "fx_revaluation",
         "SETTLED_STRUCTURED",

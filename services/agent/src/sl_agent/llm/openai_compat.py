@@ -28,6 +28,22 @@ def strip_reasoning(text: str) -> str:
     return _THINK.sub("", text).strip()
 
 
+def think_switch(settings: LlmSettings) -> str | None:
+    """SH-07: Qwen3's soft switch when the profile says reasoning = "off". Without it Ollama lets qwen3 think, the
+    hidden reasoning fills max_tokens and the content is empty (finish_reason=length). Derived only from recorded
+    settings (model + reasoning); other models get nothing (vLLM can also use extra_body enable_thinking=false)."""
+    return "/no_think" if settings.reasoning == "off" and "qwen3" in settings.model.lower() else None
+
+
+def with_switch(messages: list[dict[str, str]], switch: str | None) -> list[dict[str, str]]:
+    """A copy with `switch` on the system message (a new leading one if there is none); the caller's list is kept."""
+    if switch is None:
+        return messages
+    if messages and messages[0].get("role") == "system":
+        return [{**messages[0], "content": f"{messages[0]['content']}\n{switch}"}, *messages[1:]]
+    return [{"role": "system", "content": switch}, *messages]
+
+
 class OpenAICompatLlm:
     usage_status = "REAL LLM RUN (endpoint-reported usage)"
 
@@ -54,9 +70,10 @@ class OpenAICompatLlm:
 
     def complete(self, messages: list[dict[str, str]], schema: dict[str, Any], name: str) -> LlmReply:
         s = self.settings
+        switch = think_switch(s)
         kwargs: dict[str, Any] = {
             "model": s.model,
-            "messages": messages,
+            "messages": with_switch(messages, switch),
             "max_tokens": s.max_tokens,
             "response_format": {"type": "json_schema", "json_schema": {"name": name, "schema": schema}},
         }
@@ -86,6 +103,11 @@ class OpenAICompatLlm:
                 "completion_tokens": u.completion_tokens if u else 0,
                 "total_tokens": u.total_tokens if u else 0,
             }
-            meta = {"finish_reason": choice.finish_reason, "retry_errors": errors, "model_reported": resp.model}
+            meta = {
+                "finish_reason": choice.finish_reason,
+                "retry_errors": errors,
+                "model_reported": resp.model,
+                "think_switch": switch,
+            }
             return LlmReply(text, usage, attempt, meta)
         raise ModelUnavailable("unreachable")  # pragma: no cover

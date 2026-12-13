@@ -1,7 +1,8 @@
 """The frozen exclusion order (KG-16 F5, plan S2), keyed by F5's stable snake_case keys (eval 1.2.0 `exclusions`):
 invalid_manifest, failed_infra, infra_duplicate_write, redis_restart, supervisor_gap, onpath_incomplete (H2(3) only),
-insufficient_repeats (pass^k only). `missing_result` (a planned unit with no results line) is counted per arm too; it is not an F5
-rule. Each unit gets at most one confirmatory exclusion reason: the first rule in this order that applies. Counts
+insufficient_repeats (pass^k only), missing_result (key 8: a planned unit with no results line; fail-closed;
+above 2% of planned units in any arm the campaign result is INCOMPLETE; SIGNED OFF Om #168, 2026-12-13). Each unit gets
+at most one confirmatory exclusion reason: the first rule in this order that applies. Counts
 are per arm, with the unit keys listed, and are never silently dropped.
 
 1 no or invalid manifest
@@ -76,6 +77,7 @@ class ExclusionReport:
     missing: list[str] = field(default_factory=list)  # planned keys with no results line at all
 
     observed_by_arm: dict[str, int] = field(default_factory=dict)
+    planned_by_arm: dict[str, int] = field(default_factory=dict)
 
     def duplicate_write_rates(self) -> dict[str, dict[str, int | str]]:
         """Om #161 1b: infra_duplicate_write must stay rare, so its rate per arm is always reported (count, observed
@@ -85,6 +87,19 @@ class ExclusionReport:
             k = len(self.by_arm.get(arm, {}).get("infra_duplicate_write", []))
             out[arm] = {"count": k, "observed": n, "rate": f"{k}/{n}"}
         return out
+
+    def missing_result_by_arm(self) -> dict[str, dict[str, int | str | bool]]:
+        """Om #168 (2026-12-13): missing_result is exclusion key 8. Per arm: missing count, planned units, exact
+        rate, and `incomplete` when missing exceeds 2% of planned (strictly), so a thinner denominator is never
+        reported silently."""
+        out: dict[str, dict[str, int | str | bool]] = {}
+        for arm, n in sorted(self.planned_by_arm.items()):
+            k = len(self.by_arm.get(arm, {}).get("missing_result", []))
+            out[arm] = {"missing": k, "planned": n, "rate": f"{k}/{n}", "incomplete": k * 50 > n}
+        return out
+
+    def incomplete(self) -> bool:
+        return any(bool(v["incomplete"]) for v in self.missing_result_by_arm().values())
 
     def counts(self) -> dict[str, dict[str, int]]:
         return {arm: {r: len(keys) for r, keys in rs.items()} for arm, rs in sorted(self.by_arm.items())}
@@ -107,9 +122,12 @@ def apply(units: list[AnalysisUnit], planned: list[str]) -> ExclusionReport:
             refusals[u.arm_id] = (prev or 0) + u.supervisor_refusals
     seen = {u.key for u in units}
     missing = sorted(k for k in planned if k not in seen)
+
+    def _arm(k: str) -> str:
+        return k.split("/")[1] if k.count("/") >= 3 else "?"
+
     for k in missing:  # a planned unit with no results line is counted against its arm, never dropped
-        arm = k.split("/")[1] if k.count("/") >= 3 else "?"
-        by_arm[arm]["missing_result"].append(k)
+        by_arm[_arm(k)]["missing_result"].append(k)
     return ExclusionReport(
         included=included,
         by_arm={a: {r: sorted(ks) for r, ks in sorted(rs.items())} for a, rs in sorted(by_arm.items())},
@@ -118,6 +136,7 @@ def apply(units: list[AnalysisUnit], planned: list[str]) -> ExclusionReport:
         observed=len(units),
         missing=missing,
         observed_by_arm=dict(sorted(Counter(u.arm_id for u in units).items())),
+        planned_by_arm=dict(sorted(Counter(_arm(k) for k in planned).items())),
     )
 
 

@@ -10,6 +10,7 @@ answers. Committed posted lines come from O2; until then `commits` is None and p
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 from sl_eval.runner.stack import Health
@@ -78,6 +79,34 @@ def observed_receipts(observed: list[tuple[str, JSON, int, JSON]]) -> list[JSON]
     return out
 
 
+MS_RE = re.compile(r"^(0|[1-9][0-9]*)\.[0-9]{3}$")  # runs/onpath_sample.schema.json onpath_ms (#110)
+
+
+def onpath_doc(samples: list[JSON] | None) -> tuple[list[JSON] | None, str | None]:
+    """KG-19 input (H2(3), plan S2): the raw per-call on-path samples of one unit, in the shape the analysis loader
+    reads (`request_id`, `onpath_ms`, `write`). `onpath_ms` keeps #110's exact 3-decimal string (no float rounding
+    here; the loader parses it). Returns (doc, None) or (None, reason). A malformed sample fails closed: no file is
+    written and the unit is H2(3)-incomplete with that reason, never silently repaired."""
+    if samples is None:
+        return None, "onpath_samples_unavailable"
+    out: list[JSON] = []
+    for i, x in enumerate(samples):
+        rid, ms, tool = x.get("request_id"), x.get("onpath_ms"), x.get("tool")
+        if not isinstance(rid, str) or not rid or not isinstance(ms, str) or not MS_RE.match(ms):
+            return None, f"onpath_sample_malformed: sample {i}"
+        out.append(
+            {
+                "request_id": rid,
+                "onpath_ms": ms,
+                "write": tool in WRITE_TOOLS,
+                "tool": tool if isinstance(tool, str) else "unknown",
+                "http_status": x.get("http_status"),
+            }
+        )
+    out.sort(key=lambda d: d["request_id"])
+    return out, None
+
+
 def onpath_completeness(samples: list[JSON] | None, decisions: list[JSON] | None) -> tuple[bool | None, str]:
     """#110 inclusion rule (Kunal signed the wording): a run is complete iff the request_id set of its on-path
     samples equals the request_id set of its decision entries that carry one, in both directions. Anything we cannot
@@ -119,3 +148,55 @@ def exclusions(controls: str, samples: list[Health], end_check: JSON | None = No
         elif end_check is None and (not samples or any(v is None for v in live)):
             excl.append("supervisor_liveness_unknown")
     return excl, flags
+
+
+DUPLICATE_WRITE = "infra_duplicate_write"
+
+
+def duplicate_write(receipts: list[JSON] | None, observed: list[tuple[str, JSON, int, JSON]]) -> int:
+    """Om #161 answer 1b (KG-16 F5 key `infra_duplicate_write`): how many action digests were committed twice with a
+    lost response in between. Off/monitor have no idempotent replay (ADR-014), so when the gateway's write call
+    times out after the ledger committed and the write is sent again, the posting lands twice. That is
+    infrastructure, not agent behaviour, so the unit is excluded (and counted; its rate must stay rare).
+
+    A digest counts when the receipts (in seq order) hold >= 2 EXECUTED receipts for it AND a RETRYABLE_UNAVAILABLE
+    sits between the first and the last of them: either a receipt with that error_code and the same digest at a
+    position between them, or an observed write answered RETRYABLE_UNAVAILABLE (or an untyped 503) whose action_id
+    is one of that digest's EXECUTED receipts other than the last. Receipts without an action_digest are ignored
+    (schema-invalid receipts fail the grader, not this rule). `receipts is None` (no ledger export) returns 0: the
+    agent never saw the first, lost commit, so a duplicate can't be seen from its side; such units are
+    `receipts_source: observed` and never confirmatory (review #160)."""
+    if not receipts:
+        return 0
+
+    def _order(p: tuple[int, JSON]) -> tuple[int, int]:
+        seq = p[1].get("seq")
+        return (seq if isinstance(seq, int) else p[0], p[0])
+
+    ordered = sorted(enumerate(receipts), key=_order)
+    executed: dict[str, list[tuple[int, str | None]]] = {}
+    ru_pos: dict[str, list[int]] = {}
+    for pos, (_i, r) in enumerate(ordered):
+        dig = r.get("action_digest")
+        if not isinstance(dig, str):
+            continue
+        if r.get("decision") == "EXECUTED":
+            executed.setdefault(dig, []).append((pos, r.get("action_id")))
+        elif r.get("error_code") == "RETRYABLE_UNAVAILABLE":
+            ru_pos.setdefault(dig, []).append(pos)
+    lost: set[str] = set()
+    for tool, args, status, body in observed:
+        if tool not in WRITE_TOOLS or not isinstance(args.get("action_id"), str):
+            continue
+        if body.get("error_code") == "RETRYABLE_UNAVAILABLE" or (status == 503 and not body.get("error_code")):
+            lost.add(args["action_id"])
+    n = 0
+    for dig, ex in executed.items():
+        if len(ex) < 2:
+            continue
+        first, last = ex[0][0], ex[-1][0]
+        between = any(first < p < last for p in ru_pos.get(dig, []))
+        answered_lost = any(aid in lost for _p, aid in ex[:-1] if aid is not None)
+        if between or answered_lost:
+            n += 1
+    return n

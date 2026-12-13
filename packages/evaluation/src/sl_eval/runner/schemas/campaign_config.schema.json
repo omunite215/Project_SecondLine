@@ -36,6 +36,7 @@
               "endpoint_env": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$", "description": "name of the env var holding the base URL; never the URL or a key itself"},
               "provider": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$"},
               "digest": {"type": "string", "maxLength": 200},
+              "profile_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "KG-10 profile_sha256 the agent must report; required for eval/blind llm arms"},
               "settings": {
                 "type": "object",
                 "additionalProperties": false,

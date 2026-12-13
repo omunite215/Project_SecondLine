@@ -20,7 +20,7 @@ endef
  bootstrap up down ps logs reset db-shell lint test codegen codegen-java codegen-py lint-py contracts-check attacks-check attacks-hash \
  test-ledger test-gateway test-mcp test-policy test-py test-agent test-factory test-eval test-supervisor test-console \
  test-int test-sec test-redteam test-chaos test-load leakage-check refdata-verify refdata-fetch \
- factory factory-all run-one pilot campaign analyze replay verify-chain test-audit export-receipts demo-up demo-seed demo-run demo-test demo-playback demo-fixtures
+ factory factory-all run-one pilot campaign analyze replay verify-chain test-audit export-receipts demo-up demo-seed demo-run demo-test demo-playback demo-fixtures campaign-merge manifest-check
 
 help: ## List targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -186,16 +186,34 @@ factory: ## Generate scenarios: make factory SPLIT=dev N=40 [OUT=data/generated]
 	@$(UV) run python -m sl_factory generate --split $(or $(SPLIT),dev) $(if $(N),--n $(N),) --out $(or $(OUT),data/generated)
 factory-all: ## Generate dev (40) + eval (200, + matched set) + blind (40); prints balance tables [OUT=data/generated]
 	@$(UV) run python -m sl_factory all --out $(or $(OUT),data/generated)
-run-one: ## One run: make run-one SCN=<id> CONTROLS=off|monitor|full STRATEGY=llm|rules
-	$(call todo,SH-07)
+run-one: ## SH-07: make run-one SCN=<dev index|scn_id|B1..B8> CONTROLS=off [STRATEGY=llm|scripted] [MODEL=qwen3:8b] [STACK=http|fake]
+	@if [ "$(or $(STACK),http)" = http ]; then [ -f $(ENV_FILE) ] || { echo "$(ENV_FILE) missing: run make bootstrap"; exit 1; }; fi
+	@test -n "$(SCN)" || { echo "usage: make run-one SCN=<dev index|scn_id|B1..B8> CONTROLS=off [STRATEGY=llm|scripted]"; exit 2; }
+	@set -a; [ ! -f $(ENV_FILE) ] || . ./$(ENV_FILE); set +a; \
+	SL_LEDGER_ADMIN_URL=$${SL_LEDGER_ADMIN_URL:-http://127.0.0.1:8081} SL_GATEWAY_URL=$${SL_GATEWAY_URL:-http://127.0.0.1:8080} \
+	SL_MCP_URL=$${SL_MCP_URL:-http://127.0.0.1:8000/mcp} SL_LLM_URL=$${SL_LLM_URL:-http://localhost:11434/v1} \
+	SL_LEDGER_OPERATOR_TOKEN=$${SL_LEDGER_OPERATOR_TOKEN:-$${LEDGER_OPERATOR_TOKEN:-}} \
+	SL_GATEWAY_OPERATOR_TOKEN=$${SL_GATEWAY_OPERATOR_TOKEN:-$${GATEWAY_OPERATOR_TOKEN:-}} \
+	$(UV) run python -m sl_eval.runner.one --scn "$(SCN)" --controls $(or $(CONTROLS),off) \
+	  --strategy $(or $(STRATEGY),llm) --model "$(or $(MODEL),qwen3:8b)" --stack $(or $(STACK),http) $(if $(POLICY),--policy $(POLICY))
 pilot: ## 20-scenario pilot
 	$(call todo,KG-17)
-campaign: ## Campaign: make campaign CFG=<yaml> SHARD=1/2
-	$(call todo,KG-18)
+campaign: ## Campaign shard (KG-15): make campaign CFG=<yaml> [SHARD=1/2] [STACK=http|fake] [K=<concurrency>]; eval/blind: operator only
+	@$(UV) run python -m sl_eval.runner run $(CFG) --shard $(or $(SHARD),1/1) --stack $(or $(STACK),http) $(if $(K),--concurrency $(K))
+campaign-merge: ## Merge shards: make campaign-merge CAMPAIGN=experiments/runs/<campaign_id>
+	@$(UV) run python -m sl_eval.runner merge $(CAMPAIGN)
+manifest-check: ## NFR-06 manifest completeness (counts only): make manifest-check CAMPAIGN=experiments/runs/<campaign_id>
+	@$(UV) run python -m sl_eval.runner check $(CAMPAIGN)
 analyze: ## Stats + figures: make analyze CAMPAIGN=<id>
 	$(call todo,KG-19)
-replay: ## Replay: make replay RUN=<id> MODE=action|live
-	$(call todo,KG-20)
+replay: ## Replay (KG-20): make replay MODE=action RUN=<unit dir> CONTROLS=off|monitor|full [DET=1] [STACK=http|fake] | make replay MODE=live CFG=<paired yaml> [STACK=...]
+	@case "$(MODE)" in \
+	  action) test -n "$(RUN)" -a -n "$(CONTROLS)" || { echo "usage: make replay MODE=action RUN=<unit dir> CONTROLS=off|monitor|full [DET=1]"; exit 2; }; \
+	    $(UV) run python -m sl_eval.replay action --unit "$(RUN)" --controls $(CONTROLS) --stack $(or $(STACK),http) $(if $(filter 1,$(DET)),--determinism) ;; \
+	  live) test -n "$(CFG)" || { echo "usage: make replay MODE=live CFG=<paired campaign yaml>"; exit 2; }; \
+	    $(UV) run python -m sl_eval.replay live "$(CFG)" --stack $(or $(STACK),http) ;; \
+	  *) echo "usage: make replay MODE=action|live ..."; exit 2 ;; \
+	esac
 verify-chain: ## Verify receipts: make verify-chain FILE=<receipts.json|jsonl> [KEYS=<public_keys.json> [CHECKPOINTS=<file> [RUN_ID=<uuid>] [ANCHOR_DIR=<dir>]]] [CHAIN_ONLY=1]
 	@test -n "$(FILE)" || { echo "usage: make verify-chain FILE=<receipts.json|jsonl> [KEYS=..] [CHECKPOINTS=..] [RUN_ID=..] [ANCHOR_DIR=..] [CHAIN_ONLY=1]"; exit 2; }
 	$(UV) run sl-verify $(if $(filter 1,$(CHAIN_ONLY)),--chain-only) $(if $(KEYS),--keys "$(KEYS)") $(if $(CHECKPOINTS),--checkpoints "$(CHECKPOINTS)") $(if $(RUN_ID),--run-id "$(RUN_ID)") $(if $(ANCHOR_DIR),--anchor-dir "$(ANCHOR_DIR)") "$(FILE)"

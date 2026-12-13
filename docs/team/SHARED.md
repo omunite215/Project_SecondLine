@@ -81,7 +81,7 @@ The driver owns the outcome and schedules the session; the other person contribu
 - refs: §11 §12 | U9 | ADR-012 | SEC-09 | T-SEC-05 | RSK-09
 - build: attacker models addressed (accidental corruption, non-privileged tamper, privileged DB rewrite with / without an external anchor); key storage (outside the repo, path via env), rotation / expiry; anchor technique (periodic checkpoint file + git-committed digest); what the verifier can and cannot detect.
 - done: ACCEPTED; OM-14 and KG-12 implement it.
-- evidence: ADR-018 PROPOSED (this PR): attacker models A1–A4 with chain-only vs checkpoint detection, Ed25519-over-receipt_hash profile, key id/storage/rotation/expiry, signed checkpoints anchored by git-committed digest, claim limit; done = ACCEPTED by both
+- evidence: ADR-018 ACCEPTED (om ☑, kunal ☑ by approving the acceptance PR, 2026-12-13), Addendum A (as built) included; implemented by OM-14 (receipts, Ed25519 signatures, signed checkpoints) and KG-12 part 2 (#135, independent verifier with pinned keys). Original proposal: PR #34.
 
 ## M-4 Science
 ### SH-20 · Image track: generated scanned evidence (exploratory, RQ4)

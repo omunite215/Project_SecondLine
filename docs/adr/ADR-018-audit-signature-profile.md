@@ -1,5 +1,5 @@
 # ADR-018: Audit threat model & receipt signature profile
-Status: PROPOSED (om ☐ kunal ☐, PR #34)
+Status: ACCEPTED (om ☑ kunal ☑, SH-09, PR #34 + the SH-09 acceptance PR, 2026-12-13; Kunal's ☑ is his approval of that PR). Built by OM-14 (receipts, signatures, checkpoints) and KG-12 part 2 (#135, independent verifier)
 Date: 2026-10-30 · Resolves: U9 (§25) · Spec: §11 (SEC-09) §12 · ADR-012 · REQ-009 · T-SEC-05 · RSK-09 · Tasks affected: SH-08 part 2 (signature + checkpoint vectors), OM-14 (receipts), KG-12 (audit-verifier)
 
 ## Context
@@ -51,7 +51,7 @@ The verifier must report the A3 and A4 residue as a limitation, never as "verifi
 - A forged or expired signature is rejected by both the Java and Python implementations on the same vectors.
 - `gitleaks` stays green with only the test-key path allowlisted.
 
-## Addendum A (2026-12-06, OM-14): as built. PROPOSED, om ☐ kunal ☐
+## Addendum A (2026-12-06, OM-14): as built. ACCEPTED with the ADR, om ☑ kunal ☑ (2026-12-13)
 These are Claude's defaults where this ADR and the OM-14 card left room; Om and Kunal confirm them in the OM-14 PR.
 - **Chain scope = the run, not the namespace.** OM-08 built per-run chains (`UNIQUE(run_id, previous_receipt_hash)`, FK
   to agent_runs), and the run is the experimental unit (KG-15 `RUN=<id>`). `chain_scope` in a checkpoint is the run_id.

@@ -1,4 +1,6 @@
 # Explorer HPC — access, vLLM serving, Claude Code (SH-19, KG-10)
+> **STATUS 2026-12-13: Explorer is DOWN (no ETA). Don't run `make hpc-*`.** PROPOSED (Om, 2026-12-13), awaiting Kunal: until it is back, the open-weight arm uses a hosted open-weight API (OpenAI-compatible; immutable model revision and sampling pinned at the KG-16 freeze; key only in Kunal's shell). Not decided until signed in KG-10's plan + ADR-023; see docs/team/PLAN.md §10. The steps below apply once the cluster returns.
+
 **No model training in this project.** Fine-tuning is out of scope (§3; §26 is post-course). Explorer only *serves* an open-weight model with vLLM for the bake-off (KG-10), the pilot (KG-17) and the 3,000-run open-weight arm (KG-18). Adding training would be a scope change: ADR + instructor sign-off, and never on eval/blind data.
 
 **Credentials never go through Claude.** Claude only runs `make hpc-*`. Those targets use your own SSH session with `BatchMode=yes`, so ssh never prompts: if no session is open, the command fails fast and tells you to run `ssh explorer true` yourself. `~/.ssh` is deny-listed for Claude.

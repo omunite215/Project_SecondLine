@@ -114,6 +114,11 @@ class PythonJob(unittest.TestCase):
         for p in ("services/ledger/src/A.java", "docs/x.md", "infra/compose/docker-compose.yml"):
             self.assertFalse(ci_changes.classify([p])["python"], p)
 
+    def test_OM_25_redteam_unit_tests_run_in_the_python_job(self):
+        # make test-py runs tests/redteam (PY_TESTS) and ruff lints it, but a redteam-only PR skipped the job (#172)
+        for p in ("tests/redteam/rt_families.py", "tests/redteam/test_kg_14_families.py"):
+            self.assertTrue(ci_changes.classify([p])["python"], p)
+
 
 if __name__ == "__main__":
     unittest.main()

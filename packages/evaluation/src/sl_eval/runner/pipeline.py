@@ -411,7 +411,9 @@ class Runner:
                 record, source = out.record, "offline_scripted"
                 onpath, decisions = None, None
                 complete, reason = None, "not_applicable_offline_scripted"
+                onpath_file: list[JSON] | None = None
                 receipts_source = "offline_scripted"
+                dup_writes = 0
             else:
                 receipts = self.stack.receipts(run)
                 if receipts is None and not self.cfg.raw["exploratory"]:
@@ -439,6 +441,12 @@ class Runner:
                 onpath = self.stack.onpath_samples(run)
                 decisions = self.stack.decisions(run)
                 complete, reason = collect.onpath_completeness(onpath, decisions)
+                onpath_file, bad = collect.onpath_doc(onpath)
+                if onpath_file is None and onpath is not None:  # malformed sample: fail closed for H2(3)
+                    complete, reason = False, bad or "onpath_sample_malformed"
+                dup_writes = collect.duplicate_write(receipts, observed)
+                if dup_writes and collect.DUPLICATE_WRITE not in excl:
+                    excl.append(collect.DUPLICATE_WRITE)  # Om #161 1b: KG-16 F5 key, KG-19 excludes and counts it
 
             counters = {
                 **out.counters,
@@ -447,6 +455,7 @@ class Runner:
                 "onpath_samples": None if onpath is None else len(onpath),
                 "decision_entries": None if decisions is None else len(decisions),
                 "reviewer_decisions": watcher.decisions,
+                "infra_duplicate_writes": dup_writes,
             }
             supervisor = {
                 "end_check": "available" if end_check is not None else "unavailable",
@@ -471,6 +480,7 @@ class Runner:
                 "exclusions": excl,
                 "flags": flags,
                 "h2_3": {"complete": complete, "reason": reason},
+                "onpath_file": onpath_file,
                 "source": source,
                 "receipts_source": receipts_source,
                 "reviewer_decisions": watcher.decisions,
@@ -538,6 +548,8 @@ class Runner:
                 mf.write(udir / "grade.json", res["grade_doc"])
             if out is not None and out.run_report is not None:
                 mf.write(udir / "run_report.json", out.run_report)
+            if res.get("onpath_file") is not None:  # raw per-call samples for KG-19 H2(3)
+                mf.write(udir / "onpath.json", res["onpath_file"])
             if out is not None and out.trace:
                 with (udir / "trace.jsonl").open("w", encoding="utf-8") as f:
                     for e in out.trace:

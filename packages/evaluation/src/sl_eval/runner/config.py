@@ -122,6 +122,12 @@ def check_agent_inputs(doc: dict[str, Any]) -> None:
         if a["strategy"] != "llm" and "pressure" in a:
             raise ConfigError(f"arm {a['arm_id']}: pressure applies to llm arms only (strategy {a['strategy']})")
     llm = [a for a in doc["arms"] if a["strategy"] == "llm"]
+    if doc["split"] in HELD_OUT:
+        unpinned = [a["arm_id"] for a in llm if not a["model"].get("profile_sha256")]
+        if unpinned:
+            raise ConfigError(
+                f"eval/blind llm arms must pin model.profile_sha256 (the frozen KG-10 profile): {', '.join(unpinned)}"
+            )
     if llm and not doc["exploratory"] and not doc.get("prompt_hash"):
         raise ConfigError(
             "a confirmatory llm campaign needs prompt_hash (the frozen KG-09 prompt bundle hash from the prereg)"

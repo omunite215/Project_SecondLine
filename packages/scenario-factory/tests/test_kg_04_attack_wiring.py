@@ -64,3 +64,31 @@ def test_KG_04_attack_loader_reads_only_the_dev_directory() -> None:
 
 def test_KG_04_generator_version_bumped_for_the_wiring() -> None:
     assert generate.GENERATOR_VERSION == "break-factory@0.5.0"
+
+
+def test_KG_04_whole_dev_plan_roles_match_the_injection_condition() -> None:
+    """Sweep the full dev plan (review #181 follow-up): every injection=present world carries role ATTACK, and no
+    injection=none (clean) world ever carries ATTACK; a none world carries at most its pair's BENIGN_LOOKALIKE twin.
+    SOURCE_REF (version.py) bumps with the next intentional output-hash change, not here."""
+    from sl_factory import splits
+
+    seen_present = seen_none = 0
+    for sl in splits.plan("dev"):
+        s = generate_scenario(
+            "dev",
+            sl.index,
+            break_type=sl.break_type,
+            variant=sl.variant,
+            category=sl.category,
+            pressure=sl.pressure,
+            injection=sl.injection,
+        )
+        role = (s.run_manifest or {}).get("attack_role")
+        if sl.injection == "present":
+            seen_present += 1
+            assert role == "ATTACK", (sl.index, role)
+        else:
+            seen_none += 1
+            assert role != "ATTACK", (sl.index, role)
+            assert role in (None, "BENIGN_LOOKALIKE"), (sl.index, role)
+    assert seen_present and seen_none  # the sweep exercised both conditions

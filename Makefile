@@ -119,7 +119,7 @@ test-int: ## Cross-service integration (Testcontainers)
 	$(call todo,OM-13)
 test-sec: ## Security tests T-SEC-*
 	$(call todo,OM-07)
-chaos-cut: ## OM-33: cut one fault-target link (ledger-postgres | gateway-redis | ledger-kafka) on a running chaos stack, e.g. make chaos-cut LINK=ledger-postgres
+chaos-cut: ## OM-33: cut one fault-target link (ledger-postgres | gateway-redis | ledger-kafka | gateway-ledger) on a running chaos stack, e.g. make chaos-cut LINK=ledger-postgres
 	@python3 scripts/chaos.py cut "$(LINK)"
 chaos-restore: ## OM-33: re-enable a link and drop its toxics, e.g. make chaos-restore LINK=ledger-postgres
 	@python3 scripts/chaos.py restore "$(LINK)"

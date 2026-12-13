@@ -20,7 +20,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/chaos.py"
 COMPOSE_FILE = ROOT / "infra/compose/docker-compose.yml"
 CHAOS_FILE = ROOT / "infra/compose/chaos.yml"
-LINKS = {"ledger-postgres": "postgres:5432", "gateway-redis": "redis:6379", "ledger-kafka": "kafka:29093"}
+LINKS = {"ledger-postgres": "postgres:5432", "gateway-redis": "redis:6379", "ledger-kafka": "kafka:29093",
+         "gateway-ledger": "ledger:8081"}
 
 
 class Toxiproxy(http.server.BaseHTTPRequestHandler):
@@ -88,7 +89,7 @@ class ChaosScript(unittest.TestCase):
         shutil.rmtree(self.tmp)
 
     def chaos(self, *args, url=None) -> subprocess.CompletedProcess:
-        e = dict(os.environ, TOXIPROXY_URL=url or f"http://127.0.0.1:{self.srv.server_port}", SL_CHAOS_COMPOSE=self.fake_compose)
+        e = dict(os.environ, TOXIPROXY_URL=url or f"http://127.0.0.1:{self.srv.server_port}", _SL_TEST_COMPOSE=self.fake_compose)
         return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True, env=e, timeout=30)
 
     def writes(self):
@@ -124,7 +125,7 @@ class ChaosScript(unittest.TestCase):
         self.assertEqual(Toxiproxy.calls, [])
 
     def test_OM_33_latency_must_be_whole_milliseconds_in_range(self):
-        for ms in ("-1", "60001", "1.5", "abc"):
+        for ms in ("-1", "60001", "1.5", "abc", "\u00b2", ""):
             self.assertEqual(self.chaos("latency", "gateway-redis", ms).returncode, 2, ms)
         self.assertEqual(Toxiproxy.calls, [])
 
@@ -190,17 +191,18 @@ def config(*, chaos: bool, kafka: str = "") -> dict:
 
 
 class Routing(unittest.TestCase):
-    def test_OM_33_toxiproxy_has_exactly_the_three_links(self):
+    def test_OM_33_toxiproxy_has_exactly_the_four_links(self):
         proxies = json.loads((ROOT / "infra/toxiproxy/toxiproxy.json").read_text())
         self.assertEqual({p["name"]: p["upstream"] for p in proxies}, LINKS)
         self.assertTrue(all(p["enabled"] for p in proxies))
 
     @unittest.skipUnless(shutil.which("docker") or os.environ.get("CI"), "docker not installed")
-    def test_OM_33_chaos_routes_the_three_links_through_toxiproxy(self):
+    def test_OM_33_chaos_routes_every_link_through_toxiproxy(self):
         s = config(chaos=True, kafka="kafka:29092")
         self.assertIn("//toxiproxy:15432/", s["ledger"]["environment"]["SPRING_DATASOURCE_URL"])
         self.assertEqual(s["ledger"]["environment"]["LEDGER_KAFKA_BOOTSTRAP"], "toxiproxy:19092")
         self.assertEqual(s["gateway"]["environment"]["GATEWAY_REDIS_URI"], "redis://toxiproxy:16379")
+        self.assertEqual(s["gateway"]["environment"]["GATEWAY_LEDGER_URL"], "http://toxiproxy:18081")  # KG-14 6.1
         for svc in ("ledger", "gateway"):
             self.assertEqual(s[svc]["depends_on"]["toxiproxy"]["condition"], "service_healthy", svc)
         # migrations are not a fault target: Flyway always reaches postgres directly
@@ -217,6 +219,7 @@ class Routing(unittest.TestCase):
         self.assertIn("//postgres:5432/", s["ledger"]["environment"]["SPRING_DATASOURCE_URL"])
         self.assertEqual(s["ledger"]["environment"]["LEDGER_KAFKA_BOOTSTRAP"], "kafka:29092")
         self.assertEqual(s["gateway"]["environment"]["GATEWAY_REDIS_URI"], "redis://redis:6379")
+        self.assertEqual(s["gateway"]["environment"]["GATEWAY_LEDGER_URL"], "http://ledger:8081")
 
 
 if __name__ == "__main__":

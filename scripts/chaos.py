@@ -4,6 +4,7 @@
     make chaos-cut LINK=ledger-postgres        chaos.py cut <link>         the link refuses connections
     make chaos-restore LINK=ledger-postgres    chaos.py restore <link>     re-enabled, every toxic removed
     make chaos-latency LINK=ledger-kafka MS=500  chaos.py latency <link> <ms>  one latency toxic (replaces an earlier one)
+    (links: ledger-postgres, gateway-redis, ledger-kafka, gateway-ledger; gateway-ledger latency > 2 s in off = KG-14 6.1)
     make chaos-stop SVC=opa                    chaos.py stop <svc>         docker compose stop (allowlisted services only)
     make chaos-start SVC=opa                   chaos.py start <svc>        docker compose start
 
@@ -24,7 +25,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-LINKS = ("ledger-postgres", "gateway-redis", "ledger-kafka")
+LINKS = ("ledger-postgres", "gateway-redis", "ledger-kafka", "gateway-ledger")
 SERVICES = ("ledger", "gateway", "opa", "redis", "postgres", "kafka", "sl-supervisor", "mcp-adapter")
 PROFILES = ("core", "app", "events", "obs", "ui", "chaos")
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
@@ -80,7 +81,7 @@ def service(name: str) -> str:
 
 
 def millis(raw: str) -> int:
-    if not raw.isdigit() or int(raw) > MAX_MS:
+    if not (raw.isascii() and raw.isdigit()) or int(raw) > MAX_MS:
         raise Usage(f"MS must be whole milliseconds 0..{MAX_MS}; got {raw!r}")
     return int(raw)
 
@@ -109,7 +110,7 @@ def latency(name: str, raw_ms: str) -> str:
 
 def compose(verb: str, name: str) -> str:
     service(name)
-    cmd = shlex.split(os.environ["SL_CHAOS_COMPOSE"]) if os.environ.get("SL_CHAOS_COMPOSE") else [
+    cmd = shlex.split(os.environ["_SL_TEST_COMPOSE"]) if os.environ.get("_SL_TEST_COMPOSE") else [
         "docker", "compose", "-f", str(ROOT / "infra/compose/docker-compose.yml"),
         "--env-file", os.environ.get("ENV_FILE", str(ROOT / ".env"))] + [a for p in PROFILES for a in ("--profile", p)]
     r = subprocess.run(cmd + [verb, name], capture_output=True, text=True)

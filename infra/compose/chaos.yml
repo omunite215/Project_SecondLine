@@ -1,6 +1,8 @@
 # OM-33 (§15 §18, KG-14 O2): with the chaos profile, `make up` adds this file so the three fault-target links go through
-# Toxiproxy (infra/toxiproxy/toxiproxy.json): ledger→postgres, gateway→redis and, only when the ledger has Kafka
-# (LEDGER_KAFKA_BOOTSTRAP set), ledger→kafka via the broker's CHAOS listener. Flyway (ledger-migrate) stays direct.
+# Toxiproxy (infra/toxiproxy/toxiproxy.json): ledger→postgres, gateway→redis, gateway→ledger (KG-14 6.1: latency above
+# gateway.ledger-timeout, 2 s, loses the reply after the ledger committed in off/monitor; in full the context read times out first) and, only when the ledger has Kafka, ledger→kafka
+# via the broker's CHAOS listener. LEDGER_KAFKA_BOOTSTRAP's value is ignored here (set = route through the proxy, unset =
+# Kafka stays off). Flyway (ledger-migrate) stays direct. Recreate ledger + gateway after toggling: routing is set at creation.
 # Drive it with `make chaos-cut|chaos-restore|chaos-latency LINK=` and `make chaos-stop|chaos-start SVC=` (SIMULATED).
 services:
   ledger:
@@ -14,3 +16,4 @@ services:
       toxiproxy: {condition: service_healthy}
     environment:
       GATEWAY_REDIS_URI: redis://toxiproxy:16379
+      GATEWAY_LEDGER_URL: http://toxiproxy:18081

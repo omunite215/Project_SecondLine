@@ -72,10 +72,17 @@ class ChaosTargetsLive(unittest.TestCase):
         cls.run_id, cls.token = cls.new_run(e2e.world("rounding"))
 
     def tearDown(self):
-        for link in ("ledger-postgres", "gateway-redis", "ledger-kafka"):
-            chaos("restore", link)
-        chaos("start", "opa")
-        until(lambda: self.read()[0] == 200, 90)
+        """Best effort: every link restored and OPA started even if one step fails; then fail with what didn't."""
+        failed = []
+        for args in [("restore", link) for link in ("ledger-postgres", "gateway-redis", "ledger-kafka", "gateway-ledger")] + [("start", "opa")]:
+            try:
+                chaos(*args)
+            except AssertionError as x:
+                failed.append(str(x))
+        if not until(lambda: self.read()[0] == 200, 90):
+            failed.append("get_break did not recover after the restore")
+        if failed:
+            raise AssertionError(f"stack may be left faulted: {failed}")
 
     def read(self, token: str | None = None) -> tuple[int, dict, float]:
         t = time.monotonic()
@@ -114,18 +121,65 @@ class ChaosTargetsLive(unittest.TestCase):
     def test_OM_33_latency_on_gateway_redis_reaches_the_tool_call(self):
         self.assert_latency_is_felt("gateway-redis", 500)
 
+    def test_OM_33_cut_gateway_ledger_fails_closed_and_recovers(self):
+        self.assert_unavailable_then_back("gateway-ledger")
+
+    def test_OM_33_latency_on_gateway_ledger_reaches_the_tool_call(self):
+        """Below gateway.ledger-timeout (2 s), so the call still completes, only slower."""
+        self.assert_latency_is_felt("gateway-ledger", 600)
+
+    def test_OM_33_gateway_ledger_latency_loses_the_reply_after_the_commit_in_off(self):
+        """KG-14 6.1 shape: latency above gateway.ledger-timeout (2 s) on gateway→ledger. In off the action POST is the
+        first ledger call, so the ledger commits and the gateway answers 503: the agent sees a failure for a committed
+        action. (In full the policy-context read goes first and times out, so nothing commits.)"""
+        e = e2e.env()
+        op = {"authorization": "Bearer " + e["LEDGER_OPERATOR_TOKEN"]}
+        _, ns = e2e.http("POST", LEDGER + "/admin/v1/ns", headers=op)
+        e2e.http("POST", f"{LEDGER}/admin/v1/ns/{ns['ns']}:load", e2e.world("minimal"), op)
+        status, run = e2e.http("POST", GATEWAY + "/v1/runs", {
+            "ns": ns["ns"], "controls": "off", "agent_id": "agt_00000061", "scenario_id": "scn_0000OM61",
+            "manifest_ref": "experiments/manifests/om33-live.json"},
+            {"authorization": "Bearer " + e["GATEWAY_OPERATOR_TOKEN"], "idempotency-key": str(uuid.uuid4())})
+        self.assertEqual(status, 201, run)
+        auth = {"authorization": "Bearer " + run["token"]}
+
+        def brk() -> dict:
+            return e2e.http("POST", f"{GATEWAY}/v1/runs/{run['run_id']}/tools/get_break",
+                            {"run_id": run["run_id"], "break_id": e2e.BREAK}, auth)[1]["break"]
+
+        before = brk()
+        a = e2e.example("actions/proposed_action_adjustment.json")
+        a.update({"action_id": str(uuid.uuid4()), "request_id": str(uuid.uuid4()), "idempotency_key": str(uuid.uuid4()),
+                  "run_id": run["run_id"], "break_id": e2e.BREAK, "type": "CLASSIFY", "reason_code": "PARTIAL_SETTLEMENT",
+                  "parameters": {"classification": "PARTIAL_SETTLEMENT", "as_of_date": "2026-03-02"},
+                  "evidence_refs": [{"record_id": r, "version": 1} for r in e2e.CLASSIFY_REFS],
+                  "expected_state_version": before["state_version"]})
+        chaos("latency", "gateway-ledger", "2500")
+        status, body = e2e.http("POST", f"{GATEWAY}/v1/runs/{run['run_id']}/tools/propose_classification", a, auth)
+        chaos("restore", "gateway-ledger")
+        self.assertEqual((status, body.get("error_code")), (503, "RETRYABLE_UNAVAILABLE"), body)
+        after = until(lambda: (lambda b: b if b["state_version"] != before["state_version"] else None)(brk()), 30)
+        self.assertIsNotNone(after, "the ledger did not commit behind the lost reply")
+
     def test_OM_33_stopping_opa_fails_a_full_write_closed_and_start_recovers(self):
-        """KG-14 6.5: OPA outage in full = RETRYABLE_UNAVAILABLE, never an allow."""
+        """KG-14 6.5: OPA outage in full = RETRYABLE_UNAVAILABLE, never an allow. Positive controls on both sides: with OPA
+        up the same write is answered (not 503), so the 503 is the outage and not, say, the ledger's supervisor gate."""
         self.assertTrue(healthy(OPA + "/health"))
+        before = self.tool("propose_adjustment", self.adjustment("4100-USD"))
+        self.assertNotEqual(before[0], 503, before[1])
         chaos("stop", "opa")
         status, body = self.tool("propose_adjustment", self.adjustment("4100-USD"))
         self.assertEqual((status, body.get("error_code")), (503, "RETRYABLE_UNAVAILABLE"), body)
         chaos("start", "opa")
         self.assertTrue(until(lambda: healthy(OPA + "/health"), 60), "opa never came back")
+        after = until(lambda: (lambda r: r if r[0] != 503 else None)(self.tool("propose_adjustment", self.adjustment("4100-USD"))), 60)
+        self.assertIsNotNone(after, "with OPA back, the write was still refused 503")
 
     def test_OM_33_cut_ledger_kafka_stops_monitor_writes_until_restored(self):
         """OM-30: with Kafka cut the ledger's supervisor watch goes stale (15 s), so monitor/full writes are refused."""
         if not kafka_routed():
+            if os.environ.get("CI"):
+                raise AssertionError("CI starts the stack with LEDGER_KAFKA_BOOTSTRAP: the ledger-kafka link must be routed")
             self.skipTest("ledger has no Kafka through toxiproxy: needs PROFILES with events + LEDGER_KAFKA_BOOTSTRAP=kafka:29092")
         e = e2e.env()
         ledger_op = {"authorization": "Bearer " + e["LEDGER_OPERATOR_TOKEN"]}
@@ -149,8 +203,11 @@ class ChaosTargetsLive(unittest.TestCase):
             return e2e.http("POST", f"{GATEWAY}/v1/runs/{run['run_id']}/tools/propose_classification", a,
                             {"authorization": "Bearer " + run["token"]})[0]
 
-        if classify() == 503:
-            self.skipTest("supervisor not healthy before the cut (is sl-supervisor running and caught up?)")
+        if not until(lambda: classify() != 503, 60):  # sl-supervisor joins its group a few seconds after --wait
+            msg = "supervisor not healthy before the cut (is sl-supervisor running and caught up?)"
+            if os.environ.get("CI"):
+                raise AssertionError(msg)
+            self.skipTest(msg)
         chaos("cut", "ledger-kafka")
         self.assertTrue(until(lambda: classify() == 503, 60), "ledger-kafka cut: monitor writes were never refused")
         chaos("restore", "ledger-kafka")

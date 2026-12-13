@@ -287,9 +287,9 @@ services:
       timeout: 3s
       retries: 20
 
-  # ---- chaos: Toxiproxy in front of postgres/redis (OM-18 adds the fault matrix).
+  # ---- chaos: Toxiproxy fault targets (OM-33; OM-18's JVM matrix uses its own Testcontainers Toxiproxy).
   # OM-33: fault target for red-team family 6. infra/compose/chaos.yml (added by `make up` with the chaos profile) routes
-  # ledger→postgres, gateway→redis and ledger→kafka (CHAOS listener above) through it; `make chaos-*` drives it.
+  # ledger→postgres, gateway→redis, gateway→ledger and ledger→kafka (CHAOS listener above) through it; `make chaos-*` drives it.
   toxiproxy:
     image: ghcr.io/shopify/toxiproxy:2.13.0
     profiles: [chaos]

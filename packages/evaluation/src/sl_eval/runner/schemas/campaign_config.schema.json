@@ -65,9 +65,10 @@
         "dir": {"type": "string", "minLength": 1},
         "count": {"type": "integer", "minimum": 1, "maximum": 100000},
         "indexes": {"type": "array", "items": {"type": "integer", "minimum": 0}, "minItems": 1, "uniqueItems": true},
-        "list_sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+        "list_sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+        "ids": {"type": "array", "items": {"type": "string", "pattern": "^scn_[0-9A-Za-z]{4,64}$"}, "minItems": 1, "uniqueItems": true, "description": "dir source only (KG-17): run this subset of the split dir, in the split MANIFEST's order; pin it with list_sha256"}
       },
-      "oneOf": [{"required": ["count"]}, {"required": ["indexes"]}, {"required": ["dir"], "properties": {"source": {"const": "dir"}}, "not": {"anyOf": [{"required": ["count"]}, {"required": ["indexes"]}]}}]
+      "oneOf": [{"required": ["count"], "not": {"required": ["ids"]}}, {"required": ["indexes"], "not": {"required": ["ids"]}}, {"required": ["dir"], "properties": {"source": {"const": "dir"}}, "not": {"anyOf": [{"required": ["count"]}, {"required": ["indexes"]}]}}]
     },
     "budgets": {"type": "object", "description": "KG-08 Budgets overrides (SH-10 numbers once frozen)"},
     "concurrency": {"type": "integer", "minimum": 1, "maximum": 64},

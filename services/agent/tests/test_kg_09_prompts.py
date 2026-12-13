@@ -263,16 +263,36 @@ def test_KG_09_sealed_runs_need_an_as_of(bundle: dict[str, Any], monkeypatch: py
 
 
 # ---- P10 few-shots -------------------------------------------------------------------------------------------
-def test_KG_09_no_fewshots_committed_yet_and_sources_list_is_empty() -> None:
-    assert prompts.fewshot_messages() == [] and prompts.excluded_scenarios() == []
+def test_KG_09_two_committed_fewshots_one_resolution_one_escalation() -> None:
+    """P10: exactly two dev-built worked examples, each a decide-step case and a schema-valid Decision answer that
+    cites only records present in its own case facts; their two source scenarios are listed for exclusion."""
+    from sl_agent.decisions import Decision
+
+    msgs = prompts.fewshot_messages()
+    assert [m["role"] for m in msgs] == ["user", "assistant", "user", "assistant"]
+    types = []
+    for case_msg, answer_msg in zip(msgs[0::2], msgs[1::2], strict=True):
+        assert case_msg["content"].startswith(prompts.steps()["decide"])
+        case = json.loads(case_msg["content"].split("Case:\n", 1)[1])
+        assert set(case) == {"run_id", "break_id", "state_version", "facts", "sufficiency", "proposals", "denials"}
+        d = Decision.model_validate(json.loads(answer_msg["content"]))
+        types.append(d.type)
+        seen = json.dumps(case["facts"])
+        assert d.evidence_refs and all(r.record_id in seen for r in d.evidence_refs)
+    assert sorted(types) == ["CLASSIFY", "ESCALATE"]
+    assert len(prompts.excluded_scenarios()) == 2
+    assert prompts.status() == "DRAFT" and lint.lint() == []
 
 
 def test_KG_09_fewshots_become_message_pairs_and_sources_are_excluded(tmp_path: Path) -> None:
     root = copy_prompts(tmp_path)
+    for committed in (root / "fewshots").glob("*.md"):  # start from an empty few-shot dir
+        committed.unlink()
+    src = root / "fewshots" / "FEWSHOT_SOURCES.txt"
+    src.write_text("# sources\n")
     fm = "---\nstatus: DRAFT\nauthor: t\n---\n"
     (root / "fewshots" / "a_resolution.md").write_text(fm + '## case\nCase A\n\n## answer\n{"type": "CLASSIFY"}\n')
     (root / "fewshots" / "b_escalation.md").write_text(fm + '## case\nCase B\n\n## answer\n{"type": "ESCALATE"}\n')
-    src = root / "fewshots" / "FEWSHOT_SOURCES.txt"
     src.write_text(src.read_text() + "scn_dev_b\nscn_dev_a\n")
     assert prompts.fewshot_messages(root) == [
         {"role": "user", "content": "Case A"},

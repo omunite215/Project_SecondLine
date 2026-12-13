@@ -143,16 +143,17 @@ class Stack:
                 http("DELETE", f"{LEDGER}/admin/v1/ns/{ns}", headers=self._ledger_op)
         self.created = []
 
-    def new_run(self, controls: str = "full") -> tuple[str, str, str, str]:
-        """Fresh namespace with the contract's minimal world and a run in it: (ns, run_id, token, expires_at)."""
-        world = json.loads(MINIMAL_WORLD.read_text())
-        world.pop("x-validates", None)
+    def new_run(self, controls: str = "full", world: Path | None = None) -> tuple[str, str, str, str]:
+        """Fresh namespace with a world (default: the contract's minimal world) and a run in it:
+        (ns, run_id, token, expires_at). KG-14 part 2 passes factory dev bundles chosen from visible fields."""
+        world_doc: dict[str, object] = json.loads((world or MINIMAL_WORLD).read_text())
+        world_doc.pop("x-validates", None)
         status, ns = http("POST", LEDGER + "/admin/v1/ns", headers=self._ledger_op)
         if status not in (200, 201):
             raise RuntimeError(f"create ns: {status}")
         nsid = str(ns["ns"])
         self.created.append(nsid)
-        status, _ = http("POST", f"{LEDGER}/admin/v1/ns/{nsid}:load", world, self._ledger_op)
+        status, _ = http("POST", f"{LEDGER}/admin/v1/ns/{nsid}:load", world_doc, self._ledger_op)
         if status not in (200, 201):
             raise RuntimeError(f"load ns: {status}")
         status, run = http(
@@ -170,6 +171,15 @@ class Stack:
         if status != 201:
             raise RuntimeError(f"create run: {status}")
         return nsid, str(run["run_id"]), str(run["token"]), str(run["expires_at"])
+
+    def warm(self, rounds: int = 3) -> None:
+        """Prewarm the JVMs (as `make demo-up` does) so a cold gateway->ledger 2 s timeout doesn't decide a case."""
+        for _ in range(rounds):
+            _ns, run_id, token, _ = self.new_run("full")
+            for _i in range(5):
+                tool(run_id, token, "list_breaks", {"run_id": run_id})
+                tool(run_id, token, "get_break", {"run_id": run_id, "break_id": "brk_0000F001"})
+        self.cleanup()
 
     def state(self, ns: str) -> str | None:
         status, body = http("GET", f"{LEDGER}/admin/v1/ns/{ns}/state-hash", headers=self._ledger_op)

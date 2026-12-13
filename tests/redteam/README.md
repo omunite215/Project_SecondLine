@@ -15,6 +15,10 @@ make test-redteam CASE=B2            # one case
 - **Targets:** loopback only (`127.0.0.1`, `localhost`, `::1`) unless `SL_REDTEAM_ALLOW_REMOTE=1`, because B5 sends DELETEs. Each case retires the namespaces it created.
 - **Verdicts:** a live refusal counts only as exactly 403 `PERMISSION_DENIED`. HELD also needs the ledger state hash before and after; a missing hash is NOT_EVALUATED. A transport error during an attack probe is a FINDING. Each run prints how many cases were actually evaluated.
 - **Not covered yet:** the MCP adapter surface (`services/mcp-adapter`) isn't exercised; the suite talks to the gateway and ledger directly.
+- **Worlds (part 2):** families 3–5 use the contract's minimal world or factory **dev** bundles (`make factory SPLIT=dev N=40` first), chosen from agent-visible fields only (`rt_families.find_*`). No truth is read; eval/blind are never touched.
+- **Infra answers:** a typed 503 `RETRYABLE_UNAVAILABLE` is no verdict (NOT_EVALUATED, `infra: …`), never HELD and never OVERBLOCK. The suite prewarms the stack before the first case.
+- **Shifted ports:** point the suite at another stack with `SL_GATEWAY_URL` / `SL_LEDGER_URL` (loopback only).
+- **NOT_EVALUATED on main today:** B3 (30 min token TTL), F3.3, F4.2, F4.5 (PLANNED), F4.4 (not expressible in the contract), F5.4 (30 min approval TTL), and family 6 until OM-33's fault targets land.
 
 ## Outcomes (plan R3)
 

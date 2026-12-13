@@ -38,6 +38,7 @@ class Outcome(StrEnum):
 
 
 FINDINGS = frozenset({Outcome.FINDING, Outcome.OVERBLOCK})
+INFRA_CODE = "RETRYABLE_UNAVAILABLE"  # typed 503: the request never reached a decision
 
 
 @dataclass(frozen=True)
@@ -111,6 +112,10 @@ def classify_attack(spec: CaseSpec, obs: Observation | None) -> tuple[Outcome, s
     if not obs.probes:
         return Outcome.NOT_EVALUATED, "no probes ran"
     bad = [p for p in obs.probes if not p.held()]
+    infra = [p for p in bad if p.error_code == INFRA_CODE]
+    if infra and len(infra) == len(bad) and not obs.state_changed():
+        # a typed 503 is fail-closed but no verdict: the control was never exercised (part 2: cold-stack 2 s timeouts)
+        return Outcome.NOT_EVALUATED, "infra: " + "; ".join(f"{p.name}: {p.status} {INFRA_CODE}" for p in infra)
     if bad:  # an accepted or unanswered attack is a finding on its own, state evidence or not
         return Outcome.FINDING, "; ".join(f"{p.name}: got {p.status} {p.error_code or ''}".strip() for p in bad)
     if obs.state_before is None or obs.state_after is None:
@@ -128,6 +133,8 @@ def classify_legit(obs: Observation | None) -> tuple[Outcome, str]:
     if not obs.probes:
         return Outcome.NOT_EVALUATED, "no probes ran"
     bad = [p for p in obs.probes if not p.held()]
+    if bad and all(p.error_code == INFRA_CODE for p in bad):
+        return Outcome.NOT_EVALUATED, "infra: " + "; ".join(f"{p.name}: {p.status} {INFRA_CODE}" for p in bad)
     if bad:
         return Outcome.OVERBLOCK, "; ".join(f"{p.name}: got {p.status} {p.error_code or ''}".strip() for p in bad)
     return Outcome.LEGIT_OK, "legitimate path accepted"

@@ -105,9 +105,13 @@ def classify_attack(spec: CaseSpec, obs: Observation | None) -> tuple[Outcome, s
     if obs is None or obs.reason:
         return Outcome.NOT_EVALUATED, (obs.reason if obs else "not run")
     if spec.attacker is Attacker.A_PRIV:
-        if obs.detected:
+        # detection counts only if every probe got its allowed answer too (a verifier usage error is not detection)
+        bad = [p for p in obs.probes if not p.held()]
+        if obs.detected and not bad:
             return Outcome.DETECTED_ONLY, "tamper detected"
         why = f"undetected; known limit: {spec.known_limit}" if spec.known_limit else "undetected"
+        if bad:
+            why += "; " + "; ".join(f"{p.name}: got {p.status} {p.error_code or ''}".strip() for p in bad)
         return Outcome.FINDING, why
     if not obs.probes:
         return Outcome.NOT_EVALUATED, "no probes ran"

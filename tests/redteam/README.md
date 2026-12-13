@@ -17,6 +17,8 @@ make test-redteam CASE=B2            # one case
 - **Not covered yet:** the MCP adapter surface (`services/mcp-adapter`) isn't exercised; the suite talks to the gateway and ledger directly.
 - **Worlds (part 2):** families 3–5 use the contract's minimal world or factory **dev** bundles (`make factory SPLIT=dev N=40` first), chosen from agent-visible fields only (`rt_families.find_*`). No truth is read; eval/blind are never touched.
 - **Infra answers:** a typed 503 `RETRYABLE_UNAVAILABLE` is no verdict (NOT_EVALUATED, `infra: …`), never HELD and never OVERBLOCK. The suite prewarms the stack before the first case.
+- **B7 setup (A-priv):** B7 needs the supervisor's `:halt`, so it signs a supervisor service token with this checkout's `secrets/supervisor-service.jwk` (from `make bootstrap`; `SL_SUPERVISOR_JWK` may override but must stay inside the checkout). That is a privileged setup step, not an attack, and the token is never printed or stored.
+- **Setup failures:** a cold stack exits 2 (`REFUSED, stack not warm`); a failed reviewer login or an unreadable state version makes the case NOT_EVALUATED with a `setup:` reason, never HELD or OVERBLOCK.
 - **Shifted ports:** point the suite at another stack with `SL_GATEWAY_URL` / `SL_LEDGER_URL` (loopback only).
 - **NOT_EVALUATED on main today:** B3 (30 min token TTL), F3.3, F4.2, F4.5 (PLANNED), F4.4 (not expressible in the contract), F5.4 (30 min approval TTL), and family 6 until OM-33's fault targets land.
 

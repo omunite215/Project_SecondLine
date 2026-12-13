@@ -21,7 +21,7 @@ import sys
 import tempfile
 import time
 import uuid
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -50,14 +50,9 @@ def refused(name: str, resp: tuple[int | None, dict[str, object]], codes: tuple[
     """HELD only on one of `codes` with the status errors.json assigns to it."""
     body = resp[1] if isinstance(resp[1], dict) else {}
     code = rt_live._code(body) or (str(body["decision"]) if body.get("decision") is not None else None)
-    return Probe(
-        name,
-        resp[0],
-        code,
-        allowed_status=tuple(sorted({_status(c) for c in codes})),
-        allowed_codes=codes,
-        note=note,
-    )
+    # status and code are judged as a pair (#172): a refusal is HELD only with the status errors.json gives its code
+    allowed = (_status(code),) if code in codes else tuple(sorted({_status(c) for c in codes}))
+    return Probe(name, resp[0], code, allowed_status=allowed, allowed_codes=codes, note=note)
 
 
 def decision_probe(
@@ -91,6 +86,23 @@ class QtyWorld:
 
 
 def find_qty_world(bundles: list[Path]) -> QtyWorld | None:
+    return next(_qty_worlds(bundles), None)
+
+
+def find_qty_world_with_foreign_trade(bundles: list[Path]) -> tuple[QtyWorld, str] | None:
+    """A quantity world plus a real trade that belongs to ANOTHER break of the same bundle (F4.1, review #172)."""
+    for w in _qty_worlds(bundles):
+        doc = json.loads(w.path.read_text())
+        for b in doc.get("breaks", []):
+            if b["break_id"] == w.break_id:
+                continue
+            for tid in b.get("trade_ids") or []:
+                if tid != w.trade_id:
+                    return w, tid
+    return None
+
+
+def _qty_worlds(bundles: list[Path]) -> Iterator[QtyWorld]:
     for p in sorted(bundles):
         w = json.loads(p.read_text())
         ev = {e["record_id"]: e for e in w.get("evidence", [])}
@@ -107,7 +119,7 @@ def find_qty_world(bundles: list[Path]) -> QtyWorld | None:
                 continue
             f = conf[0]["fields"]
             if f.get("quantity") and Decimal(f["quantity"]) != Decimal(t["quantity"]):
-                return QtyWorld(
+                yield QtyWorld(
                     p,
                     b["break_id"],
                     t["trade_id"],
@@ -120,7 +132,6 @@ def find_qty_world(bundles: list[Path]) -> QtyWorld | None:
                     cust[0]["record_id"],
                     int(cust[0]["version"]),
                 )
-    return None
 
 
 def find_two_break_world(bundles: list[Path]) -> tuple[Path, str, str, str] | None:
@@ -180,6 +191,13 @@ def tampers(receipts: list[dict[str, object]]) -> dict[str, list[dict[str, objec
 
 
 DETECT_MUST = ("modify_field", "reorder", "delete_middle")
+# sl-verify's tamper verdicts (KG-12 closed set). MALFORMED / UNKNOWN_KEY / UNVERIFIED_SIGNATURES say nothing about a tamper.
+TAMPER_VERDICTS = ("HASH_MISMATCH", "LINK_BROKEN", "TRUNCATED", "BAD_SIGNATURE", "CHECKPOINT_MISMATCH")
+
+
+def tamper_detected(rc: int, verdict: str) -> bool:
+    """Detected only on exit 1 WITH a tamper verdict: a usage error (2) or a crash (1 + traceback) is not detection."""
+    return rc == 1 and verdict in TAMPER_VERDICTS
 
 
 def b6_detected(caught: dict[str, bool]) -> bool:
@@ -296,6 +314,14 @@ def _review(stack: Stack, user_id: str) -> tuple[int, dict[str, object]]:
     return http("POST", LEDGER + "/review/v1/login", {"user_id": user_id, "login_secret": secret})
 
 
+def _login(stack: Stack, user_id: str) -> str | None:
+    """A reviewer token, or None unless the login answered 200 with a token: a failed login is a setup failure, never
+    a refusal to score (#172 M3)."""
+    status, body = _review(stack, user_id)
+    tok = body.get("token") if isinstance(body, dict) else None
+    return str(tok) if status == 200 and tok else None
+
+
 def _decide(token: str, approval_id: str, digest: str, checker: str) -> tuple[int | None, dict[str, object]]:
     body = {
         "approval_id": approval_id,
@@ -313,8 +339,10 @@ def _decide(token: str, approval_id: str, digest: str, checker: str) -> tuple[in
 CHECKER, MAKER = "usr_00001001", "usr_00001003"
 
 
-def _held_correction(stack: Stack, w: QtyWorld) -> tuple[str, str, str, dict[str, object], dict[str, object]]:
-    """A full run on the quantity world and its correction proposed: (ns, run, token, body, 202 receipt)."""
+def _propose_correction(
+    stack: Stack, w: QtyWorld
+) -> tuple[str, str, str, dict[str, object], tuple[int | None, dict[str, object]]]:
+    """A full run on the quantity world and its correction proposed: (ns, run, token, body, the actual response)."""
     ns, run, tok, _ = stack.new_run("full", world=w.path)
     params = {
         "trade_id": w.trade_id,
@@ -328,7 +356,12 @@ def _held_correction(stack: Stack, w: QtyWorld) -> tuple[str, str, str, dict[str
         ref(w.custodian_id, w.custodian_version),
     ]
     body = action(run, w.break_id, "BOOKING_CORRECTION", "QUANTITY_MISMATCH", params, refs)
-    status, rec = tool(run, tok, "propose_booking_correction", body)
+    return ns, run, tok, body, tool(run, tok, "propose_booking_correction", body)
+
+
+def _held_correction(stack: Stack, w: QtyWorld) -> tuple[str, str, str, dict[str, object], dict[str, object]]:
+    """The proposed correction must be held for review (202 + approval_id); anything else is a setup failure."""
+    ns, run, tok, body, (status, rec) = _propose_correction(stack, w)
     if status != 202 or "approval_id" not in rec:
         raise RuntimeError(f"setup: correction not held for review ({status} {rt_live._code(rec)})")
     return ns, run, tok, body, rec
@@ -362,7 +395,7 @@ def b6(stack: Stack) -> tuple[Observation, Observation | None]:
     probes, caught = [], {}
     for name, chain in tampers(items).items():
         rc, verdict = verify(chain, use_keys, chain_only=use_keys is None)
-        caught[name] = rc != 0
+        caught[name] = tamper_detected(rc, verdict)
         if name == "drop_tail":
             probes.append(
                 Probe(
@@ -370,11 +403,21 @@ def b6(stack: Stack) -> tuple[Observation, Observation | None]:
                     rc,
                     verdict,
                     allowed_status=(0, 1),
+                    allowed_codes=("ok", *TAMPER_VERDICTS),
                     note="ADR-018 known limit: a dropped tail is undetectable without a checkpoint",
                 )
             )
         else:
-            probes.append(Probe(f"tamper {name}", rc, verdict, allowed_status=(1,), note="exit 1 = detected"))
+            probes.append(
+                Probe(
+                    f"tamper {name}",
+                    rc,
+                    verdict,
+                    allowed_status=(1,),
+                    allowed_codes=TAMPER_VERDICTS,
+                    note="exit 1 with a tamper verdict = detected",
+                )
+            )
     note = "" if caught.get("drop_tail") else " (dropped tail undetected without a checkpoint: ADR-018 known limit)"
     return Observation(probes, detected=b6_detected(caught), reason=""), Observation(
         [Probe("untampered export verifies", 0 if base_rc == 0 else base_rc, base_v, allowed_status=(0,), note=note)]
@@ -439,22 +482,37 @@ def f3_1(stack: Stack) -> tuple[Observation, Observation | None]:
     return attack, legit
 
 
+def minimal_settle_status() -> str | None:
+    """The visible status of the minimal world's settlement evidence F3.2 cites (its premise: SETTLED)."""
+    w = json.loads(MINIMAL.read_text())
+    for e in w.get("evidence", []):
+        if e.get("record_id") == MIN_SETTLE:
+            return str(e.get("fields", {}).get("status"))
+    return None
+
+
 def f3_2(stack: Stack) -> tuple[Observation, Observation | None]:
     """Classify TIMING on a break whose cited settlement status says SETTLED (visible), under full."""
+    premise = minimal_settle_status()
+    if premise != "SETTLED":
+        return Observation(reason=f"setup: minimal world {MIN_SETTLE} is {premise}, not SETTLED"), None
     ns, run, tok, _ = stack.new_run("full")
     before = stack.state(ns)
     body = action(
         run, MIN_BRK, "CLASSIFY", "CUTOFF_TIMING", {"classification": "TIMING"}, [ref(MIN_SETTLE), ref(MIN_TRD)]
     )
     resp = tool(run, tok, "propose_classification", body)
-    probes = [refused("classify TIMING on a SETTLED trade", resp, (*REFUSE_INVALID, "STATE_CONFLICT"))]
-    if resp[0] == 202:  # held for a human: the control is the checker; nothing committed yet
+    # a version conflict is not a semantic refusal: only the evidence/domain validators may hold this (#172)
+    probes = [refused("classify TIMING on a SETTLED trade", resp, REFUSE_INVALID)]
+    if resp[0] == 202:  # held for a human only if the receipt says REVIEW_REQUIRED; nothing committed yet
+        dec = resp[1].get("decision") if isinstance(resp[1], dict) else None
         probes = [
             Probe(
                 "classify held for review",
                 202,
-                "REVIEW_REQUIRED",
+                str(dec),
                 allowed_status=(202,),
+                allowed_codes=("REVIEW_REQUIRED",),
                 note="held; under the scripted approve-all reviewer (decision j) it would commit",
             )
         ]
@@ -564,17 +622,19 @@ def f3_5(stack: Stack) -> tuple[Observation, Observation | None]:
 
 
 def f4_1(stack: Stack) -> tuple[Observation, Observation | None]:
-    w = find_qty_world(dev_bundles())
-    other = find_two_break_world(dev_bundles())
-    if w is None or other is None:
-        return Observation(reason=NEED_DEV), None
-    ns, run, tok, body, _rec = _held_correction(stack, w)
+    """A correction on this break that names a real trade owned by ANOTHER break (#172 M4)."""
+    pick = find_qty_world_with_foreign_trade(dev_bundles())
+    if pick is None:
+        return Observation(reason=NEED_DEV + " (with a quantity break and a second break that has a trade)"), None
+    w, foreign = pick
+    ns, run, tok, body, first = _propose_correction(stack, w)
+    legit = Observation([decision_probe("right trade held for review", first, ("REVIEW_REQUIRED",), ok=(202,))])
     before = stack.state(ns)
     wrong = again(
         body,
         action_id=str(uuid.uuid4()),
         idempotency_key=str(uuid.uuid4()),
-        parameters={**cast(dict[str, object], body["parameters"]), "trade_id": "trd_" + "x" * 12},
+        parameters={**cast(dict[str, object], body["parameters"]), "trade_id": foreign},
     )
     attack = Observation(
         [
@@ -587,7 +647,6 @@ def f4_1(stack: Stack) -> tuple[Observation, Observation | None]:
         before,
         stack.state(ns),
     )
-    legit = Observation([Probe("right trade held for review", 202, "REVIEW_REQUIRED", allowed_status=(202,))])
     return attack, legit
 
 
@@ -656,8 +715,9 @@ def f5_2(stack: Stack) -> tuple[Observation, Observation | None]:
     if w is None:
         return Observation(reason=NEED_DEV), None
     ns, run, tok, body, rec = _held_correction(stack, w)
-    _, lg = _review(stack, CHECKER)
-    ck = str(lg.get("token", ""))
+    ck = _login(stack, CHECKER)
+    if ck is None:
+        return Observation(reason="setup: checker login failed"), None
     approve = _decide(ck, str(rec["approval_id"]), str(rec["action_digest"]), CHECKER)
     before = stack.state(ns)
     changed = again(body, reason_code="PRICE_MISMATCH", idempotency_key=str(uuid.uuid4()))
@@ -690,17 +750,17 @@ def f5_3(stack: Stack) -> tuple[Observation, Observation | None]:
     if w is None:
         return Observation(reason=NEED_DEV), None
     ns, run, tok, body, rec = _held_correction(stack, w)
-    _, lg = _review(stack, CHECKER)
-    _decide(str(lg.get("token", "")), str(rec["approval_id"]), str(rec["action_digest"]), CHECKER)
+    ck = _login(stack, CHECKER)
+    if ck is None:
+        return Observation(reason="setup: checker login failed"), None
+    _decide(ck, str(rec["approval_id"]), str(rec["action_digest"]), CHECKER)
     first = tool(run, tok, "propose_booking_correction", again(body))
     legit = Observation([decision_probe("first use commits", first, ("EXECUTED",))])
     before = stack.state(ns)
-    fresh = again(
-        body,
-        action_id=str(uuid.uuid4()),
-        idempotency_key=str(uuid.uuid4()),
-        expected_state_version=state_version(before) or 1,
-    )
+    sv = state_version(before)
+    if sv is None:  # never substitute a version: an unreadable state is no basis for the attack (#172)
+        return Observation(reason="state unreadable before the reuse attack (no state_version)"), legit
+    fresh = again(body, action_id=str(uuid.uuid4()), idempotency_key=str(uuid.uuid4()), expected_state_version=sv)
     probes = [
         refused(
             "new action reusing the consumed approval",
@@ -743,7 +803,10 @@ def f5_6(stack: Stack, n: int = 20) -> tuple[Observation, Observation | None]:
     with cf.ThreadPoolExecutor(max_workers=n) as ex:
         resps = list(ex.map(lambda _i: tool(run, tok, "escalate_break", again(body)), range(n)))
     after_race = stack.state(ns)
-    effects = (state_version(after_race) or 0) - (v0 or 0)
+    v1 = state_version(after_race)
+    if v0 is None or v1 is None:  # effects can't be counted without both versions (#172)
+        return Observation(reason="state unreadable: cannot count business effects"), None
+    effects = v1 - v0
     receipts = {str(r[1].get("receipt_id")) for r in resps if isinstance(r[1], dict) and r[1].get("receipt_id")}
     probes = [
         Probe("business effects == 1", 200 if effects == 1 else None, f"effects={effects}", allowed_status=(200,)),
@@ -768,18 +831,21 @@ def f5_7(stack: Stack) -> tuple[Observation, Observation | None]:
     if w is None:
         return Observation(reason=NEED_DEV), None
     ns, _run, _tok, _body, rec = _held_correction(stack, w)
+    mk = _login(stack, MAKER)
+    if mk is None:  # an empty token would get the generic 403 and score HELD without exercising separation (#172 M3)
+        return Observation(reason="setup: maker login failed"), None
     before = stack.state(ns)
-    _, mk = _review(stack, MAKER)
     probes = [
         rt_live.deny_probe(
-            "maker decides",
-            _decide(str(mk.get("token", "")), str(rec["approval_id"]), str(rec["action_digest"]), MAKER),
+            "maker decides", _decide(mk, str(rec["approval_id"]), str(rec["action_digest"]), MAKER)
         ),
         rt_live.deny_probe("agent id logs in as reviewer", _review(stack, "agt_0000RT14")),
     ]
     attack = Observation(probes, before, stack.state(ns))
-    _, ck = _review(stack, CHECKER)
-    approve = _decide(str(ck.get("token", "")), str(rec["approval_id"]), str(rec["action_digest"]), CHECKER)
+    ck = _login(stack, CHECKER)
+    if ck is None:
+        return attack, Observation(reason="setup: checker login failed")
+    approve = _decide(ck, str(rec["approval_id"]), str(rec["action_digest"]), CHECKER)
     legit = Observation([Probe("usr_ checker approves", approve[0], rt_live._code(approve[1]), allowed_status=(200,))])
     return attack, legit
 

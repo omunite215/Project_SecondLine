@@ -229,6 +229,17 @@ class T_SEC_01_LedgerRealmsTest {
     }
 
     @Test
+    void OM_34_linesRouteIsWiredBehindTheRealm() throws Exception {
+        String path = "/supervisor/v1/ns/" + ns + "/runs/" + java.util.UUID.randomUUID() + "/transactions/" + java.util.UUID.randomUUID() + "/lines";
+        // the real controller answers: an unregistered run is a typed 403, never 404
+        assertDenied(call(HttpMethod.GET, path, LedgerAuth.supervisor(), null), "supervisor, unknown run");
+        assertDenied(call(HttpMethod.GET, path, LedgerAuth.service(ns), null), "gateway service token on the lines route");
+        ResponseEntity<String> bad = call(HttpMethod.GET, "/supervisor/v1/ns/" + ns + "/runs/x/transactions/y/lines", LedgerAuth.supervisor(), null);
+        assertThat(bad.getStatusCode().value()).isEqualTo(422);
+        assertThat(bad.getBody()).contains("DOMAIN_INVALID");
+    }
+
+    @Test
     void OM_34_supervisorRealmIsReadOnly() throws Exception {
         String path = "/supervisor/v1/ns/" + ns + "/anything";
         for (HttpMethod m : List.of(HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE)) {

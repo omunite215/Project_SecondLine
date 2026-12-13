@@ -6,13 +6,13 @@ import com.secondline.ledger.ns.NamespaceRepository;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-/** The receipt routes' scope check: uuids (else DOMAIN_INVALID), a loaded ns, a run registered in it (else PERMISSION_DENIED). */
-final class RunScope {
+/** The receipt and supervisor routes' scope check: uuids (else DOMAIN_INVALID), a loaded ns, a run registered in it (else PERMISSION_DENIED). */
+public final class RunScope {
     private RunScope() {}
 
-    record Scope(UUID ns, UUID run) {}
+    public record Scope(UUID ns, UUID run) {}
 
-    static Scope require(NamespaceRepository namespaces, JdbcClient jdbc, String ns, String runId) {
+    public static Scope require(NamespaceRepository namespaces, JdbcClient jdbc, String ns, String runId) {
         UUID n;
         UUID r;
         try {

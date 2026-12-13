@@ -1515,11 +1515,15 @@ name = "sl-factory"
 version = "0.0.0"
 source = { editable = "packages/scenario-factory" }
 dependencies = [
+    { name = "pyyaml" },
     { name = "sl-contracts-privileged" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "sl-contracts-privileged", editable = "packages/contracts/py-privileged" }]
+requires-dist = [
+    { name = "pyyaml", specifier = ">=6.0.3" },
+    { name = "sl-contracts-privileged", editable = "packages/contracts/py-privileged" },
+]
 
 [[package]]
 name = "sl-mcp"

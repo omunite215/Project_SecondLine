@@ -1,0 +1,24 @@
+# Supervisor → ledger only (OM-34, ADR-024). Read-only realm: GET only; any other method 403. Never reachable from the
+# agent, MCP adapter or gateway; never published on a host port. Credential: the supervisor's service JWT (EdDSA, typ
+# sl-svc+jwt, iss secondline-supervisor, sub supervisor, aud ledger-supervisor, ≤ 5 min). Any other credential 403.
+# An id that does not resolve in this ns + run answers 403 (the ledger never says 404 for an id); a malformed id 422.
+openapi: 3.1.0
+info: {title: Second-Line ledger supervisor realm, version: 1.0.0}
+paths:
+  /supervisor/v1/ns/{ns}/runs/{run_id}/transactions/{transaction_id}/lines:
+    get:
+      summary: Every posted line of the executed action whose ledger_transaction_id this is (I9)
+      description: >-
+        transaction_id is the §12 event's ledger_transaction_id. Resolves only when the run holds an EXECUTED receipt
+        naming it; returns all cash and securities lines of that action (reversals included), grouped by
+        (ns, run_id, action_id). No truth fields, no agent text.
+      operationId: get_transaction_lines
+      parameters:
+        - {name: ns, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        - {name: run_id, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        - {name: transaction_id, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+      responses:
+        '200': {description: lines, content: {application/json: {schema: {$ref: '../runs/transaction_lines.schema.json'}}}}
+        '403': {description: 'PERMISSION_DENIED: not the supervisor; unknown or retired ns; run not in this ns; transaction not an EXECUTED action of this run', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '422': {description: 'DOMAIN_INVALID: ns, run_id or transaction_id is not a uuid', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}

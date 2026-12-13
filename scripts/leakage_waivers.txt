@@ -43,3 +43,5 @@ canary	services/gateway/src/test/java/com/secondline/gateway/observe/OM_17_Traci
 truth-field	services/gateway/src/test/java/com/secondline/gateway/observe/OM_17_TracingExportTest.java	asserts inbound baggage naming root_cause is dropped (untrusted trace context) [lines=2 sha=c846e41e01a9]
 canary	tests/kit/test_om_23_demo.py	demo test regex asserts fixtures and the recorded trace carry no canary prefix (OM-23 T-UI-02) [lines=1 sha=ba5e2ecf6717]
 truth-field	tests/kit/test_om_23_demo.py	demo test regex asserts fixtures and the recorded trace name no truth field (OM-23 T-UI-02) [lines=2 sha=a97d869234df]
+canary	services/ledger/src/test/java/com/secondline/ledger/actions/OM_34_TransactionLinesTest.java	asserts the supervisor lines response carries no canary prefix (OM-34, T-DOM-03) [lines=1 sha=41f88ce14f50]
+truth-field	services/ledger/src/test/java/com/secondline/ledger/actions/OM_34_TransactionLinesTest.java	asserts the supervisor lines response names no truth field (OM-34, T-DOM-03) [lines=1 sha=41f88ce14f50]

@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://secondline.invalid/contracts/2/runs/transaction_lines.schema.json",
+  "title": "Every posted line of one executed action, for the supervisor (OM-34, ADR-024, I9)",
+  "description": "Read-only, supervisor realm. Lines of all cash and securities entries the action posted (reversals included), grouped by (ns, run_id, action_id). entry_ref is the entry's opaque ref, never its internal uuid. Ordered by ledger, posted_at, entry_ref, line_no.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "ns",
+    "run_id",
+    "transaction_id",
+    "action_id",
+    "committed_at",
+    "lines"
+  ],
+  "properties": {
+    "ns": {
+      "$ref": "../common.schema.json#/$defs/uuid"
+    },
+    "run_id": {
+      "$ref": "../common.schema.json#/$defs/uuid"
+    },
+    "transaction_id": {
+      "$ref": "../common.schema.json#/$defs/uuid",
+      "description": "the event's ledger_transaction_id (the last entry the action posted)"
+    },
+    "action_id": {
+      "$ref": "../common.schema.json#/$defs/uuid"
+    },
+    "committed_at": {
+      "$ref": "../common.schema.json#/$defs/utc_timestamp",
+      "description": "the EXECUTED receipt's issued_at"
+    },
+    "lines": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/cash_line"
+          },
+          {
+            "$ref": "#/$defs/securities_line"
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "required": [
+        "ledger",
+        "entry_ref",
+        "entry_type",
+        "reverses_entry_ref",
+        "line_no",
+        "account_code",
+        "side"
+      ],
+      "properties": {
+        "entry_ref": {
+          "$ref": "../common.schema.json#/$defs/opaque_id"
+        },
+        "entry_type": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z_]{1,39}$"
+        },
+        "reverses_entry_ref": {
+          "oneOf": [
+            {
+              "$ref": "../common.schema.json#/$defs/opaque_id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "line_no": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "side": {
+          "enum": [
+            "D",
+            "C"
+          ]
+        }
+      }
+    },
+    "cash_line": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/entry"
+        }
+      ],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": [
+        "currency",
+        "amount"
+      ],
+      "properties": {
+        "ledger": {
+          "const": "cash"
+        },
+        "account_code": {
+          "enum": [
+            "1110",
+            "1210",
+            "1300",
+            "1500",
+            "1900",
+            "2100",
+            "4100",
+            "4200",
+            "4300"
+          ]
+        },
+        "currency": {
+          "$ref": "../common.schema.json#/$defs/currency"
+        },
+        "amount": {
+          "$ref": "../common.schema.json#/$defs/decimal"
+        }
+      }
+    },
+    "securities_line": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/entry"
+        }
+      ],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": [
+        "isin",
+        "quantity"
+      ],
+      "properties": {
+        "ledger": {
+          "const": "securities"
+        },
+        "account_code": {
+          "enum": [
+            "S100",
+            "S200",
+            "S900"
+          ]
+        },
+        "isin": {
+          "$ref": "../common.schema.json#/$defs/isin"
+        },
+        "quantity": {
+          "$ref": "../common.schema.json#/$defs/quantity"
+        }
+      }
+    }
+  }
+}

@@ -168,6 +168,12 @@ public final class Services {
                 .setControllerAdvice(new ErrorAdvice()).build();
     }
 
+    /** OM-34 (ADR-024): the supervisor's transaction-lines route, with the real ErrorAdvice. */
+    public static MockMvc supervisorMvc() {
+        return MockMvcBuilders.standaloneSetup(new com.secondline.ledger.supervisor.TransactionLinesController(namespaces(), JdbcClient.create(DS)))
+                .setControllerAdvice(new ErrorAdvice()).build();
+    }
+
     /** A clock tests can move; starts at the system time. */
     public static final class MutableClock extends java.time.Clock {
         private volatile java.time.Duration offset = java.time.Duration.ZERO;

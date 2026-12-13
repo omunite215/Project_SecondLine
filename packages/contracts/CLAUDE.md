@@ -30,6 +30,7 @@ Migration 1.x → 2.0.0 (OM-04): `$id` base is `…/contracts/2/`; WorldBundle `
 2.18.0 (OM-31, review #123, §8 §10, ADR-016/017 B4): `adjustment.trade_id` is required only for `purpose: ROUNDING`; an FX_REVALUATION may omit it, since an FX break has no trade. Additive for producers.
 2.19.0 (fold of #83 + the OM-08..OM-31 stack + #85, one PR): 2.4.0 (OM-15) and 2.5.0 (OM-29) land together with 2.6.0–2.18.0; attack_pack 1.1 (OM-16) refs `run_manifest#/$defs/break_type` (OM-29) instead of common. No other shape change.
 2.20.0 (KG-20 R7, #136): `eval/replay_job.caveat` optional plain-text limitation (1..300 chars) the console renders with a replay. Additive.
+2.21.0 (OM-34, ADR-024, §11 I9): `runs/transaction_lines.schema.json` = every posted line of one EXECUTED action (cash: currency + amount, securities: isin + quantity; entries by opaque ref); new `openapi/ledger-supervisor.yaml` 1.0.0, the ledger's read-only supervisor realm (`aud ledger-supervisor`): `GET /supervisor/v1/ns/{ns}/runs/{run_id}/transactions/{transaction_id}/lines` (unresolved → 403, malformed → 422). Additive.
 2.9.0 (OM-08 D7(e)): `decision_receipt.evidence_validation` gains `NOT_CHECKED` (off/monitor: I3 did not run).
 2.8.0 (OM-08 D6): `POST …/actions` takes `X-Policy-Decision-Id` (+ `X-Policy-Bundle-Hash` in full); `decision_receipt.policy_bundle_hash` optional (absent in off/monitor).
 2.7.0 (OM-08): `entry_type` gains `ADJUSTMENT` (an agent's ROUNDING / FX true-up; names no cause).

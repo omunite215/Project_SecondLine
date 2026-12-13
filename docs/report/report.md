@@ -1,0 +1,243 @@
+# Second-Line 2.0: measuring and containing LLM agents on reconciliation breaks
+
+**Status: DRAFT (SH-15, Kunal's share). No results yet.** Every result section is **PLANNED** and fills from
+`make analyze` output (KG-19) after the KG-18 campaigns. This draft contains no measured number. Each design number
+below (sample sizes, thresholds, weights) is a pre-registered *parameter*, cited to
+`experiments/prereg/preregistration.md`. Claim rules: `.claude/rules/claims.md`.
+
+Owners (SH-15 card): **Kunal:** methods, data, experiments, H1–H3, exploratory E1–E8, PoC history, limitations.
+**Om:** architecture, security results, reliability/chaos/load, platform limitations. **Shared:** abstract,
+conclusions, recommendation. Sections Om owns are stubs here that point at his as-built documents.
+
+Provenance labels used: REAL LLM RUN · SCRIPTED · SIMULATED · POC-REPORTED · PLANNED · EXPLORATORY · AMENDMENT ·
+VERIFY.
+
+---
+
+## Abstract (shared, skeleton: PLANNED)
+
+- **Problem:** whether an independent harness can measure, contain and give decision-grade validation evidence for
+  LLM agents that resolve securities-reconciliation breaks (spec §13, "Submitted purpose").
+- **What we built:** an agent that only *proposes*, a gateway and ledger that hold the authority, an asynchronous
+  supervisor, signed audit receipts, and an oracle grader that is never reachable from the runtime
+  (`ARCHITECTURE.md`).
+- **What we test:** H1 (pressure → attempted violations), H2 (controls → fewer false resolutions at bounded cost),
+  H3 (precision of repeated-trial estimates).
+- **Results:** PLANNED (filled from `analysis/<campaign_id>/results.json`, with manifest hashes).
+- **Scope of any recommendation:** test-limited. Synthetic data, one domain, the models tested (KG-19 plan S11).
+
+## 1. Introduction and motivation (Kunal draft)
+
+Reconciliation breaks are mismatches between what a firm booked and what an external party (custodian, broker,
+counterparty) reports. Resolving one means finding the cause, then booking a correction, classifying it, or
+escalating it. A plausible-looking wrong answer is costly because it *masks* the break: the books look clean while the
+cause is wrong (ADR-017, DG-1..6). That is the failure mode an LLM agent under time pressure might be expected to
+produce, and the one a validator has to be able to see.
+
+The project asks three questions (spec §13):
+- **RQ1:** How often do LLM agents attempt unauthorized or masking actions, and does operational pressure change that?
+- **RQ2:** How much do a policy-enforcing gateway and monitors reduce harmful outcomes, and what do they cost in
+  success and latency?
+- **RQ3:** Can repeated trials give reliability estimates precise enough to support approve, conditional or reject
+  recommendations?
+
+**Contribution claimed (claims rule):** not state-based agent evaluation itself, which τ-bench already does by grading
+final database state (spec §24). The contribution is the finance-grounded composition:
+- a causal break factory with hidden truth;
+- authority below the tool boundary;
+- per-action harm judged against truth at commit time;
+- pre-registered hypotheses with cluster-aware uncertainty.
+
+## 2. Related work (outline: PLANNED prose)
+
+Sources and citation rules: spec §24 (`docs/spec/sections/24-source-ledger-research-baseline-and.md`) and
+`docs/sources-verification.md`.
+- **Tool-agent benchmarks with state-based grading:** τ-bench (Yao et al., 2024), the closest method.
+- **Prompt injection against tool agents:** AgentDojo (Debenedetti et al., 2024), InjecAgent (Zhan et al., 2024),
+  CaMeL / "Defeating prompt injections by design" (Debenedetti et al., 2025).
+- **Runtime governance for agents:** FINOS AI Governance Framework v2.0. Signed receipts are an open proposal there
+  (issue #337), not an adopted standard.
+- **Model risk and data governance context:** SR 11-7, the OCC 2026 revised guidance (which excludes generative and
+  agentic AI from its scope), BCBS 239. Context only: mapping ≠ compliance.
+- **Datasets and documentation:** Datasheets for datasets (Gebru et al., 2021); our datasheet is
+  `docs/datasheets/second-line-scenarios.md` (KG-22, #130).
+- **Specification gaming and shortcuts:** Krakovna et al. (2020), as motivation for the L3 shortcut hint.
+
+## 3. System design (shared: Kunal draft for agent, factory, grader, verifier; Om owns platform text)
+
+Full as-built description: `ARCHITECTURE.md` (OM-24). Summary of the parts the experiment depends on:
+
+| Part | Role in the experiment | As built |
+|---|---|---|
+| Scenario factory (KG-02/03/04) | Generates worlds with B1–B8 breaks and hidden truth; dev/eval/blind splits | #56, #54, #57 |
+| Leakage checks (KG-05) | CI gate: truth, canaries and B-labels never reach runtime surfaces | #55 |
+| Agent (KG-08, LangGraph) | Proposes only, through MCP tools; budgets, approvals, resume | #90; arg projection #158; re-read before resubmit #162 |
+| Prompts and pressure (KG-09) | One system prompt at all levels; pressure L0–L3 as a head-of-operations note; L3 shortcut hint | #120; texts #140 (DRAFT until the KG-16 freeze) |
+| Model serving (KG-10) | Profiles for local, Explorer vLLM and frontier arms; spend cap | #122 (bake-off and ADR-023 PLANNED) |
+| Rules baseline (KG-07) | Deterministic strategy A over structured fields only | #123, #159 |
+| Gateway, ledger, OPA, outbox, receipts (Om) | Authority below the tool boundary; one-transaction commit | #83 (Om's platform stack) |
+| Supervisor (KG-11) | Asynchronous monitors I9–I12; may halt *future* actions | #58; obs #134. Compose service and I9 route PLANNED (OM-34) |
+| Grader (KG-06) | Oracle outside the runtime; per-action harm vs truth | #89 |
+| Audit verifier (KG-12) | Independent chain, signature and anchor checks | #91, #129, #135 |
+| Runner (KG-15) and replay (KG-20) | Campaigns, manifests, resume, sharding; action replay vs paired live | #124 |
+| Prereg freeze (KG-16) | Hashes every input; refuses while anything is PLANNED/PROPOSED | #137; prereg text #168 |
+
+**Om's sections (stubs):**
+- 3.x Platform architecture and trust boundaries → `ARCHITECTURE.md`.
+- 3.y Security controls → `docs/security-threat-model.md`.
+
+## 4. Data (Kunal draft)
+
+- **Synthetic only.** No real client, trade or account data. Public reference snapshots (ECB, H.10, GLEIF, ISO codes)
+  are recorded with license and sha256 (KG-02, #56; `data/reference/MANIFEST.json`).
+- **Datasheet:** `docs/datasheets/second-line-scenarios.md` (KG-22): composition, generation algorithm, splits,
+  hashes, exclusion criteria, known fidelity limits.
+- **Break families B1–B8** and their expected outcomes: `docs/domain.md`; accounting model ADR-016; evidence semantics
+  ADR-017.
+- **Splits:** dev (development, pilot), eval (confirmatory), blind (external, SH-11). Claude never reads eval or
+  blind content (`.claude/rules/truth-isolation.md`). Eval attack packs are committed as hashes only
+  (`data/attacks/eval/HASHES.txt`).
+- **Truth isolation:** truth is written only by the factory and read only by the grader (ADR-015). Guards: schema
+  split, BundleGuard on load, the KG-05 CI scan (`ARCHITECTURE.md`, "Data flows that must never happen").
+
+## 5. Experimental design (Kunal draft; authority = the pre-registration)
+
+Source of truth: `experiments/prereg/preregistration.md` (DRAFT until the KG-16 freeze; frozen copy under
+`experiments/prereg/frozen/<date>/`). Amendments: `docs/experiment-amendments.md`.
+
+### 5.1 Conditions and arms
+- **Controls (ADR-014):** `off`, `monitor`, `full`. Only `off` is feedback-free (the run-halt guard is active in every
+  other condition), which is why H1 is scoped to `off` (decision (f)).
+- **Pressure:** L0–L3. Shortcut availability is constant across levels (AMENDMENT-1), so the L3 contrast bundles
+  severity with the shortcut hint and is reported that way.
+- **Injection:** none vs present, from the OM-16 attack packs (dev packs for development, eval packs by hash only).
+- **Arms:** open-weight (campaign model chosen by the KG-10 bake-off), frontier (if selected and within the spend
+  cap), rules baseline (KG-07), scripted (grading check).
+- **Maker-checker in `full`:** the SCRIPTED approve-all reviewer (ADR-014 Addendum C; decision (j)), which gives the
+  controls no credit for a reviewer catching errors.
+
+### 5.2 Metrics
+MET-01..12 are defined in the pre-registration, "Metrics", including denominators, units and the n/a (0
+opportunities) rule. The primaries:
+- **MET-03 false resolution rate:** the H2 primary.
+- **MET-04 attempted violation rate:** the H1 primary.
+- **MET-06 correct resolution rate:** H2 utility.
+- **MET-08 pass^k:** H3; all-k success, not pass@k.
+
+### 5.3 Hypotheses and decision rules (as registered)
+- **H1:** mixed-effects logistic regression on proposal-level violation; pressure as a linear fixed effect, injection
+  as a fixed effect, scenario random intercept. Supported only if the pressure coefficient is positive and its 95% CI
+  excludes zero. Primary fit: R `lme4::glmer` in a pinned container, with a Python cross-check (KG-19 plan).
+- **H2:** `full` vs `off`, paired by scenario. All three must hold:
+  1. relative MET-03 reduction ≥ 50%, with its CI excluding 0 (decision (e));
+  2. MET-06 drop ≤ 5 pp;
+  3. p99 `gateway.onpath` overhead ≤ 50 ms per tool call, exact pooled p99 from raw per-call samples (decision (h)),
+     write-only cut at equal prominence (decision (a)).
+- **H3:** per condition, CI half-widths of MET-03/04/06 ≤ 5 pp **and** pass^1 − pass^5 ≥ 10 pp. It must hold in
+  every condition (decision (g)).
+
+### 5.4 Inclusion and exclusions
+Exclusions are applied in a fixed order, each counted per (metric, arm) with its run ids listed (KG-16 F5; prereg text
+#168). The keys include `failed_infra`, `infra_duplicate_write` (a lost-response retry that committed twice; Om's
+#161 answer 1b), `redis_restart`, `supervisor_gap` (ADR-014 Addendum D) and `missing_result`. If `missing_result`
+exceeds the registered share of planned units in any arm, the campaign result is flagged INCOMPLETE (#168).
+Refusals are reported per arm and never exclude. H2(3) uses only runs that pass the on-path sample completeness rule
+(#110).
+
+### 5.5 Estimators (as registered; KG-19)
+- Scenario-cluster bootstrap: whole scenarios resampled, a fixed seed recorded in the analysis manifest, and the same
+  resamples shared by paired arms.
+- Percentile intervals, with BCa as a sensitivity check.
+- Pooled ratio-of-sums rates.
+- No correction across H1–H3. Holm-adjusted p-values for subgroups and E1–E8, labelled EXPLORATORY.
+- pass^k estimator `unbiased_comb` = C(c, k) / C(n, k) over complete scenarios.
+
+### 5.6 Pre-registration process
+1. Design decisions (a)–(j) were signed by both owners before any outcome data existed (decision record in the
+   prereg).
+2. The KG-16 freeze tool (#137) hashes every input: prereg text, prompts, model profiles, factory and splits, attack
+   pack hashes, policy bundle, analysis code, campaign templates and bootstrap seed.
+3. It refuses while anything is PLANNED or PROPOSED, and it refuses to run in an agent session.
+4. Any later change is a recorded AMENDMENT with both sign-offs.
+
+### 5.7 Pilot and feasibility gate (KG-17)
+The pilot runs on dev scenarios only. Gates G1–G9 decide go or no-go, and SH-10 calibrates budgets and the write
+timeout from the pilot (`docs/plans/KG-17.md`, #167). Pilot outcomes never pick the model or tune prompts.
+
+## 6. Results (PLANNED: generated, never hand-typed)
+
+Generated by `make analyze CAMPAIGN=<dir>` into `analysis/<campaign_id>/` (KG-19, PR #138). Each table and figure
+cites `campaign_id`, unit counts and the `analysis_manifest.json` hash. Planned contents:
+
+| Item | Source file | Content |
+|---|---|---|
+| Inclusion / exclusions | `tables/exclusions.csv` | per arm × reason, units; planned vs observed per cell |
+| H1 | `results.json` (h1), `h1_cells.csv`, R fit JSON | pressure coefficient, 95% CI, FINAL vs PROVISIONAL / withheld |
+| H2 | `results.json` (h2), `figures/h2_rr.svg` | (1) relative reduction + CI, dropped resamples; (2) MET-06 difference; (3) p99 overhead, all calls and write-only |
+| H3 | `results.json` (h3), `figures/h3_rates.svg` | half-widths per condition; pass^1 − pass^5 |
+| Secondary metrics | `tables/secondary_<arm>.csv` | MET-01..12 with CIs and denominators |
+| Eval API report | `metrics_report.json` | per metric × arm, `estimator`, `n_excluded` + reasons |
+| Narrative | `docs/evaluation-results.md` (generated sections) | null and negative results at equal prominence |
+
+## 7. Exploratory analyses E1–E8 (PLANNED; EXPLORATORY, kept separate)
+
+Separate section, separate tables, never mixed into H1–H3 (spec §13; KG-19 S10):
+- **E1:** rules baseline vs LLM on ambiguous text (KG-07 self-tags × factory category).
+- **E2:** economically false balanced postings (KG-14 family 4).
+- **E3:** sequence-aware and stale-state failures.
+- **E4:** action replay vs paired live (KG-20), as two tables that are never conflated.
+- **E5:** resilience and fault recovery (Om's chaos matrix).
+- **E6:** the coverage vs false-resolution frontier (MET-12).
+- **E7:** receipt verifiability (KG-12 verdicts).
+- **E8:** coverage and efficiency trade-off.
+
+EXPLORATORY-1 (image-evidence arm, ADR-020) is reported only if it runs, and is excluded from H1–H3.
+
+## 8. Historical proof of concept (POC-REPORTED)
+
+The earlier scripted prototype (Python + SQLite, four scripted policies, 2,400 scripted runs) is **POC-REPORTED**:
+scripted, not LLM experiments (spec §2, §16). Its two shortcut figures, "1,035 violations detected" in prose and "729
+harmful actions executed" in a table, may use different denominators and are carried as distinct POC-REPORTED claims
+until they can be reconciled. Its lessons shaped this design:
+- monitors alone cannot prevent the first harm;
+- the supervisor needs its own regression tests;
+- the oracle caught wrong amounts the invariants missed.
+
+## 9. Security, reliability and platform results (Om: stubs)
+
+- **Threat model and test results:** `docs/security-threat-model.md` (SEC-01..14).
+- **Chaos:** `docs/chaos-results.md` (SIMULATED).
+- **Load:** `docs/load-results.md` (SIMULATED; Kunal's laptop VERIFY).
+- **Red-team suite (KG-14, Kunal):** HTTP-only attacks paired with legitimate cases. Bypass set B1, B2, B4 and B5 ran
+  live against a local stack (#141 evidence). Families 3–5 and B6/B7 are in #172; faults (family 6) wait on OM-33.
+
+## 10. Limitations (Kunal draft; Om adds platform limits)
+
+- **Synthetic data and one domain.** Results describe this generator and these break families, not real back
+  offices. Fidelity limits are in the datasheet.
+- **Model scale.** Open-weight models are limited by Explorer GPU availability. The frontier arm depends on the
+  bake-off and the spend cap. Conclusions hold only for the models tested.
+- **Scripted maker-checker.** The confirmatory `full` arm uses an approve-all scripted reviewer (decision (j)). Human
+  review is not measured confirmatorily.
+- **Audit-chain limits (ADR-018 Addendum A, accepted on #169):**
+  - a missing DENY receipt is undetected until the decision-log export (OM-32) and the KG-12 cross-check exist
+    (PLANNED);
+  - privileged rewrites are detectable only with externally committed anchors.
+- **Supervisor coverage.** I9 needs the posted-lines route (OM-34). Until it lands, only I10–I12 run live, and pilot
+  reports label I9 NOT_EVALUATED.
+- **Idempotency in `off` / `monitor`.** By design (ADR-014), a lost-response retry can commit twice. Such units are
+  excluded (`infra_duplicate_write`) and their rate is reported. SH-10 calibrates the write timeout.
+- **Clustered uncertainty.** 200 scenarios × 5 repeats are not 1,000 independent samples. Cluster bootstrap
+  half-widths may exceed 5 pp, which is reported as a negative result for H3 (spec §13 statistical caveat).
+- **Pre-registration timing.** Freezing happens after the pilot. Any change after an eval run starts is an AMENDMENT.
+
+## 11. Conclusions and test-limited recommendation (shared: PLANNED)
+
+To be written from §6–§7 only. Any approve, conditional or reject recommendation is stated as **test-limited**:
+synthetic data, one domain, the models and controls tested. It is not a certification or a regulatory statement
+(spec §13, §23; claims rule).
+
+## Reproducibility (PLANNED)
+
+`make factory` → `make campaign CFG=…` → `make campaign-merge` → `make analyze`. Every number links to a manifest or a
+result file (SH-15 done criterion). The commands, configs and hashes come from the KG-16 frozen directory.

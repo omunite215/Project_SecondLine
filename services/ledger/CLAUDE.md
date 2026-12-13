@@ -1,7 +1,7 @@
 # services/ledger — financial authority (owner: Om)
 Spring Boot · Java 21 · PostgreSQL 17 via Flyway · Testcontainers. The ONLY component that mutates financial state (ADR-002).
 
-## Layout (keep updated — part of DoD). Built = OM-03 + OM-04 + OM-07 + OM-08 + OM-09 + OM-11 + OM-13 + OM-14 + OM-17 + OM-20 + OM-30 + OM-34 (+ OM-12 runs/); the rest is planned.
+## Layout (keep updated — part of DoD). Built = OM-03 + OM-04 + OM-07 + OM-08 + OM-09 + OM-11 + OM-13 + OM-14 + OM-17 + OM-20 + OM-30 + OM-32 + OM-34 (+ OM-12 runs/); the rest is planned.
 ```text
 com.secondline.ledger
   LedgerException  typed failure (contracts ErrorCode; grader-only codes refused); nothing was written
@@ -39,6 +39,11 @@ com.secondline.ledger
   onpath/        OnPathSampleController (OM-17, SH-06 h): POST /internal/v1/ns/{ns}/onpath-samples (gateway realm,
                  schema-checked, run must exist, idempotent by request_id; append-only V014) · admin keyset reader
                  GET /admin/v1/ns/{ns}/runs/{run_id}/onpath-samples (at, request_id). Not in ns_export / state hash [built]
+  decisions/     DecisionController: POST /internal/v1/ns/{ns}/decisions (G8, append-only; OM-32: assigns seq = dense per-run commit
+                 order under a per-run advisory xact lock, a re-post takes no seq; a posted seq is 422; proposed_action must match
+                 its entry's action_id/run_id/break_id/type and action_digest = ActionDigest.of(payload), else 422) + GET …/decisions
+                 (OM-10 OPA context) · DecisionExportController (OM-32): GET /admin/v1/ns/{ns}/runs/{run_id}/decisions?after_seq=&limit=
+                 (operator, keyset by seq 1..500, page schema-checked, unservable row → 503) = the KG-20 replay stream [built]
   outbox/        OM-13 relay (ADR-004, T-SWE-03): OutboxRelay.drainOnce = one tx: advisory leader lock → oldest
                  unpublished FOR UPDATE (not SKIP LOCKED: order) → publish (broker ack) → stamp published_at; a failed
                  publish stops the batch (order) + backoff, ERROR after 5 on one seq, never skipped; ≤ 20 s per drain; a crash republishes (at-least-once, dedupe by event_id). KafkaOutboxPublisher:
@@ -87,7 +92,7 @@ resources/db/migration/   V###__*.sql (.claude/rules/migrations.md)
   transitions forward-only, write-once namespaces.scenario_id · V009 idempotency_records (append-only) · V010 approval_requests / _decisions / _consumptions
   (immutable; checker ≠ maker trigger), receipts.decision + unique EXECUTED receipt per action_id · V011 partial
   index on pending outbox rows (OM-13) · V012 DENY receipts + receipt_checkpoints (FK to the exact receipt; immutable) · V015 agent_runs.supervisor_gap (one-way, OM-30) · V016 agent_runs.supervisor_refusals (count up only) · V017 journal_headers / securities_entries run_id + action_id, stamped by
-  stamp_version() from transaction-local ledger.run_id / ledger.action_id (ActionExecutor sets them before the handler; OM-34)
+  stamp_version() from transaction-local ledger.run_id / ledger.action_id (ActionExecutor sets them before the handler; OM-34) · V018 policy_decisions.seq (OM-32; legacy rows backfilled by (recorded_at, at, decision_id); UNIQUE (ns, run_id, seq))
 ```
 ## DB roles (ADR-019)
 `ledger_migrator` owns schema `ledger`; Flyway runs only in the one-shot `ledger-migrate` compose service

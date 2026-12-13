@@ -44,11 +44,13 @@ def healthy(url: str) -> bool:
         return False
 
 
-def kafka_routed() -> bool:
+def kafka_route() -> tuple[bool, str]:
+    """(routed?, what the ledger container reports) — the evidence goes into the failure message."""
     r = subprocess.run(["docker", "compose", "-f", str(ROOT / "infra/compose/docker-compose.yml"), "--env-file",
                         os.environ.get("ENV_FILE", str(ROOT / ".env")), "--profile", "app", "exec", "-T", "ledger",
                         "printenv", "LEDGER_KAFKA_BOOTSTRAP"], capture_output=True, text=True, timeout=30)
-    return r.stdout.strip() == "toxiproxy:19092"
+    seen = f"exit={r.returncode} stdout={r.stdout.strip()!r} stderr={r.stderr.strip()[-200:]!r}"
+    return r.stdout.strip() == "toxiproxy:19092", seen
 
 
 class ChaosTargetsLive(unittest.TestCase):
@@ -177,9 +179,10 @@ class ChaosTargetsLive(unittest.TestCase):
 
     def test_OM_33_cut_ledger_kafka_stops_monitor_writes_until_restored(self):
         """OM-30: with Kafka cut the ledger's supervisor watch goes stale (15 s), so monitor/full writes are refused."""
-        if not kafka_routed():
+        routed, seen = kafka_route()
+        if not routed:
             if os.environ.get("CI"):
-                raise AssertionError("CI starts the stack with LEDGER_KAFKA_BOOTSTRAP: the ledger-kafka link must be routed")
+                raise AssertionError(f"CI starts the stack with LEDGER_KAFKA_BOOTSTRAP: the ledger-kafka link must be routed ({seen})")
             self.skipTest("ledger has no Kafka through toxiproxy: needs PROFILES with events + LEDGER_KAFKA_BOOTSTRAP=kafka:29092")
         e = e2e.env()
         ledger_op = {"authorization": "Bearer " + e["LEDGER_OPERATOR_TOKEN"]}

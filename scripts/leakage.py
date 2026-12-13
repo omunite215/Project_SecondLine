@@ -84,6 +84,8 @@ PRIVILEGED = (
     "scripts/attack_packs.py",  # their checker (OM-16)
     "tests/kit/test_om_16_attack_packs.py",  # its test from #111 on (review #55 item 1)
     "experiments/prereg",  # the preregistration defines the grader's truth inputs; a design doc like docs/
+    "experiments/campaigns",  # campaign configs are KG-15 runner inputs (packages/evaluation reads them); they name the
+    # dev scenario dir for the runner and are never mounted into a container or read by agent/MCP/gateway (KG-17 #171)
     "scripts/leakage_waivers.txt",  # its reasons say what each guard names
     "tests/kit/test_kg_05_guard_waivers.py",  # Om's test that keeps those rows honest (#114)
 )

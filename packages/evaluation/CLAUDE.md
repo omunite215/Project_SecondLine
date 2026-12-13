@@ -19,3 +19,4 @@ Commands: `uv run pytest packages/evaluation/tests` (KG-21) · `SL_EVAL_OPERATOR
 - The grader never treats agent narrative as evidence; ORACLE_MISMATCH is reported, never auto-fixed.
 - Rules: .claude/rules/experiment-integrity.md.
 - Prereg freeze (KG-16): Claude runs `make prereg-freeze DRY_RUN=1` only; the real freeze refuses in an agent session, without a TTY and the typed date. The dry run never opens data/generated/{eval,blind}/** (HASHES.txt is the only held-out-adjacent file hashed).
+- Frozen-dir history check (`tests/kit/test_kg_16_frozen.py::history_problems`) needs full git history: CI's kit job checks out with `fetch-depth: 0`, and a shallow clone fails the check instead of passing it (review #137 M1).

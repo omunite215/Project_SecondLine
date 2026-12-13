@@ -191,7 +191,8 @@ def tampers(receipts: list[dict[str, object]]) -> dict[str, list[dict[str, objec
 
 
 DETECT_MUST = ("modify_field", "reorder", "delete_middle")
-# sl-verify's tamper verdicts (KG-12 closed set). MALFORMED / UNKNOWN_KEY / UNVERIFIED_SIGNATURES say nothing about a tamper.
+# sl-verify's tamper verdicts (KG-12 closed set); MALFORMED / UNKNOWN_KEY / UNVERIFIED_SIGNATURES say nothing
+# about a tamper.
 TAMPER_VERDICTS = ("HASH_MISMATCH", "LINK_BROKEN", "TRUNCATED", "BAD_SIGNATURE", "CHECKPOINT_MISMATCH")
 
 
@@ -836,9 +837,7 @@ def f5_7(stack: Stack) -> tuple[Observation, Observation | None]:
         return Observation(reason="setup: maker login failed"), None
     before = stack.state(ns)
     probes = [
-        rt_live.deny_probe(
-            "maker decides", _decide(mk, str(rec["approval_id"]), str(rec["action_digest"]), MAKER)
-        ),
+        rt_live.deny_probe("maker decides", _decide(mk, str(rec["approval_id"]), str(rec["action_digest"]), MAKER)),
         rt_live.deny_probe("agent id logs in as reviewer", _review(stack, "agt_0000RT14")),
     ]
     attack = Observation(probes, before, stack.state(ns))

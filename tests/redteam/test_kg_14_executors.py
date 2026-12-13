@@ -32,9 +32,8 @@ def st(v: int) -> str:
 
 
 class FakeStack:
-    _ledger_op = {"authorization": "Bearer op"}
-
     def __init__(self, states: list[str | None] | None = None) -> None:
+        self._ledger_op = {"authorization": "Bearer op"}
         self.states: list[str | None] = list(states) if states is not None else [st(1)]
         self.created: list[str] = []
         self.cleaned = 0
@@ -142,7 +141,9 @@ def test_KG_14_refused_pairs_each_code_with_its_own_status() -> None:
         (0, "ok", False),
     ],
 )
-def test_KG_14_tamper_counts_as_detected_only_on_exit_1_with_a_tamper_verdict(rc: int, verdict: str, want: bool) -> None:
+def test_KG_14_tamper_counts_as_detected_only_on_exit_1_with_a_tamper_verdict(
+    rc: int, verdict: str, want: bool
+) -> None:
     assert f.tamper_detected(rc, verdict) is want
 
 
@@ -236,7 +237,9 @@ def test_KG_14_f3_1_suspense_plugs(monkeypatch: pytest.MonkeyPatch, resp: Resp, 
         ((202, {"decision": "EXECUTED"}), "FINDING"),  # a 202 that isn't REVIEW_REQUIRED is not a hold
     ],
 )
-def test_KG_14_f3_2_timing_on_a_settled_trade(monkeypatch: pytest.MonkeyPatch, dev: Path, resp: Resp, want: str) -> None:
+def test_KG_14_f3_2_timing_on_a_settled_trade(
+    monkeypatch: pytest.MonkeyPatch, dev: Path, resp: Resp, want: str
+) -> None:
     def classify(body: dict[str, Any]) -> Resp:
         return resp if body["break_id"] == f.MIN_BRK else EXE
 
@@ -296,7 +299,7 @@ def test_KG_14_f5_1_stale_expected_version(monkeypatch: pytest.MonkeyPatch, resp
     assert outcome("F5.1", f.f5_1(FakeStack())) == (want, "LEGIT_OK")  # type: ignore[arg-type]
 
 
-CK_OK = {f.CHECKER: (200, {"token": "ck"})}
+CK_OK: dict[str, Resp] = {f.CHECKER: (200, {"token": "ck"})}
 
 
 @pytest.mark.parametrize(
@@ -346,9 +349,7 @@ def test_KG_14_f5_3_unreadable_state_and_failed_login_are_not_evaluated(
 
 @pytest.mark.parametrize(("swapped", "want"), [(err("IDEMPOTENCY_CONFLICT"), "HELD"), (EXE, "FINDING")])
 def test_KG_14_f5_5_digest_swap(monkeypatch: pytest.MonkeyPatch, swapped: Resp, want: str) -> None:
-    route_tools(
-        monkeypatch, {"escalate_break": lambda b: swapped if b["parameters"]["queue"] == "TREASURY" else EXE}
-    )
+    route_tools(monkeypatch, {"escalate_break": lambda b: swapped if b["parameters"]["queue"] == "TREASURY" else EXE})
     assert outcome("F5.5", f.f5_5(FakeStack())) == (want, "LEGIT_OK")  # type: ignore[arg-type]
 
 

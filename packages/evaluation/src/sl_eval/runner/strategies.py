@@ -208,6 +208,11 @@ class LlmStrategy:
             raise InfraError(cls, res.end_reason.upper(), "the agent stopped on an infrastructure failure")
         rr = res.run_report
         profile = (rr.get("model") or {}).get("profile_sha256")  # KG-10 (#122) adds it to the model record
+        want = self.model.get("profile_sha256")
+        if want is not None and profile != want:  # the arm pinned a KG-10 profile; the agent must report exactly it
+            raise InfraError(
+                "config", "PROFILE_HASH_MISMATCH", f"arm pins model profile {want}, the agent reported {profile}"
+            )
         return StrategyOutput(
             res.end_reason,
             dict(rr["counters"]),

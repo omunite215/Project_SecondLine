@@ -76,7 +76,7 @@ def host() -> str:
     return socket.gethostname() or "unknown-host"
 
 
-def write(path: Path, doc: JSON) -> None:
+def write(path: Path, doc: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(doc, indent=1, sort_keys=True, default=str) + "\n", encoding="utf-8")

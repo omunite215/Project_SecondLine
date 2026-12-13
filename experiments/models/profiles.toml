@@ -37,9 +37,9 @@ digest = ""
 temperature = 0.0
 top_p = 1.0
 seed = 0
-max_tokens = 1024
-timeout_s = 300.0
-context_len = 8192
+max_tokens = 4096  # SH-07 2026-12-13: qwen3:4b reasons ~1.2-1.9k tokens per step even with /no_think; 1024 and 2048 hit finish_reason=length (smoke only)
+timeout_s = 600.0  # ~13 tok/s on the RTX 3050 (partly CPU-offloaded): 4096 tokens ≈ 5+ min
+context_len = 12288  # prompts reach ~4.1k + 4096 output; serve with OLLAMA_CONTEXT_LENGTH=12288
 reasoning = "off"
 
 [profiles.explorer-vllm]

@@ -295,6 +295,12 @@ def publish(
         raise PublishRefused(f"eval campaign split {doc.get('split')} != analysed {c.split}")
     if doc.get("status") not in ("COMPLETE", "ANALYZED"):
         raise PublishRefused(f"eval campaign status is {doc.get('status')}; only a COMPLETE campaign is analysed")
+    if ex.incomplete():  # Om #168 (review #185 follow-up): never publish or flip ANALYZED on a thinner denominator
+        bad = sorted(a for a, v in ex.missing_result_by_arm().items() if v["incomplete"])
+        raise PublishRefused(
+            f"campaign result is INCOMPLETE: missing_result > 2% of planned units in arm(s) {', '.join(bad)}; "
+            "not published and not flipped to ANALYZED (Om #168)"
+        )
     eval_arms = {a["arm_id"] for a in doc.get("arms", [])}
     arm_map: dict[str, str] = {}
     for arm in sorted({u.arm_id for u in c.units} | set(ex.by_arm)):

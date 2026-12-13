@@ -33,6 +33,17 @@ class Nightly(unittest.TestCase):
         self.assertIn("make test-redteam", self.text)
         self.assertIn("make leakage-check", self.text)
 
+    def test_OM_25_nightly_generates_the_dev_split_before_the_canary_scan(self):
+        # --require-canaries exits non-zero on 0 canaries; nothing else in the job makes the dev split (Kunal, #174)
+        factory = self.text.find("make factory SPLIT=dev")
+        self.assertNotEqual(factory, -1, "nightly must run `make factory SPLIT=dev` (dev only, never eval/blind)")
+        self.assertLess(factory, self.text.find("make leakage-check"))
+        self.assertNotRegex(self.text, r"SPLIT=(eval|blind)")
+
+    def test_OM_25_nightly_uploads_redteam_results_even_when_red(self):
+        m = re.search(r"- if: always\(\)\s*\n\s*uses: actions/upload-artifact@([0-9a-f]{40})\b[^\n]*\n(?:\s+[^\n]*\n)*?\s+path: results/redteam/", self.text)
+        self.assertIsNotNone(m, "upload results/redteam/ with if: always(), action pinned to a full commit SHA")
+
     def test_OM_25_nightly_always_tears_down_and_is_bounded(self):
         self.assertRegex(self.text, r"- if: always\(\)\s*\n\s*run: make down")
         self.assertRegex(self.text, r"timeout-minutes:\s*\d+")

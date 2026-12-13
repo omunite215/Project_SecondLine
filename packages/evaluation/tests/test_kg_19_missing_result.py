@@ -59,3 +59,38 @@ def test_KG_19_results_json_reports_result_status(tmp_path: Path) -> None:
     assert res["campaign"]["result_status"] == "COMPLETE"
     assert res["exclusions"]["order"][-1] == "missing_result"
     assert set(res["exclusions"]["missing_result_by_arm"])
+
+
+def _drop_results_lines(camp: Path) -> None:
+    res = camp / "shards" / "1of1" / "results.jsonl"
+    lines = res.read_text().splitlines()
+    kept = [ln for i, ln in enumerate(lines) if i % 10]  # ~10% of planned units lose their results line (> 2% per arm)
+    res.write_text("\n".join(kept) + "\n")
+
+
+def test_KG_19_incomplete_campaign_is_labelled_and_never_published(tmp_path: Path) -> None:
+    """Review #185 follow-up: an INCOMPLETE campaign (missing_result > 2% in an arm) is labelled in the write-up and
+    is neither published as metrics_report.json nor flipped to ANALYZED."""
+    from test_kg_19_metrics_report import _setup  # same eval-dir fixture as the publish tests
+
+    camp, eval_dir = _setup(tmp_path)
+    _drop_results_lines(camp)
+    before = (eval_dir / "campaign.json").read_bytes()
+    out = tmp_path / "out"
+    try:
+        CLI.run(camp, out, b=40, h1_refits=5, env={}, results_dir=eval_dir, analyzed_at="2026-12-13T00:00:00Z")
+    except MR.PublishRefused as e:
+        assert "INCOMPLETE" in str(e)
+    else:
+        raise AssertionError("an INCOMPLETE campaign must not publish")
+    assert not (eval_dir / "metrics_report.json").exists()
+    assert (eval_dir / "campaign.json").read_bytes() == before  # never flipped to ANALYZED
+    (results,) = out.rglob("results.json")  # local analysis outputs are still written, labelled
+    res = json.loads(results.read_text())
+    assert res["campaign"]["result_status"] == "INCOMPLETE"
+    assert "INCOMPLETE campaign result" in (results.parent / "evaluation-results.md").read_text()
+
+
+def test_KG_19_complete_campaign_has_no_incomplete_banner(tmp_path: Path) -> None:
+    out = CLI.run(simulate(SimSpec(n_scenarios=10, repeats=2), tmp_path), tmp_path / "a", b=40, h1_refits=5, env={})
+    assert "INCOMPLETE campaign result" not in (out / "evaluation-results.md").read_text()

@@ -1,0 +1,31 @@
+# KG-16 F2: freeze inputs that aren't files elsewhere in the repo. `make prereg-freeze` reads this file and
+# REFUSES while any value is a placeholder: the freeze is only as final as its least final input.
+# Kunal fills these in when KG-10 (ADR-023), KG-15 (campaign templates), KG-19 (analysis code) and SH-10 are final.
+schema = "sl-prereg-freeze-inputs/1"
+
+# KG-10: the confirmatory arms' profiles in experiments/models/profiles.toml (each must be status FROZEN).
+profiles = ["explorer-vllm", "frontier-claude"]
+
+# KG-15 E2: one template per confirmatory campaign, experiments/campaigns/<name>.yaml|json.
+campaign_templates_dir = "experiments/campaigns"
+campaigns = ["open-weight-main", "frontier-main", "rules-main", "blind"]
+
+# KG-19 S2: scenario-cluster bootstrap (fixed seed, shared resamples across arms in a comparison).
+bootstrap_seed = "PLANNED"  # an integer, chosen once, before the freeze
+bootstrap_resamples = 10000
+
+# KG-19 Q1 (approved): R lme4::glmer in a version-pinned container is the H1 fit of record.
+glmm_container_digest = "PLANNED"  # sha256:<64 hex> of the container image
+
+# KG-16 Q2 (approved): freeze only after these are signed by both owners. Every section must be free of
+# PROPOSED/PLANNED; `require` lists the sign-off markers it must also contain (default: om ☑ and kunal ☑).
+# The prereg decision record records each decision as "SIGNED OFF (Om, …)" (Kunal authors it), so decision (j)
+# blocks the freeze while it still says PROPOSED.
+[[required_signoffs]]
+path = "experiments/prereg/preregistration.md"
+heading = "Decision record"
+require = ["SIGNED OFF"]
+
+[[required_signoffs]]
+path = "docs/adr/ADR-014-control-conditions.md"
+heading = "Addendum D"

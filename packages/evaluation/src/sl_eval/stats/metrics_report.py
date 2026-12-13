@@ -9,8 +9,8 @@ Each row carries `n_excluded` and, when > 0, `exclusions{reason: count}` with KG
 A zero-denominator metric has no estimate, so its row is OMITTED and listed with its reason in results.json
 (`metrics_report_omitted`); the schema requires a decimal estimate, so "n/a" can't be served.
 
-`missing_result` (a planned unit with no results line) is not an F5 rule. Until Om decides (open in the plan), it is
-counted as an exclusion with that reason (fail closed: never silently dropped).
+`missing_result` (a planned unit with no results line) is F5 key 8 (Om #168, 2026-12-13): counted as an exclusion with
+that reason (fail closed: never silently dropped); above 2% of planned units in any arm the campaign is INCOMPLETE.
 
 Publishing refuses (PublishRefused, nothing written) unless the eval campaign matches the analysed one: same
 config_hash and split, every analysed arm present, status COMPLETE (or already ANALYZED). The report is schema-checked
@@ -34,10 +34,12 @@ from sl_eval.stats.load import AnalysisUnit, Campaign
 F5_KEYS = (
     "invalid_manifest",
     "failed_infra",
+    "infra_duplicate_write",
     "redis_restart",
     "supervisor_gap",
     "onpath_incomplete",
     "insufficient_repeats",
+    "missing_result",
 )
 PROVENANCE = {"SIMULATED": "SIMULATED", "SCRIPTED": "SCRIPTED", "REAL LLM RUN": "REAL_LLM_RUN"}
 CONTRACTS = Path(__file__).resolve().parents[5] / "packages" / "contracts"

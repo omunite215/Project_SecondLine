@@ -1,0 +1,12 @@
+# KG-17 P3 template: KG-07 rules arm, 20 dev scenarios × off × 1 = 20 units (SIMULATED: deterministic code).
+config_version: "1.0"
+campaign_id: cmp_pilot-dev-rules
+title: "KG-17 pilot, rules baseline (EXPLORATORY, dev)"
+split: dev
+exploratory: true
+provenance: SIMULATED
+prereg_ref: "experiments/prereg/preregistration.md (KG-17 pilot: EXPLORATORY, no hypothesis tested)"
+seed: 1718
+arms:
+  - {arm_id: rules-off, strategy: rules, controls: "off", repeats: 1}
+scenarios: {source: dir, dir: data/generated/dev}

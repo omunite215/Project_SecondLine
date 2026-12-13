@@ -665,6 +665,7 @@ def _canary_lines(text: str, plain: list[re.Pattern[str]], encoded: list[str]) -
 # .withRootCauseInstanceOf/ExactlyInstanceOf, .havingRootCause) and the static helpers ExceptionUtils.getRootCause( /
 # Throwables.getRootCause(. An instance accessor such as truth.getRootCauseLabel() or scenario.getRootCause() still
 # matches, as do `rootCause`, `root_cause_label` and `x-root-cause`.
+# Widening this allow-list needs a test in tests/kit/test_kg_05_leakage.py showing a real truth key is still caught.
 LIBRARY_IDENT = re.compile(r"\.(?:hasRootCause(?:InstanceOf|ExactlyInstanceOf|Message)?|withRootCause(?:InstanceOf|ExactlyInstanceOf)"
                            r"|havingRootCause)(?=\s*\()"
                            r"|\b(?:ExceptionUtils|Throwables)\.getRootCause(?=\s*\()")

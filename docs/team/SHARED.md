@@ -77,11 +77,11 @@ The driver owns the outcome and schedules the session; the other person contribu
 - evidence: part 1: x-receipt-hash + jcs/chain vectors, 14 kit test_SH_08_*, Java CanonicalJson 14/14 + 10/10 rejects. part 2 (#100 + this): signatures.json = test-only Ed25519 key, 5 receipt signatures, signed checkpoint, 7 checkpoint tamper + 9 per-receipt tamper vectors (incl. padded / non-alphabet / non-canonical trailing-bit spellings); Python reference (scripts/signature_vectors.py, strict unb64u) tests/kit/test_sh_08_signature_vectors.py 16 OK with test_om_14_receipt_scripts; Java OM_14_SignatureVectorsTest byte-for-byte + T_SEC_05_javaAgreesWithEveryReceiptSignatureTamperVerdict (OM_14_* 32/32). VERIFY: KG-12's own verifier (#91) on the same vectors
 
 ### SH-09 · ADR-018 audit threat model
-- meta: P1 | M-3 | om=0.5d kg=0.25d | driver: om | deps: SH-02 | status: review
+- meta: P1 | M-3 | om=0.5d kg=0.25d | driver: om | deps: SH-02 | status: done
 - refs: §11 §12 | U9 | ADR-012 | SEC-09 | T-SEC-05 | RSK-09
 - build: attacker models addressed (accidental corruption, non-privileged tamper, privileged DB rewrite with / without an external anchor); key storage (outside the repo, path via env), rotation / expiry; anchor technique (periodic checkpoint file + git-committed digest); what the verifier can and cannot detect.
 - done: ACCEPTED; OM-14 and KG-12 implement it.
-- evidence: ADR-018 PROPOSED (this PR): attacker models A1–A4 with chain-only vs checkpoint detection, Ed25519-over-receipt_hash profile, key id/storage/rotation/expiry, signed checkpoints anchored by git-committed digest, claim limit; done = ACCEPTED by both
+- evidence: ADR-018 ACCEPTED (om ☑, kunal ☑ by approving the acceptance PR, 2026-12-13), Addendum A (as built) included; implemented by OM-14 (receipts, Ed25519 signatures, signed checkpoints) and KG-12 part 2 (#135, independent verifier with pinned keys). Original proposal: PR #34.
 
 ## M-4 Science
 ### SH-20 · Image track: generated scanned evidence (exploratory, RQ4)

@@ -1,0 +1,24 @@
+{
+  "method": "lme4::glmer nAGQ=10 (registered primary)",
+  "names": [
+    "intercept",
+    "pressure",
+    "injection"
+  ],
+  "beta": [
+    -1.42586838664,
+    0.264585354368,
+    0.481922592072
+  ],
+  "se": [
+    0.152252369224,
+    0.0424313635561,
+    0.0943189386657
+  ],
+  "sigma": 0.89359190107,
+  "loglik": -327.657811403,
+  "converged": true,
+  "r_version": "4.5.2",
+  "lme4_version": "2.0.1",
+  "cells_sha256": "sha256:c99d35363eda62b9c1da567a7ed2543ba30134d7351fe6446b90af9a1baef01a"
+}

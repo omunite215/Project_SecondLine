@@ -131,7 +131,10 @@ jobs:
       - run: make bootstrap
       - name: core healthy (OM-01 done criterion < 2 min)
         run: time make up PROFILES="core"
-      - run: make up PROFILES="core app"
+      - name: core + app (image builds retried on registry rate limits, 3 tries)
+        # The ledger/gateway images resolve Gradle deps from Maven Central, which rate-limits shared runner IPs
+        # (HTTP 429). A real build failure still fails after the third try.
+        run: for i in 1 2 3; do make up PROFILES="core app" && exit 0; echo "make up failed (try $i)"; sleep $((i * 45)); done; exit 1
       - name: DB roles + truth isolation
         run: python3 -m unittest discover -s tests/infra -p 'test_*.py' -v
       - run: make up PROFILES="core app events obs chaos"

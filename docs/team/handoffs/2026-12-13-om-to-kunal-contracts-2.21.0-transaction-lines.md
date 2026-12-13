@@ -23,12 +23,11 @@ OM-34 supervisor posted-lines read route · §8 §11 §12 · ADR-024 (PROPOSED) 
   - **503**: ledger DB unavailable, so retry.
 
 ## Breaking?
-No. It's additive: no existing schema, route or field changed. Invalid examples: `examples/invalid/runs/transaction_lines_{cash_line_with_isin,securities_line_with_amount}.json`.
+No. It's additive: no existing schema, route or field changed. Invalid examples: `examples/invalid/transaction_lines_{cash_line_with_isin,securities_line_with_amount}.json`.
 
 ## What I need back
 - **KG-11** (your list on #175, confirmed):
-  - pass `ns`;
-  - I9 matches `account_code == "1900"` exactly, and sides are `D`/`C`;
+  - pass `ns`; I9 matches `account_code == "1900"` exactly; sides are `D`/`C`;
   - 403 → `None` (stays a fail-closed I9 alarm);
   - retry 503;
   - the signer mints `ledger-supervisor` and `gateway-internal` from the same key.
@@ -36,7 +35,6 @@ No. It's additive: no existing schema, route or field changed. Invalid examples:
 - **ADR-024:** please sign on #175.
 - Not verified yet: a live supervisor read on `make up PROFILES="core app"`. It lands with KG-11's signer.
 - Evidence:
-  - `make contracts-check` OK; codegen idempotent;
-  - OM_34_* tests: verifier 9, realm 11, action-id 6, lines 9;
+  - `make contracts-check` OK; codegen idempotent; OM_34_* tests: verifier 9, realm 11, action-id 6, lines 9;
   - ledger suite 479, with 1 known OM-13 cold-start flake that passes on rerun;
   - clean-clone `make kit-check` exits 0.

@@ -51,7 +51,7 @@ Change flow: edit the schema → bump `VERSION` → update examples/vectors → 
 ## Key rules
 
 - **Money, quantity, price, FX** are decimal strings in JSON, never floats.
-- **Truth isolation:** `x-privileged` schemas (truth, attack packs, `break_type`) are never referenced by an unprivileged shape. They never ship in the Java artifact or in the unprivileged `sl_contracts` package.
+- **Truth isolation:** `x-privileged` schemas (truth, attack packs and the privileged break taxonomy) are never referenced by an unprivileged shape. They never ship in the Java artifact or in the unprivileged `sl_contracts` package.
 - **Opaque ids:** `opaque_id`, `scenario_ref` and `source_system` reject `dev`/`eval`/`blind`/`test` in any case, so an id can't reveal its split.
 - **Digests:** `action_digest` and `receipt_hash` are sha256 over RFC 8785 JCS of the fields the schema annotations name. The Java (`libs/contracts-java`) and Python (`packages/audit-verifier`) implementations must reproduce the vectors.
 

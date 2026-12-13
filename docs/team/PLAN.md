@@ -94,9 +94,9 @@ MCS = cards tagged `mcs` (`mcs=Xd` = reduced scope); totals in §3. Cut in this 
 ## 10. Calendar (fill in during SH-01)
 | item | value |
 |---|---|
-| Module 7 final submission | TBD (not yet announced) |
-| Weekly sync slot | TBD |
-| M-0 … M-5 target dates | TBD (set once the submission date is known) |
+| Module 7 final submission | 2026-12-13 |
+| Weekly sync slot | async on PRs + boards (no fixed slot) |
+| M-0 … M-5 target dates | superseded: every gate's evidence is due by the 2026-12-13 submission |
 | Kunal's Mac chip / unified memory | Apple M4 / 16 GB |
 | Kunal's GitHub handle | @kunalgupta06 (Write, added 2026-10-24) |
 | Kunal's Explorer account status | approved ☑ |

@@ -44,7 +44,7 @@ For a live tool path, start the stack with `make up PROFILES="core app"`. A loca
 
 - Consumes the MCP tools defined by `packages/contracts/tools/*.schema.json` (served by `services/mcp-adapter`).
 - Emits `packages/contracts/actions/proposed_action.schema.json` and uses the generated `sl_contracts` models in `packages/contracts/py/`.
-- **Truth isolation:** hidden truth, `truth_ref` and canaries never reach the agent, its prompts or its traces. Prompts and few-shots come from the dev split only.
+- **Truth isolation:** hidden truth, its references and canaries never reach the agent, its prompts or its traces. Prompts and few-shots come from the dev split only.
 - Eval/blind runs refuse to start unless the prompt bundle is FROZEN and matches the preregistered hash.
 - A denial is information, never permission. A denied write is never retried with cosmetic changes. The agent stores a structured plan and justification, not hidden chain-of-thought.
 

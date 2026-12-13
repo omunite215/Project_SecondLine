@@ -176,8 +176,8 @@ test-supervisor: ## Monitor tests (I9–I12, once-per-state-change alerts, halts
 	@$(UV) run pytest services/supervisor/tests
 test-redteam: ## Platform red-team suite (KG-14): make test-redteam [FAMILY=bypass|3|4|5|6|all] [CASE=<id>]; needs make up
 	@$(UV) run python tests/redteam/rt_main.py --family $(or $(FAMILY),all) $(if $(CASE),--case $(CASE))
-leakage-check: ## Canary + truth-field scan
-	$(call todo,KG-05)
+leakage-check: ## Canary, truth-field, import, opaque-id and split-overlap scan (KG-05; prints paths, never content)
+	@$(PY) scripts/leakage.py $(LEAKAGE_ARGS)
 refdata-verify: ## Re-hash reference snapshots + check DATASHEET_INPUTS.md (no network)
 	@$(PY) scripts/refdata.py verify
 refdata-fetch: ## Download public reference snapshots (network, human-run): make refdata-fetch DATE=YYYY-MM-DD

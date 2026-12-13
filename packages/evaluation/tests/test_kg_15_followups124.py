@@ -268,7 +268,13 @@ def test_KG_15_a_supervisor_gap_excludes_and_refusals_are_reported_never_exclude
     gap = FakeStack(end_check={"supervisor_gap": True, "supervisor_refusals": 3})
     _r, line, m = _one_full(tmp_path / "gap", gap)
     assert "supervisor_gap" in m["exclusions"]
-    assert m["supervisor"] == {"end_check": "available", "supervisor_gap": True, "supervisor_refusals": 3}
+    assert m["supervisor"] == {
+        "end_check": "available",
+        "supervisor_gap": True,
+        "supervisor_refusals": 3,
+        "i9": m["supervisor"]["i9"],
+    }
+    assert m["supervisor"]["i9"] in ("not_evaluated", "n/a")
     assert line["supervisor_refusals"] == 3
     assert "end_check" in gap.calls
 

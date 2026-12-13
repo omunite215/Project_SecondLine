@@ -255,6 +255,8 @@ def test_SH_07_confirmatory_run_refuses_to_grade_on_observed_receipts(tmp_path: 
     from sl_agent import prompts
     from sl_eval.runner.pipeline import CampaignAbort
 
-    r, _ = _llm_unit(tmp_path, _NoReceiptRoute(), exploratory=False, prompt_hash=prompts.bundle_hash())
+    r, _ = _llm_unit(
+        tmp_path, _NoReceiptRoute(), exploratory=False, prompt_hash=prompts.bundle_hash(), supervisor_i9="live"
+    )
     with pytest.raises(CampaignAbort, match="RECEIPTS_ROUTE_MISSING"):
         r.run()

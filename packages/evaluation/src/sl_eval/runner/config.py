@@ -110,7 +110,20 @@ def parse_config(doc: Any) -> CampaignConfig:
     if doc["split"] != "dev" and doc["scenarios"]["source"] == "factory":
         raise ConfigError("in-process factory generation is dev only; held-out splits load from their frozen dir")
     check_agent_inputs(doc)
+    check_supervisor(doc)
     return CampaignConfig(doc, sha256_ref(doc))
+
+
+def check_supervisor(doc: dict[str, Any]) -> None:
+    """While the KG-11 supervisor can't evaluate I9 (SL_SUPERVISOR_I9=not_evaluated until a token signer for OM-34
+    exists), a confirmatory campaign with monitor/full arms would claim containment the supervisor didn't check:
+    refuse it. Exploratory campaigns run and their monitor/full units carry the i9_not_evaluated flag."""
+    watched = [a["arm_id"] for a in doc["arms"] if a["controls"] in ("monitor", "full")]
+    if watched and not doc["exploratory"] and doc.get("supervisor_i9", "not_evaluated") != "live":
+        raise ConfigError(
+            "a confirmatory campaign with monitor/full arms needs supervisor_i9: live (the supervisor evaluates I9); "
+            f"I9 is not_evaluated until the OM-34 token signer lands: {', '.join(watched)}"
+        )
 
 
 def check_agent_inputs(doc: dict[str, Any]) -> None:

@@ -224,4 +224,5 @@ def test_KG_15_a_unit_that_never_ran_records_a_null_prompt_hash_with_a_reason(tm
 def test_KG_15_parse_config_still_accepts_scripted_confirmatory_campaigns() -> None:
     doc = copy.deepcopy(BASE)
     doc["exploratory"] = False
+    doc["supervisor_i9"] = "live"  # a confirmatory monitor/full campaign must declare I9 live (KG-15 after #183)
     parse_config(doc)

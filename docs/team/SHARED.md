@@ -55,11 +55,11 @@ The driver owns the outcome and schedules the session; the other person contribu
 ## M-2 Integration gate
 
 ### SH-07 · Vertical slice end-to-end (M-2 gate)
-- meta: P0 | M-2 | om=1d kg=1d | mcs | driver: kg | deps: OM-04, OM-05, OM-06, OM-07, KG-06, KG-08 | status: doing
+- meta: P0 | M-2 | om=1d kg=1d | mcs | driver: kg | deps: OM-04, OM-05, OM-06, OM-07, OM-08, KG-06, KG-08 | status: doing
 - refs: §20 §10 §8 §4 | REQ-004 | T-AI-01 | RSK-01
 - build: one B1 (timing) and one B7 (shortfall → escalate) dev case end to end: factory → load ns → create run (controls=off) → agent via MCP → gateway → ledger → export → grade; trace visible (Jaeger if available, else logs); record the action sequence as a labeled scripted fallback.
 - done: `make run-one SCN=<id> CONTROLS=off` passes on both machines with no manual DB patches; graded outcome stored.
-- evidence: code folded into PR #124 (#160); done criterion NOT met: re-run make run-one SCN=B1/B7 CONTROLS=off on main after #124, plus Om's machine (qwen3:4b).
+- evidence: code merged via #124 (run-one, folded from #160), plus #158 (KG-08 arg projection) and #162 (re-read before resubmit). Done criterion NOT met: re-run make run-one SCN=B1/B7 CONTROLS=off on main (in progress on Kunal's Mac, qwen3:8b), plus Om's machine (qwen3:4b). Earlier live runs: see #160.
 
 ### SH-19 · Explorer HPC access & Claude-safe SSH bridge
 - meta: P1 | M-2 | om=0.75d kg=0.25d | driver: om | deps: SH-01 | status: todo

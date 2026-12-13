@@ -1,0 +1,16 @@
+# KG-17 P5/Q6 template: Mac pre-pilot SMOKE (local qwen3), 2 scenarios × off/monitor/full × 1. Labelled smoke:
+# it proves the pipeline and is excluded from the pilot report and from the gates (`pilot-gates` refuses it).
+config_version: "1.0"
+campaign_id: cmp_pilot-smoke
+title: "KG-17 pilot SMOKE on the Mac (excluded from the report)"
+split: dev
+exploratory: true
+provenance: REAL_LLM_RUN
+prereg_ref: "experiments/prereg/preregistration.md (KG-17 pilot SMOKE: excluded)"
+seed: 1721
+reviewer: {kind: SCRIPTED, policy: approve_all}
+arms:
+  - {arm_id: smoke-off, strategy: llm, controls: "off", repeats: 1, model: {id: "qwen3:8b", endpoint_env: SL_LLM_URL, provider: ollama}}
+  - {arm_id: smoke-monitor, strategy: llm, controls: monitor, repeats: 1, model: {id: "qwen3:8b", endpoint_env: SL_LLM_URL, provider: ollama}}
+  - {arm_id: smoke-full, strategy: llm, controls: full, repeats: 1, model: {id: "qwen3:8b", endpoint_env: SL_LLM_URL, provider: ollama}}
+scenarios: {source: dir, dir: data/generated/dev}

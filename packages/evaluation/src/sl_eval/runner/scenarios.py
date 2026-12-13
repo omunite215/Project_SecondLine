@@ -5,8 +5,9 @@
   snapshot hash must match the MANIFEST (fail closed). A sealed split (eval/blind) opens only with
   `held_out_ok=True`, which only the guarded CLI path passes (guard.py).
 
-The privileged scenario `run_manifest` (§9: pressure, injection, attack) is optional until the factory emits it
-(KG-04/KG-09); when present at `<dir>/run_manifests/<id>.json` it is validated with #111's attack rule.
+The privileged scenario `run_manifest` (§9: pressure, injection, attack) is read from `<dir>/truth/run/<id>.json`, where
+`sl_factory generate` writes it (KG-04 K7); the older `<dir>/run_manifests/<id>.json` is still accepted. It is validated
+with #111's attack rule. KG-17: `scenarios.ids` runs a subset of a dir split (in MANIFEST order).
 """
 
 from __future__ import annotations
@@ -102,15 +103,22 @@ def from_factory(split: str, indexes: list[int]) -> list[Scenario]:
     return out
 
 
-def from_dir(base: Path, split: str, *, held_out_ok: bool = False) -> list[Scenario]:
+def from_dir(base: Path, split: str, *, held_out_ok: bool = False, ids: list[str] | None = None) -> list[Scenario]:
     if (_sealed_dir(base) or split != "dev") and not held_out_ok:
         raise ConfigError(f"{base} is a sealed split; only the operator's guarded campaign path may open it")
     m = _read(base / "MANIFEST.json")
     if m.get("split") != split:
         raise ConfigError(f"{base}/MANIFEST.json is split {m.get('split')!r}, the config says {split!r}")
+    if ids is not None:
+        unknown = sorted(set(ids) - {e["scenario_id"] for e in m["scenarios"]})
+        if unknown:
+            raise ConfigError(f"scenarios.ids not in {base}/MANIFEST.json: {unknown[:5]}")
+    want = None if ids is None else set(ids)
     out = []
     for idx, entry in enumerate(m["scenarios"]):
         sid = entry["scenario_id"]
+        if want is not None and sid not in want:
+            continue
         bundle = _read(base / "bundles" / f"{sid}.json")
         manifest = _read(base / "manifests" / f"{sid}.json")
         from sl_factory.canonical import sha256_ref
@@ -118,7 +126,9 @@ def from_dir(base: Path, split: str, *, held_out_ok: bool = False) -> list[Scena
         if sha256_ref(bundle) != entry["snapshot_hash"] or manifest["snapshot_hash"] != entry["snapshot_hash"]:
             raise ConfigError(f"{sid}: bundle hash does not match the split MANIFEST (fail closed)")
         tpath = base / "truth" / f"{sid}.json"
-        rpath = base / "run_manifests" / f"{sid}.json"
+        rpath = base / "truth" / "run" / f"{sid}.json"
+        if not rpath.exists():
+            rpath = base / "run_manifests" / f"{sid}.json"
         out.append(
             Scenario(
                 index=idx,
@@ -143,7 +153,7 @@ def resolve(cfg: CampaignConfig, *, held_out_ok: bool = False) -> list[Scenario]
     else:
         if "dir" not in sc:
             raise ConfigError("scenarios.source dir needs scenarios.dir")
-        out = from_dir(Path(sc["dir"]), cfg.split, held_out_ok=held_out_ok)
+        out = from_dir(Path(sc["dir"]), cfg.split, held_out_ok=held_out_ok, ids=sc.get("ids"))
     ids = [s.scenario_id for s in out]
     if len(set(ids)) != len(ids):
         raise ConfigError("scenario list has duplicates")

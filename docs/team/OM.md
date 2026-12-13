@@ -177,6 +177,12 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - build: the `chaos` profile routes ledger→postgres, gateway→redis and ledger→kafka through Toxiproxy when enabled; `make chaos-cut LINK=`, `chaos-restore LINK=`, `chaos-latency LINK= MS=`, `chaos-stop SVC=`, `chaos-start SVC=` (local stack only, loopback API). Answers Kunal's O2 on #139.
 - done: each target is exercised by a kit/integration test on a running core+app+chaos stack; KG-14 family 6 can call them; results SIMULATED.
 
+### OM-34 · Ledger posted-lines read route for supervisor I9 (KG-11 S1, KG-17 O4)
+- meta: P1 | M-4 | 1d | deps: OM-08, OM-13 | status: todo
+- refs: §8 §12 | REQ-008 | T-SEC-03 | I9
+- build: contracts minor: a read-only `GET /internal/v1/ns/{ns}/transactions/{id}` in `ledger-internal.yaml` returning the transaction's posted lines (account, currency, amount and side; amounts as Decimal strings, never float) plus `run_id` and `actor_id`; supervisor service realm only (agent and gateway realms 403 PERMISSION_DENIED; unknown id 404 typed error); version bump + `make codegen` + `/handoff`. Unblocks KG-11's `LedgerReader.transaction_lines` (S1) so I9 runs live in the KG-17 pilot (Om's answer on #167, 2026-12-13).
+- done: contract + ledger endpoint with tests (realm matrix, Decimal-string amounts, typed 404); Kunal approves the contract; a supervisor integration test reads lines through it on a running core stack.
+
 ### OM-14 · Decision receipts: hash chain, signatures, checkpoints
 - meta: P1 | M-3 | 2d | mcs=1d | learn | deps: OM-08 | status: done
 - refs: §9 §12 | REQ-009 | T-SEC-05 | ADR-012 | SEC-09 | F9 | NFR-05 | RSK-09

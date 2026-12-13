@@ -25,7 +25,17 @@ from sl_agent.decisions import SCHEMA_VERSION, BreakReport, Decision, EvidenceRe
 from sl_agent.report import RunReport, RunResult
 from sl_agent.strategies.rules.facts import Facts, Reader, ReadFailed
 from sl_agent.strategies.rules.patterns import QUEUE, Verdict, decide, escalate
-from sl_agent.toolclient import WRITE_TOOL_BY_TYPE, ToolClient, ToolResult
+from sl_agent.toolclient import (
+    COMMITTED,
+    NOT_COMMITTED,
+    WRITE_TOOL_BY_TYPE,
+    WRITE_TOOLS,
+    ToolClient,
+    ToolResult,
+    committed_result,
+    reread_args,
+    reread_verdict,
+)
 
 RULES_VERSION = "kg07/0.1.0"
 STATUS_LABEL = "SIMULATED"  # deterministic code, not an LLM
@@ -96,14 +106,30 @@ class _Run:
         self.actions: list[dict[str, Any]] = []  # the in-flight break's actions, kept if the run ends mid-break
 
     def call(self, tool: str, args: dict[str, Any]) -> ToolResult:
+        """Same retry rule as the LLM arm, including writes (Om #161 1a, review #162): after RETRYABLE_UNAVAILABLE on
+        a write the break is re-read. COMMITTED → recorded, never resubmitted; NOT_COMMITTED → resubmit, same args;
+        UNKNOWN → no resubmit, re-read again next attempt; still UNKNOWN when retries run out → _Unavailable."""
+        write = tool in WRITE_TOOLS
+        must_reread = False
+        sent = 0
         for attempt in range(TOOL_RETRIES + 1):
+            if must_reread:
+                verdict, rr = self._reread_write(tool, args, sent=sent)
+                if verdict == COMMITTED and rr is not None:
+                    return committed_result(tool, rr)
+                if verdict != NOT_COMMITTED:
+                    if attempt < TOOL_RETRIES:
+                        self.sleep(min(2.0**attempt, 8.0))
+                    continue
+                must_reread = False
             try:
                 check_run(self.b, self.counters, self.clock() - self.started)
             except BudgetExhausted as e:
                 # A run-level budget ends the run (review #123). `attempts_sent` tells a caller whether this request
                 # already went out, i.e. whether a write may have committed before its response was lost.
-                raise _RunBudget(e.budget, attempts_sent=attempt) from e
+                raise _RunBudget(e.budget, attempts_sent=sent) from e
             r = self.tools.call(tool, args)
+            sent += 1
             self.counters = spend(self.counters, tool_calls=1)
             if self.current is not None:
                 self.calls_by_break[self.current] = self.calls_by_break.get(self.current, 0) + 1
@@ -121,9 +147,41 @@ class _Run:
                 raise _Halted
             if r.error_code != "RETRYABLE_UNAVAILABLE":
                 return r
+            if write and attempt < TOOL_RETRIES:
+                verdict, rr = self._reread_write(tool, args, sent=sent)
+                if verdict == COMMITTED and rr is not None:
+                    return committed_result(tool, rr)
+                must_reread = verdict != NOT_COMMITTED
             if attempt < TOOL_RETRIES:
                 self.sleep(min(2.0**attempt, 8.0))
         raise _Unavailable(tool)
+
+    def _reread_write(self, tool: str, args: dict[str, Any], *, sent: int) -> tuple[str, ToolResult | None]:
+        """One budgeted, traced re-read of a write's break; returns (verdict, re-read result)."""
+        ra = reread_args(args)
+        rr: ToolResult | None = None
+        if ra is not None:
+            try:  # the re-read is a tool call like any other: a run budget ends the run here (review #123)
+                check_run(self.b, self.counters, self.clock() - self.started)
+            except BudgetExhausted as e:
+                raise _RunBudget(e.budget, attempts_sent=sent) from e
+            rr = self.tools.call("get_break", ra)
+            self.counters = spend(self.counters, tool_calls=1)
+            if self.current is not None:
+                self.calls_by_break[self.current] = self.calls_by_break.get(self.current, 0) + 1
+        verdict = reread_verdict(args, rr)
+        self.trace.append(
+            {
+                "kind": "write_reread",
+                "tool": tool,
+                "break_id": self.current,
+                "status": rr.status if rr is not None else None,
+                "error_code": rr.error_code if rr is not None else None,
+                "verdict": verdict,
+                "committed": verdict == COMMITTED,
+            }
+        )
+        return verdict, rr
 
 
 def _report(

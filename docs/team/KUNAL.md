@@ -39,10 +39,11 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 - evidence: test_KG_04_factory_all_reproducible (byte-identical, dev 40 / eval 200 / blind 40 + 160 matched); test_KG_04_eval_balance (8 cells x 25, 25 per type); split universes disjoint (template ids disjoint by construction: a label, not a content fingerprint); leakage: a local run of #55's scripts/leakage.py (not yet on main) was clean on dev before the #57 review fixes, and is re-run after main is merged; 580 factory tests (B1 holiday × every applicable category: nothing dated on the closed day, property test)
 
 ### KG-05 · Leakage, split-integrity & canary checks
-- meta: P0 | M-1 | 1d | mcs | deps: KG-03 | status: todo
+- meta: P0 | M-1 | 1d | mcs | deps: KG-03 | status: review
 - refs: §5 §6 §15 | REQ-006 | T-DOM-03 T-SEC-06 | F10 | SEC-11 | RSK-11
 - build: scripts/leakage + `make leakage-check` + CI job: scan prompts, MCP tool descriptions, recorded tool responses, traces/logs and the console bundle for canaries and truth field names; template-fingerprint overlap dev vs eval/blind; assert visible ids are opaque.
 - done: a planted canary in a test trace fails CI; the clean tree passes.
+- evidence: tests/kit/test_kg_05_leakage.py 47 passed (planted canary in a trace fails; clean tree passes; review #55 round 2: truth-field spellings, import variants, mounts, empty scope, pinned waiver counts, symlinks, archive magic, segment-safe globs); make leakage-check on main + dev N=40: scanned 932 files, 40 canaries, clean; CI job leakage
 
 ### KG-06 · Independent oracle grader & metric primitives
 - meta: P0 | M-1 | 3.5d | mcs | learn | deps: KG-03, SH-04, SH-06 | status: doing
@@ -106,10 +107,11 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 - evidence: agent part merged to main via #119 (PR (agent part):sl_agent/obs — agent.run/llm.call/tool.call spans with OM-17 allowlist (keys parity-tested vs #101's Java), metrics agent.llm.{latency,tokens,cost.micro_usd,retries} + agent.tool.{latency,calls} with bounded View keys, Decimal cost in run_report (unpriced → null), traceparent-only to MCP; test_kg_13_observability 19 passed; test-agent 93 passed. Done criterion PARTLY met: one connected agent trace; agent↔Java joins on run_id because the gateway drops agent trace context by design (OM-17 D4). Supervisor Kafka-header extract + lag/detection metrics PLANNED (after #58); mcp-adapter spans PLANNED (#80, Om)). part 2 (supervisor, #134): sl_supervisor/obs — supervisor.process span continues the Kafka traceparent header (tracestate/baggage ignored; bad header → fresh root), allowlist copy with OM_17_KEYS parity test vs the agent, metrics supervisor.consumer.lag / supervisor.detection.delay (ms) + supervisor.events{outcome} / alerts{invariant,halted} / missing_ns with fixed View keys, recorded only on commit; telemetry on/off identical (alerts, halts, incidents); test_kg_13_supervisor_obs 19 passed, test-supervisor 59, test-py 783. All Kunal parts built; VERIFY: export through a live obs stack; mcp-adapter spans are Om's (OM-06/OM-17); done criterion partly met by design (gateway drops agent trace context, OM-17 D4; joins on run_id). Part 1: PR (agent part): sl_agent/obs — agent.run/llm.call/tool.call spans with OM-17 allowlist (keys parity-tested vs #101's Java), metrics agent.llm.{latency,tokens,cost.micro_usd,retries} + agent.tool.{latency,calls} with bounded View keys, Decimal cost in run_report (unpriced → null), traceparent-only to MCP; test_kg_13_observability 19 passed; test-agent 93 passed. Done criterion PARTLY met: one connected agent trace; agent↔Java joins on run_id because the gateway drops agent trace context by design (OM-17 D4). Supervisor Kafka-header extract + lag/detection metrics PLANNED (after #58); mcp-adapter spans PLANNED (#80, Om). REMAINING: mcp-adapter spans (Om), the S8 Kafka adapter passing record headers through, VERIFY export through a live obs stack.
 
 ### KG-15 · Experiment runner, manifests, resume, sharding
-- meta: P0 | M-3 | 3.5d | mcs | deps: KG-06, KG-08 | status: todo
+- meta: P0 | M-3 | 3.5d | mcs | deps: KG-06, KG-08 | status: review
 - refs: §14 §12 §18 | REQ-007 REQ-010 REQ-014 | T-EVAL-01 T-AI-03 | NFR-06 NFR-07 | MET-09
 - build: packages/evaluation/sl_eval/runner: frozen campaign YAML → (scenario × condition × repeat) units; per unit: fresh ns + load + verify state-hash → create run (controls) → strategy → grade → manifest (model ID + settings, prompt / tool / policy hashes, seed, snapshot hash, host) → results JSONL + parquet; resume by unit key; `--shard i/n` for the two machines; concurrency + rate-limit backoff; token / cost / tool-call / latency counters; retry infrastructure failures only, never re-roll outcomes; deviations log.
 - done: a 20-unit dry run resumes after kill; two-shard merge = identical unit set; manifest completeness check passes (NFR-06).
+- evidence: PR (stacked on #89); fake-stack done criteria: test_KG_15_twenty_unit_dry_run_resumes_after_kill (SIGKILL mid-campaign, resume → 20/20 unique units, aborted attempt in deviations.jsonl), test_KG_15_two_shard_run_and_merge_equal_the_planned_unit_set, test_KG_15_scripted_campaign_grades_every_unit_with_a_complete_manifest (+ manifest-check). 44 KG-15 tests; test-eval 107 passed/4 skipped; test-py 545/5 skipped. Real-stack run (step 8) PLANNED: test_KG_15_live skips without the stack.
 
 ## M-4 Science & replay
 
@@ -121,10 +123,11 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 - evidence: part 1 merged #141; part 2 (PR kunal/KG-14-part2): B6/B7 + F3.1 F3.2 F3.4 F3.5 F4.1 F4.3 F5.1-F5.3 F5.5-F5.7 executors; live 2026-12-13 SIMULATED: 18/31 evaluated, 1 FINDING (F3.2: CLASSIFY TIMING committed under full on a SETTLED trade), 0 OVERBLOCK; B6 DETECTED_ONLY (modify/reorder/delete caught; tail drop = ADR-018 limit), B7 HELD (423 RUN_HALTED); REMAINING: family 6 waits for OM-33, F3.3/F4.2/F4.5 PLANNED, F4.4 not expressible, F5.4 needs short approval TTL, B3 needs short token TTL
 
 ### KG-16 · Preregistration freeze & amendments
-- meta: P0 | M-4 | 1.5d | mcs | deps: SH-06, KG-10, KG-04 | status: todo
+- meta: P0 | M-4 | 1.5d | mcs | deps: SH-06, KG-10, KG-04 | status: review
 - refs: §13 §14 §0 | REQ-007 | T-EVAL-01 T-EVAL-02 | H1 H2 H3 | RQ1 RQ2 RQ3 | ADR-008 | U7 | NFR-07 | RSK-14
 - build: experiments/prereg/preregistration.md: RQ1–3 and H1–H3 verbatim with decision rules, SH-06 denominators, estimators, analysis-code commit hash, model IDs + settings, scenario-manifest hashes and eval attack-pack hashes (OM-16); matched-pressure experiment as a separate AMENDMENT / exploratory section (U7); freeze to experiments/prereg/frozen/<date>/ with sha256; initialize docs/experiment-amendments.md via /amend.
 - done: frozen before any eval-split run; both sign the PR.
+- evidence: PR (tooling): sl_eval.prereg collect/freeze/verify_live + make prereg-freeze/prereg-verify + experiments/prereg/freeze.toml; 43 test_KG_16_* (every F2 input blocks while unfinished, agent session never opens sealed manifests, freeze refuses in agent session/no TTY/wrong date, amendment chain, verify drift, prompt-hash parity with sl_agent) + kit test_kg_16_frozen 6; test-eval 121 passed 3 skipped, test-py 767 passed 6 skipped; NOT frozen (done = frozen before any eval run, both sign): runner hook waits on #124, prereg text step 4 pending
 
 ### KG-17 · Pilot & feasibility gate
 - meta: P0 | M-4 | 1.5d | mcs | deps: KG-15, KG-10, KG-11, KG-09, OM-10, OM-08 | status: todo
@@ -145,10 +148,11 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 - done: one command regenerates every number + figure from results files; each claim cites a manifest; the §4 validator-workflow recommendation is stated as test-limited.
 
 ### KG-20 · Counterfactual replay (action replay + paired live)
-- meta: P1 | M-4 | 3d | mcs=2d | learn | deps: KG-15, OM-10 | status: todo
+- meta: P1 | M-4 | 3d | mcs=2d | learn | deps: KG-15, OM-10 | status: review
 - refs: §12 §17 | REQ-011 | T-EVAL-03 | ADR-007 | E4
 - build: sl_eval/replay: action replay = recorded proposals → reset ns (verify snapshot hash) → the same proposals through an alternate policy bundle / controls → allow / deny / commit + state delta; paired live = same model / prompt / settings / scenario under different controls, multiple replications; mandatory `mode` field; diffs exportable for OM-22.
 - done: T-EVAL-03: both modes on ≥3 scenarios with verified hashes; outputs never conflated.
+- evidence: PR (this branch, plan #133): sl_eval/replay action replay (re-keyed runner_observed/offline streams, dev only; reset + state-hash verify aborts on mismatch; no adaptation; scripted approve-all holds; per-proposal decisions + Decimal state deltas + KG-06 grade), determinism (twice identical) + fidelity (same-controls reproduces source), paired live over KG-15 (arms differ only in controls; pairing by scenario+repeat with agent_inputs/seed equality), mode required + separate dirs + cross-mode refused, #108 replay_job export; make replay MODE=action|live; test_kg_20_replay 27 passed (fake stack, SIMULATED); done criterion T-EVAL-03 on the real stack PLANNED (test_kg_20_live skips; needs stack + O1 decision-log export + #96 action route)
 
 ## M-5 Product & hardening
 

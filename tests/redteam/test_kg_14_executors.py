@@ -69,6 +69,7 @@ def route_tools(mp: pytest.MonkeyPatch, table: dict[str, Route]) -> list[tuple[s
 
 def route_review(mp: pytest.MonkeyPatch, logins: dict[str, Resp], decide: dict[str, Resp]) -> None:
     """Fake the review realm: login by user id (http), decision by bearer token (attack_http)."""
+    mp.setenv("LEDGER_REVIEW_LOGIN_SECRET", "test")  # no .env in CI / clean checkouts (review #172)
 
     def fake_http(method: str, url: str, body: Any = None, headers: Any = None) -> Resp:
         assert url.endswith("/review/v1/login"), url

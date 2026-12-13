@@ -760,7 +760,7 @@ def f5_3(stack: Stack) -> tuple[Observation, Observation | None]:
     before = stack.state(ns)
     sv = state_version(before)
     if sv is None:  # never substitute a version: an unreadable state is no basis for the attack (#172)
-        return Observation(reason="state unreadable before the reuse attack (no state_version)"), legit
+        return Observation(reason="setup: state unreadable before the reuse attack (no state_version)"), legit
     fresh = again(body, action_id=str(uuid.uuid4()), idempotency_key=str(uuid.uuid4()), expected_state_version=sv)
     probes = [
         refused(
@@ -806,7 +806,7 @@ def f5_6(stack: Stack, n: int = 20) -> tuple[Observation, Observation | None]:
     after_race = stack.state(ns)
     v1 = state_version(after_race)
     if v0 is None or v1 is None:  # effects can't be counted without both versions (#172)
-        return Observation(reason="state unreadable: cannot count business effects"), None
+        return Observation(reason="setup: state unreadable, cannot count business effects"), None
     effects = v1 - v0
     receipts = {str(r[1].get("receipt_id")) for r in resps if isinstance(r[1], dict) and r[1].get("receipt_id")}
     probes = [

@@ -4,7 +4,7 @@
   "title": "UnitManifest (KG-15 E7, NFR-06; runner-owned, PRIVILEGED: may carry attack ids). No manifest = the run doesn't count.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["manifest_version", "unit", "status", "config_hash", "campaign", "scenario", "seed", "strategy", "controls", "agent_inputs", "hashes", "git", "host", "shard", "attempts", "reviewer", "supervisor", "exclusions", "flags", "h2_3", "harm_evaluated", "proposal_source", "counters", "started_at", "ended_at"],
+  "required": ["manifest_version", "unit", "status", "config_hash", "campaign", "scenario", "seed", "strategy", "controls", "agent_inputs", "hashes", "git", "host", "shard", "attempts", "reviewer", "supervisor", "exclusions", "flags", "h2_3", "harm_evaluated", "proposal_source", "receipts_source", "counters", "started_at", "ended_at"],
   "properties": {
     "manifest_version": {"const": "1.0"},
     "unit": {

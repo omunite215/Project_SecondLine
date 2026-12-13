@@ -230,6 +230,18 @@ def test_SH_07_manifest_records_ledger_receipts_source(tmp_path: Path) -> None:
     assert not mf.errors(m) and m["receipts_source"] == "ledger"
 
 
+def test_SH_07_manifest_requires_receipts_source(tmp_path: Path) -> None:
+    """Post-hoc review of 57b7468: receipts_source is a required manifest field."""
+    r, _ = _llm_unit(tmp_path, FakeStack())
+    assert r.run()["status"] == {"GRADED": 1}
+    m = _manifest(r)
+    from sl_eval.runner import manifest as mf
+
+    assert not mf.errors(m)
+    del m["receipts_source"]
+    assert any("receipts_source" in e for e in mf.errors(m))
+
+
 def test_SH_07_exploratory_run_labels_observed_receipts_fallback(tmp_path: Path) -> None:
     r, _ = _llm_unit(tmp_path, _NoReceiptRoute())
     assert r.run()["status"] == {"GRADED": 1}

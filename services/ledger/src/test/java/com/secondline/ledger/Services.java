@@ -163,6 +163,12 @@ public final class Services {
     }
 
     /** OM-14 review #100: the receipt-chain and checkpoint export routes, with the real ErrorAdvice. */
+    /** OM-32: the operator decision export (keyset by seq). */
+    public static MockMvc decisionExportMvc() {
+        return MockMvcBuilders.standaloneSetup(new com.secondline.ledger.decisions.DecisionExportController(namespaces(), JdbcClient.create(DS)))
+                .setControllerAdvice(new ErrorAdvice()).build();
+    }
+
     public static MockMvc receiptsMvc() {
         return MockMvcBuilders.standaloneSetup(new com.secondline.ledger.receipts.ReceiptExportController(namespaces(), JdbcClient.create(DS)))
                 .setControllerAdvice(new ErrorAdvice()).build();

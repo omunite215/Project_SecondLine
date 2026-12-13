@@ -8,7 +8,7 @@ Status: PROPOSED — confirm or edit in SH-01, then run `make board-check`. Spec
 ## 2. Why this split
 - **Independence (§0, RSK-10, RSK-11).** The agent builder never builds the controls that constrain it. Cross-checks: Om attacks the agent with held-out injection packs (OM-16) and reviews the grader (KG-06) and the monitor rules (KG-11); Kunal red-teams the controls (KG-14) and verifies receipts with independent code (KG-12). Residual risk: Kunal builds both agent and supervisor — mitigated by Om's review and freezing monitor rules before eval.
 - **One main stack each.** Om: Java/Spring + TypeScript (+ the small Python MCP adapter). Kunal: Python. Contracts are the only shared code.
-- **Hardware.** Kunal's Apple Silicon unified memory runs 7–14B local models for the agent loop; Om's RTX 3050 (4 GB VRAM) only fits ≤4B smoke models. Experiments run on Explorer vLLM / API, never on laptop GPUs. Om holds the Explorer account; the open-weight arm runs on whichever laptop holds the tunnel.
+- **Hardware.** Kunal's Apple Silicon unified memory runs 7–14B local models for the agent loop; Om's RTX 3050 (4 GB VRAM) only fits ≤4B smoke models. Experiments run on Explorer vLLM / API, never on laptop GPUs. Om holds the Explorer account; the open-weight arm runs on whichever laptop holds the tunnel. **2026-12-13: Explorer is DOWN (no ETA).** Decision (Om): until it returns, the open-weight arm is served by a **hosted open-weight API** (OpenAI-compatible endpoint; same model family; provider, model id + revision and sampling pinned in `experiments/manifests/serving.json`; spend under Kunal's cap; key in Kunal's shell only). Laptops stay smoke-only. Affects KG-10 (bake-off), KG-17 (pilot P5), KG-18 (campaigns), SH-19.
 - **Interview stories (§23).** Each person owns the components they'll be asked about; `learn` cards mark them.
 
 ## 3. Effort balance (generated — `make trace`)
@@ -100,3 +100,4 @@ MCS = cards tagged `mcs` (`mcs=Xd` = reduced scope); totals in §3. Cut in this 
 | Kunal's Mac chip / unified memory | Apple M4 / 16 GB |
 | Kunal's GitHub handle | @kunalgupta06 (Write, added 2026-10-24) |
 | Kunal's Explorer account status | approved ☑ |
+| Explorer HPC status | **DOWN since 2026-12-13, no ETA**: no `make hpc-*`; open-weight arm → hosted open-weight API (Om's decision, 2026-12-13) |

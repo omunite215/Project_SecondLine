@@ -66,6 +66,7 @@ The driver owns the outcome and schedules the session; the other person contribu
 - refs: §7 §22 §6 | U2 | RSK-04 RSK-13 | NFR-11
 - build: Om: ed25519 key via ssh-copy-id, ~/.ssh/config alias `explorer` with ControlMaster (docs/setup/EXPLORER-HPC.md); `make hpc-check` green from inside Claude Code with no prompt; scratch + log dirs; first `make hpc-up` with Kunal's filled infra/hpc/vllm.sbatch on a small model; tunnel + health. Kunal: file the Research Computing Access Request (sponsor: the instructor) and record its status; until approved, Om runs hpc-up/tunnel for KG-10, KG-17 and KG-18. No model training — Explorer only serves inference.
 - done: hpc-check and hpc-health pass through the tunnel; no credential ever typed into Claude; Kunal's account status recorded in PLAN.md §10.
+- notes: BLOCKED 2026-12-13: Explorer is down (no ETA). The open-weight arm moves to a hosted open-weight API until it returns (Om's decision, PLAN.md §10); this card resumes when the cluster is back.
 
 ## M-3 Audit
 

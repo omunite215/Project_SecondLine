@@ -8,6 +8,7 @@ import java.util.UUID;
  * breakId / actionType (OM-10) are set only when the body carried contract-shaped values, else null (omitted).
  * actionDigest (OM-14, ADR-011) only for an action whose body passed its input schema: with it, the ledger issues the
  * DENY receipt of a gateway denial. requestId (OM-17, SH-06 decision h) joins the entry to the call's on-path sample.
+ * proposedAction (OM-32, KG-20 R2): that same schema-valid body without agent_explanation, the stream a replay re-sends.
  */
 public record DecisionLogEntry(
         UUID decisionId,
@@ -22,5 +23,6 @@ public record DecisionLogEntry(
         String controls,
         String policyBundleHash,
         String actionDigest,
+        com.fasterxml.jackson.databind.JsonNode proposedAction,
         String stage,
         Instant at) {}

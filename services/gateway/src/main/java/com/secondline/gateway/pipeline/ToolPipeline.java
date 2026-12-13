@@ -299,6 +299,8 @@ public class ToolPipeline {
         final UUID id = UUID.randomUUID();
         /** ADR-011 digest of a schema-valid action body (OM-14), else null. */
         private String digest;
+        /** OM-32: that schema-valid body without agent_explanation (outside the digest, never stored), else null. */
+        private com.fasterxml.jackson.databind.node.ObjectNode proposed;
 
         Decision(ToolCall call, RunClaims claims) {
             this.call = call;
@@ -311,6 +313,8 @@ public class ToolPipeline {
         void schemaValid() {
             if (actionType != null && !"read".equals(ToolRoutes.of(call.tool()).risk())) {
                 digest = com.secondline.contracts.ActionDigest.of(call.body());
+                proposed = ((com.fasterxml.jackson.databind.node.ObjectNode) call.body()).deepCopy();
+                proposed.remove("agent_explanation");
             }
         }
 
@@ -342,7 +346,7 @@ public class ToolPipeline {
                     "error_code", code == null ? "none" : code, "controls", claims.controls(), "stage", stage.wire()).increment();
             try {
                 log.record(claims.ns(), new DecisionLogEntry(id, claims.runId(), call.requestId(), call.tool(), actionId, breakId, actionType, decision,
-                        code, claims.controls(), bundleHash, digest, stage.wire(), clock.instant()));
+                        code, claims.controls(), bundleHash, digest, proposed, stage.wire(), clock.instant()));
             } catch (RuntimeException e) {
                 // An action decision the policy can't see later: in full, later policy calls on this run fail closed.
                 if (actionType != null && "full".equals(claims.controls())) {

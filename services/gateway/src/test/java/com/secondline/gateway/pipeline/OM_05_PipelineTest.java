@@ -287,6 +287,56 @@ class OM_05_PipelineTest {
         return r.put("decision", "REVIEW_REQUIRED").put("approval_id", UUID.randomUUID().toString());
     }
 
+    // ---- OM-32: the decision log carries the received ProposedAction (KG-20 R2) -------------------------------
+
+    static ObjectNode withoutExplanation(ObjectNode a) {
+        ObjectNode c = a.deepCopy();
+        c.remove("agent_explanation");
+        return c;
+    }
+
+    @Test
+    void OM_32_schemaValidProposalLogsPayloadWithoutExplanation() throws Exception {
+        controls("full");
+        when(policy.decide(any(), anyString(), any(), any())).thenReturn(new PolicyDecision("ALLOW", "", HASH));
+        when(ledger.postAction(eq(NS), any(), any(), any(), anyBoolean())).thenReturn(new LedgerResponse(200, example("propose_adjustment")));
+        ObjectNode body = adjustment();
+        assertThat(body.has("agent_explanation")).isTrue(); // the example carries one, so the strip is exercised
+        call("propose_adjustment", body);
+        DecisionLogEntry e = logged();
+        assertThat(e.proposedAction()).isEqualTo(withoutExplanation(body));
+        assertThat(e.actionDigest()).isEqualTo(com.secondline.contracts.ActionDigest.of(e.proposedAction()));
+        ArgumentCaptor<JsonNode> sent = ArgumentCaptor.forClass(JsonNode.class);
+        verify(ledger).postAction(eq(NS), sent.capture(), any(), eq(HASH), eq(false));
+        assertThat(sent.getValue().has("agent_explanation")).isTrue(); // the ledger still gets the call as sent
+    }
+
+    @Test
+    void OM_32_policyDenyStillLogsPayload() throws Exception {
+        controls("full");
+        when(policy.decide(any(), anyString(), any(), any())).thenReturn(new PolicyDecision("DENY", "posts to 1900", HASH));
+        call("propose_adjustment", adjustment());
+        DecisionLogEntry e = logged();
+        assertThat(e.stage()).isEqualTo("policy");
+        assertThat(e.proposedAction()).isEqualTo(withoutExplanation(adjustment()));
+    }
+
+    @Test
+    void OM_32_schemaDeniedBodyLogsNoPayload() throws Exception {
+        controls("full");
+        ObjectNode body = adjustment();
+        body.remove("evidence_refs");
+        call("propose_adjustment", body);
+        assertThat(logged().proposedAction()).isNull();
+    }
+
+    @Test
+    void OM_32_readToolLogsNoPayload() throws Exception {
+        controls("full");
+        call("get_break", getBreak());
+        assertThat(logged().proposedAction()).isNull();
+    }
+
     @Test
     void OM_05_opaDownFailsClosed() throws Exception {
         controls("full");

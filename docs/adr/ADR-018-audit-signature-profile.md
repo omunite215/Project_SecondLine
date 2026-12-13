@@ -21,6 +21,7 @@ The verifier must report the A3 and A4 residue as a limitation, never as "verifi
 3. **HMAC-SHA256 with a shared secret.** Simplest, but any verifier that holds the key can also forge. It isn't independent verification, so it fails SEC-09.
 
 ## Decision (proposed)
+Superseded where Addendum A differs (chain scope, key format, env var).
 - **What gets signed:**
   - **Checkpoints, always.** One every 50 receipts per chain, and one at run end.
   - Per-receipt `signature` stays optional, off by default (ADR-012 "as time allows").
@@ -78,8 +79,9 @@ These are Claude's defaults where this ADR and the OM-14 card left room; Om and 
   - A gateway denial (`stage` ≠ `ledger`) is written with its decision-log row, in that transaction, when the entry
     carries `action_digest`. A `stage=ledger` log row adds nothing: the executor already wrote it, or the code is in
     NO_RECEIPT.
-  - KG-12 cross-check: a decision-log DENY with `action_digest` and `error_code` ∉ NO_RECEIPT has a DENY receipt for
-    its `action_id`, except a ledger refusal whose best-effort write was lost (AUDIT line).
+  - KG-12 cross-check (**PLANNED, needs OM-32**; KG-12 card NOT MET for it): a decision-log DENY with `action_digest`
+    and `error_code` ∉ NO_RECEIPT has a DENY receipt for its `action_id`, except a ledger refusal whose best-effort
+    write was lost (AUDIT line). Until it is built, a missing DENY receipt is undetected.
 - **Checkpoint vectors and verdicts** (SH-08 part 2, `signatures.json`): `ok`, `MALFORMED`, `UNKNOWN_KEY`,
   `BAD_SIGNATURE`, `HASH_MISMATCH`, `LINK_BROKEN`, `CHECKPOINT_MISMATCH`, `TRUNCATED`. Receipts after the last
   checkpoint are `ok` with the limitation "not anchored", never "verified".
@@ -96,10 +98,15 @@ These are Claude's defaults where this ADR and the OM-14 card left room; Om and 
   - *Not every denial gets a receipt.* PERMISSION_DENIED, RETRYABLE_UNAVAILABLE, raw DB errors (deadlock and
     serialization failures) and gateway `stage=ledger` denials (ledger unreachable, outcome unknown) have only their
     decision-log row. A ledger refusal's receipt is best effort, in its own transaction: losing one is an AUDIT log line,
-    not yet a durable per-run flag. KG-12's decision-log cross-check is the backstop.
-  - *Key windows are contracted, not enforced.* The list carries `not_before`/`not_after` (review #100), but there is no
-    `EXPIRED` verdict and no expired vector yet (KG-12).
-    The reference verifier doesn't compare `chain_scope` with the run it is given; anchors are found by path.
+    not yet a durable per-run flag. KG-12's decision-log cross-check (PLANNED; needs OM-32) will be the backstop; until
+    then a missing DENY receipt is undetected.
+  - *Key windows: enforced by the Python verifier only.* The list carries `not_before`/`not_after` (review #100). The
+    Python verifier (KG-12, #135) enforces the window against `issued_at` and refuses with detail `KEY_NOT_VALID_AT`
+    under the SH-08 verdict set (no new verdict name); the Java reference verifier doesn't.
+  - *Run binding: Python verifier only.* KG-12 binds an export to one run with `--run-id` (its claim says so when that's
+    missing) and reads anchors as `<dir>/<run_id>/<count>.json`, reporting a dropped anchored checkpoint as `TRUNCATED`
+    detail `ANCHOR_NOT_IN_EXPORT`. The Java reference verifier doesn't compare `chain_scope` with the run it is given;
+    it finds anchors by path.
   - *Keys.* A published test key is refused by its public key, not only by a `-test-` kid. A JWK whose `x` doesn't match
     its `d` is refused. `ledger.receipts.allow-test-key` can still be bound from the environment: compose never sets it,
     and only tests do. `KeyGen` writes the private JWK `0644` inside a `0700` `secrets/` directory so that the container
@@ -107,3 +114,5 @@ These are Claude's defaults where this ADR and the OM-14 card left room; Om and 
   - *Anchors.* Files are created, never overwritten (`CREATE_NEW`). A failed write is a log ERROR and is not retried.
     The directory is writable by the ledger container until the files are committed to git (A4). Recording the anchor
     sha256 in the run manifest is PLANNED (KG-15).
+  - *As built (anchor check):* KG-12 compares each checkpoint byte for byte with its anchor file. The claim holds only if
+    those anchor files were git-committed before verifying; the Decision's "sha256 in the run manifest" is not built.

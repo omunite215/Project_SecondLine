@@ -1,5 +1,5 @@
 # Handoff: Om → Kunal · contracts 2.21.0 → 2.22.0 (OM-32) (2026-12-13)
-OM-32 decision-log export for replay · §12 §9 · REQ-010 · T-EVAL-03 · ADR-007 · answers KG-20 O1 (#133) and KG-15 O1 · PR #<n>
+OM-32 decision-log export for replay · §12 §9 · REQ-010 · T-EVAL-03 · ADR-007 · answers KG-20 O1 (#133) and KG-15 O1 · PR #187
 
 ## What changed
 - `runs/decision_log_entry` gains two optional fields:

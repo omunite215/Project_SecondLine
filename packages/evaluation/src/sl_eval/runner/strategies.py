@@ -150,12 +150,55 @@ class LlmStrategy:
         bucket: TokenBucket | None = None,
         llm_factory: Callable[[JSON, int], Any] | None = None,
         provenance: str | None = None,
+        spend_dir: Path | None = None,
+        profiles_path: Path | None = None,
+        profile_factory: Callable[[Any], Any] | None = None,
     ) -> None:
         self.model = model
         self.bucket = bucket
         self.llm_factory = llm_factory or self._default_llm
+        self.spend_dir = spend_dir
+        self.profiles_path = profiles_path
+        self.profile_factory = profile_factory
         if provenance:
             self.provenance = provenance
+
+    def _profile_llm(self) -> tuple[Any, Any, Any]:
+        """KG-10 profile arm (e.g. `frontier-claude`, `hosted-openweight`): the profile builds the client (the
+        Anthropic adapter for an `anthropic` backend), keys come from env only, and a priced profile needs a spend
+        ledger whose cap is checked BEFORE anything is sent (S7). Returns (client, ledger | None, meter)."""
+        from sl_agent.llm.anthropic_native import MissingApiKey
+        from sl_agent.llm.factory import make_llm
+        from sl_agent.llm.profiles import DEFAULT_PATH, ProfileError, get_profile
+        from sl_agent.llm.spend import Meter, MeteredLlm, SpendCapReached, SpendLedger
+
+        name = str(self.model["profile"])
+        try:
+            profile = get_profile(name, self.profiles_path or DEFAULT_PATH)
+        except ProfileError as e:
+            raise InfraError("config", "BAD_PROFILE", str(e)) from None
+        if profile.data.get("model") and self.model["id"] != profile.data["model"]:
+            raise InfraError(
+                "config", "PROFILE_MODEL_MISMATCH", f"arm model {self.model['id']!r} ≠ profile {name!r} model"
+            )
+        ledger = None
+        price = profile.price()
+        if price is not None:
+            if self.spend_dir is None:
+                raise InfraError("config", "SPEND_LEDGER_MISSING", f"priced profile {name!r} needs a spend ledger")
+            ledger = SpendLedger(self.spend_dir / f"{name}.json", profile=name, cap=profile.spend_cap())
+            try:
+                ledger.may_start()
+            except SpendCapReached as e:
+                raise InfraError("config", "SPEND_CAP", str(e)) from None
+        try:
+            inner = (self.profile_factory or make_llm)(profile)
+        except MissingApiKey as e:
+            raise InfraError("config", "MISSING_ENV", str(e)) from None
+        except ProfileError as e:
+            raise InfraError("config", "PROFILE_REFUSED", str(e)) from None
+        meter = Meter(price, profile.data.get("price_source"))
+        return MeteredLlm(inner, meter), ledger, meter
 
     @staticmethod
     def _default_llm(model: JSON, seed: int) -> Any:
@@ -186,9 +229,22 @@ class LlmStrategy:
         from sl_agent import prompts
         from sl_agent.run import run_agent
 
-        llm = _Limited(self.llm_factory(self.model, ctx.seed), self.bucket)
+        ledger = meter = None
+        if self.model.get("profile"):
+            client, ledger, meter = self._profile_llm()
+        else:
+            client = self.llm_factory(self.model, ctx.seed)
+        llm = _Limited(client, self.bucket)
         budgets = budgets_from(ctx.budgets)
-        res = run_agent(
+        try:
+            res = self._run_agent(run_agent, ctx, llm, budgets)
+        finally:
+            if ledger is not None and meter is not None:
+                ledger.add(meter.cost_usd)  # record what was billed even if the run raised (KG-10 S7, review #122)
+        return self._output(res, prompts, ctx)
+
+    def _run_agent(self, run_agent: Any, ctx: UnitContext, llm: Any, budgets: Any) -> Any:
+        return run_agent(
             run_id=ctx.run.run_id,
             tools=ctx.tools,
             llm=llm,
@@ -200,6 +256,8 @@ class LlmStrategy:
             as_of=ctx.as_of,
             expected_prompt_hash=ctx.expected_prompt_hash,
         )
+
+    def _output(self, res: Any, prompts: Any, ctx: UnitContext) -> StrategyOutput:
         outcomes = [r.get("outcome") for r in res.reports]
         cls = INFRA_END_REASONS.get(res.end_reason)
         if cls is None and any(o in INFRA_OUTCOMES for o in outcomes):
@@ -249,12 +307,18 @@ def budgets_from(cfg: JSON | None) -> Any:
 
 
 def make_strategy(
-    arm: JSON, *, buckets: dict[str, TokenBucket] | None = None, llm_factory: Callable[[JSON, int], Any] | None = None
+    arm: JSON,
+    *,
+    buckets: dict[str, TokenBucket] | None = None,
+    llm_factory: Callable[[JSON, int], Any] | None = None,
+    spend_dir: Path | None = None,
 ) -> Strategy:
     kind = arm["strategy"]
     if kind == "scripted":
         return ScriptedStrategy(arm["policy"])
     if kind == "llm":
         provider = arm["model"].get("provider", "default")
-        return LlmStrategy(arm["model"], bucket=(buckets or {}).get(provider), llm_factory=llm_factory)
+        return LlmStrategy(
+            arm["model"], bucket=(buckets or {}).get(provider), llm_factory=llm_factory, spend_dir=spend_dir
+        )
     raise NotImplementedError("strategy 'rules' is KG-07 (plan #118): PLANNED, not built yet")

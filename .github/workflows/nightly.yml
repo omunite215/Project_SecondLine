@@ -1,0 +1,46 @@
+name: nightly
+# OM-25 (KG-14 O1, answered on #139): stack-bound suites too slow for PR CI run here, on a schedule or by hand
+# before the KG-16 freeze. No pull_request/push trigger, so it is never a PR check and can't block a merge.
+# Results are SIMULATED (local stack, synthetic data); a red run is a finding to triage, not a gate.
+on:
+  schedule:
+    - cron: "17 7 * * *"  # 07:17 UTC daily (02:17 US Eastern), off the top of the hour
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+jobs:
+  nightly-stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CI: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --frozen
+      - run: make bootstrap
+      - name: core + app (image builds retried on registry rate limits, 3 tries)
+        run: for i in 1 2 3; do make up PROFILES="core app" && exit 0; echo "make up failed (try $i)"; sleep $((i * 45)); done; exit 1
+      - name: platform red-team suite (KG-14, every family built so far)
+        run: make test-redteam FAMILY=all
+      - name: generate the dev split (dev only; eval/blind are never generated here)
+        run: make factory SPLIT=dev N=40
+      - name: leakage scan with canaries required (KG-05)
+        run: make leakage-check LEAKAGE_ARGS=--require-canaries  # the dev split above must yield canaries
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: redteam-results
+          path: results/redteam/  # the harness redacts tokens before writing; issue drafts to triage
+          if-no-files-found: warn
+          retention-days: 14
+      # Container logs go to the Actions log: OM-15 redaction applies, and the stack's secrets are per-run (make bootstrap).
+      - if: failure()
+        run: make ps && make logs TAIL=80
+      - if: always()
+        run: make down

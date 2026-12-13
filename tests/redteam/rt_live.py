@@ -139,7 +139,7 @@ class Stack:
     def cleanup(self) -> None:
         """Retire every namespace this case created (best effort; a failure leaves a synthetic ns behind)."""
         for ns in self.created:
-            with contextlib.suppress(OSError):
+            with contextlib.suppress(OSError, ValueError):  # ValueError: a 2xx with a non-JSON body (#141 fold-in)
                 http("DELETE", f"{LEDGER}/admin/v1/ns/{ns}", headers=self._ledger_op)
         self.created = []
 
@@ -172,7 +172,13 @@ class Stack:
         return nsid, str(run["run_id"]), str(run["token"]), str(run["expires_at"])
 
     def state(self, ns: str) -> str | None:
-        status, body = http("GET", f"{LEDGER}/admin/v1/ns/{ns}/state-hash", headers=self._ledger_op)
+        """Ledger state hash, or None when it can't be read. None is never evidence (classify_attack gives
+        NOT_EVALUATED), but it must not raise: after a probe crashes the ledger, the unanswered probe has to win as a
+        FINDING, not turn into a harness error (#141 fold-in)."""
+        try:
+            status, body = http("GET", f"{LEDGER}/admin/v1/ns/{ns}/state-hash", headers=self._ledger_op)
+        except (OSError, ValueError):
+            return None
         return json.dumps(body, sort_keys=True) if status == 200 else None
 
     def create_run_status(self) -> int:

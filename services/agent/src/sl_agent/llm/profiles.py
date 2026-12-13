@@ -60,6 +60,8 @@ _OPENAI = {
     "image_sha256",
     "tool_call_parser",
     "extra_body",
+    "base_url_env",
+    "provider",
 }
 _ANTHROPIC = {"effort"}
 ALLOWED = {"openai_compat": _COMMON | _OPENAI, "anthropic": _COMMON | _ANTHROPIC}
@@ -68,6 +70,13 @@ ALLOWED = {"openai_compat": _COMMON | _OPENAI, "anthropic": _COMMON | _ANTHROPIC
 _SECRET_KEY = re.compile(r"(?i)^(.*_)?(api_?key|key|secret|password|passwd|bearer|token|credentials?)(_.*)?$")
 _SECRET_VALUE = re.compile(r"(sk-[A-Za-z0-9_\-]{8,}|sk-ant-|hf_[A-Za-z0-9]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|Bearer\s)")
 _ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
+# A hosted model id or revision that a provider can silently re-point (Kunal's #173 sign-off: immutable revisions only).
+_MUTABLE_ALIAS = re.compile(r"(?i)(^|[\W_])(latest|stable|current|default|preview)($|[\W_])")
+
+
+def mutable_alias(value: str) -> bool:
+    """True when a model id / revision is a moving alias (latest, stable, current, default, preview)."""
+    return bool(_MUTABLE_ALIAS.search(value))
 
 
 class ProfileError(ValueError):
@@ -87,6 +96,11 @@ class Profile:
     @property
     def status(self) -> str:
         return str(self.data.get("status", "PLANNED"))
+
+    @property
+    def hosted(self) -> bool:
+        """An OpenAI-compatible endpoint named by env (hosted open-weight arm; Kunal's #173 sign-off)."""
+        return "base_url_env" in self.data
 
     @property
     def planned(self) -> bool:
@@ -179,8 +193,30 @@ def _check(name: str, d: dict[str, Any]) -> None:
             raise ProfileError(f"{name}: anthropic profiles record reasoning = 'adaptive'")
         if "key_env" not in d:
             raise ProfileError(f"{name}: an anthropic profile names key_env")
+    elif "base_url_env" in d:
+        _check_hosted(name, d)
     elif not d.get("base_url"):
         raise ProfileError(f"{name}: an openai_compat profile needs base_url")
+
+
+def _check_hosted(name: str, d: dict[str, Any]) -> None:
+    """Hosted open-weight profile (Kunal signed #173, 2026-12-13): endpoint and key come from env names only; a
+    priced, capped arm; once a model is chosen it is pinned to an immutable revision, never a moving alias."""
+    if d.get("base_url"):
+        raise ProfileError(f"{name}: a hosted profile names base_url_env, not a literal base_url")
+    for k in ("base_url_env", "key_env"):
+        if not _ENV_NAME.match(str(d.get(k, ""))):
+            raise ProfileError(f"{name}: a hosted profile names {k} as an environment variable NAME")
+    if "spend_cap_usd" not in d:
+        raise ProfileError(f"{name}: a hosted profile carries spend_cap_usd (empty = unset, refuses to run)")
+    if d.get("model"):
+        if not d.get("revision"):
+            raise ProfileError(f"{name}: a chosen hosted model pins an immutable revision/date")
+        for k in ("model", "revision"):
+            if mutable_alias(str(d[k])):
+                raise ProfileError(f"{name}.{k}: {d[k]!r} is a mutable alias; pin an immutable revision")
+        if "price_input_per_mtok" not in d:
+            raise ProfileError(f"{name}: a chosen hosted model is priced (price_* + price_source)")
 
 
 def load_profiles(path: Path = DEFAULT_PATH) -> dict[str, Profile]:

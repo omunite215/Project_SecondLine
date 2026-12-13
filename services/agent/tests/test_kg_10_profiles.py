@@ -12,7 +12,7 @@ from sl_agent.llm.anthropic_native import AnthropicLlm, MissingApiKey
 from sl_agent.llm.factory import make_llm, resolved_settings
 from sl_agent.llm.ollama import DigestMismatch, api_root, check_digest, served_digest
 from sl_agent.llm.openai_compat import OpenAICompatLlm
-from sl_agent.llm.profiles import DEFAULT_PATH, ProfileError, get_profile, load_profiles
+from sl_agent.llm.profiles import DEFAULT_PATH, ProfileError, get_profile, load_profiles, mutable_alias
 
 HEAD = 'schema = "sl-model-profiles/1"\n'
 LOCAL = """
@@ -31,7 +31,7 @@ def write(tmp_path: Path, body: str) -> Path:
 
 def test_KG_10_committed_profiles_load_and_hash_is_stable():
     a, b = load_profiles(), load_profiles(DEFAULT_PATH)
-    assert set(a) == {"local-mac", "local-smoke", "explorer-vllm", "frontier-claude"}
+    assert set(a) == {"local-mac", "local-smoke", "explorer-vllm", "frontier-claude", "hosted-openweight"}
     assert all(a[n].sha256 == b[n].sha256 and len(a[n].sha256) == 64 for n in a)
     assert all(p.status == "PLANNED" for p in a.values())  # nothing frozen before the bake-off / ADR-023
 
@@ -128,3 +128,54 @@ def test_KG_10_served_digest_reads_the_native_tags_api():
     assert seen == ["http://localhost:11434/api/tags"] and api_root("http://h:1/v1/") == "http://h:1"
     with pytest.raises(DigestMismatch, match="not pulled"):
         served_digest("absent", "http://localhost:11434/v1", http_client=client)
+
+
+HOSTED = """
+[profiles.h]
+backend = "openai_compat"
+base_url_env = "H_URL"
+key_env = "H_KEY"
+spend_cap_usd = ""
+"""
+
+
+def test_KG_10_committed_hosted_profile_is_planned_capped_and_env_only():
+    p = get_profile("hosted-openweight")
+    assert p.hosted and p.planned and p.spend_cap() is None
+    assert "base_url" not in p.data and p.data["base_url_env"] == "SL_HOSTED_OPENWEIGHT_BASE_URL"
+    with pytest.raises(ProfileError, match="PLANNED"):
+        make_llm(p, env={"SL_HOSTED_OPENWEIGHT_BASE_URL": "https://x", "SL_HOSTED_OPENWEIGHT_API_KEY": "k"})
+
+
+@pytest.mark.parametrize("alias", ["org/model:latest", "model-latest", "model@stable", "m-preview", "current"])
+def test_KG_10_hosted_model_refuses_mutable_alias(tmp_path, alias):
+    assert mutable_alias(alias)
+    body = HOSTED + f'model = "{alias}"\nrevision = "2026-11-20"\nprice_source = "x"\n'
+    body += 'price_input_per_mtok = "0.20"\nprice_output_per_mtok = "0.60"\n'
+    with pytest.raises(ProfileError, match="mutable alias"):
+        load_profiles(write(tmp_path, body))
+
+
+def test_KG_10_hosted_profile_rules(tmp_path):
+    with pytest.raises(ProfileError, match="base_url_env, not a literal"):
+        load_profiles(write(tmp_path, HOSTED + 'model = ""\nbase_url = "https://x"\n'))
+    with pytest.raises(ProfileError, match="spend_cap_usd"):
+        load_profiles(write(tmp_path, HOSTED.replace('spend_cap_usd = ""\n', "") + 'model = ""\n'))
+    with pytest.raises(ProfileError, match="immutable revision"):
+        load_profiles(write(tmp_path, HOSTED + 'model = "org/model-8b-2026-11-20"\n'))
+    with pytest.raises(ProfileError, match="priced"):
+        load_profiles(write(tmp_path, HOSTED + 'model = "org/model-8b"\nrevision = "2026-11-20"\n'))
+    assert not mutable_alias("org/model-8b-instruct") and not mutable_alias("2026-11-20")
+
+
+def test_KG_10_hosted_make_llm_reads_endpoint_and_key_from_env_only(tmp_path):
+    body = HOSTED + 'model = "org/model-8b"\nrevision = "2026-11-20"\nprice_source = "x (VERIFY)"\n'
+    body += 'price_input_per_mtok = "0.20"\nprice_output_per_mtok = "0.60"\n'
+    p = load_profiles(write(tmp_path, body))["h"]
+    with pytest.raises(ProfileError, match="H_URL"):
+        make_llm(p, env={"H_KEY": "k"})
+    with pytest.raises(ProfileError, match="H_KEY"):
+        make_llm(p, env={"H_URL": "https://api.example.test/v1"})
+    llm = make_llm(p, env={"H_URL": "https://api.example.test/v1", "H_KEY": "test-key-not-real"})
+    assert isinstance(llm, OpenAICompatLlm) and llm.settings.base_url == "https://api.example.test/v1"
+    assert "test-key-not-real" not in repr(llm.settings.record())

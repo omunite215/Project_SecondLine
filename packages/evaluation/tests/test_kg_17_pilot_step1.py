@@ -212,13 +212,16 @@ def test_KG_17_cmd_draw_excludes_the_fewshot_sources(tmp_path: Path, monkeypatch
 
 
 def test_KG_17_templates_leave_unsigned_serving_planned() -> None:
-    """Review #171: the open-weight arm is PROPOSED (Explorer down; hosted API PROPOSED on #173) and the frontier arm
-    only runs if ADR-023 selects it, so neither template may name a concrete model or the Explorer provider."""
+    """Review #171 + Kunal's 2026-12-13 sign-off: the open-weight arm's serving stack is the hosted open-weight
+    profile (Explorer down), but the model stays PLANNED until ADR-023; the frontier arm only runs if ADR-023 selects
+    it. Neither template may name a concrete model or the Explorer provider."""
     llm_text = (configs.TEMPLATES / "pilot-dev-llm.yaml").read_text()
-    assert "PROPOSED" in llm_text.split("config_version", 1)[0]
+    head = llm_text.split("config_version", 1)[0]
+    assert "SIGNED" in head and "PROPOSED" in head and "vllm" not in llm_text.lower()
     for name in ("pilot-dev-llm", "pilot-dev-frontier"):
         doc = yaml.safe_load((configs.TEMPLATES / f"{name}.yaml").read_text())
         for arm in doc["arms"]:
             assert arm["model"]["id"] == "PLANNED-adr-023", (name, arm["arm_id"])
     llm = yaml.safe_load(llm_text)
-    assert {a["model"]["provider"] for a in llm["arms"]} == {"planned"}
+    assert {a["model"]["provider"] for a in llm["arms"]} == {"hosted-openweight"}
+    assert {a["model"]["endpoint_env"] for a in llm["arms"]} == {"SL_HOSTED_OPENWEIGHT_BASE_URL"}

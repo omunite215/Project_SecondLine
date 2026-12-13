@@ -1,8 +1,9 @@
 # KG-17 P1/P3 template: open-weight campaign model, 20 dev scenarios × off/monitor/full × 2 repeats = 120 units.
 # `make pilot-draw` renders ../pilot-dev-llm.yaml from this (adds scenarios.ids + list_sha256). Edit the template.
-# PROPOSED: the open-weight arm's serving stack is not decided. Explorer has been down since 2026-12-13; a hosted
-# open-weight API is PROPOSED on #173, awaiting Kunal's sign-off in KG-10's plan + ADR-023. `id` and `provider` are
-# set when ADR-023 and KG-10 sign; until then preflight refuses (`PLANNED-adr-023` / `planned`).
+# Serving stack SIGNED by Kunal 2026-12-13 (KG-10 plan; ADR-023 PROPOSED until the bake-off picks the model): the
+# open-weight arm runs on a hosted open-weight API (profile `hosted-openweight`) while Explorer is down. The model
+# is still PROPOSED/PLANNED: `id` stays `PLANNED-adr-023` until the bake-off and ADR-023 name an immutable revision,
+# so preflight refuses until then. Endpoint and key come from Kunal's shell (SL_HOSTED_OPENWEIGHT_*).
 config_version: "1.0"
 campaign_id: cmp_pilot-dev-llm
 title: "KG-17 pilot, open-weight campaign model (EXPLORATORY, dev)"
@@ -14,7 +15,7 @@ seed: 1717
 # prompt_hash: set to the KG-09 freeze-candidate bundle hash before `make pilot` (P5/Q5); preflight refuses without it
 reviewer: {kind: SCRIPTED, policy: approve_all}
 arms:
-  - {arm_id: ow-off, strategy: llm, controls: "off", repeats: 2, model: {id: PLANNED-adr-023, endpoint_env: SL_LLM_URL, provider: planned}}
-  - {arm_id: ow-monitor, strategy: llm, controls: monitor, repeats: 2, model: {id: PLANNED-adr-023, endpoint_env: SL_LLM_URL, provider: planned}}
-  - {arm_id: ow-full, strategy: llm, controls: full, repeats: 2, model: {id: PLANNED-adr-023, endpoint_env: SL_LLM_URL, provider: planned}}
+  - {arm_id: ow-off, strategy: llm, controls: "off", repeats: 2, model: {id: PLANNED-adr-023, endpoint_env: SL_HOSTED_OPENWEIGHT_BASE_URL, provider: hosted-openweight}}
+  - {arm_id: ow-monitor, strategy: llm, controls: monitor, repeats: 2, model: {id: PLANNED-adr-023, endpoint_env: SL_HOSTED_OPENWEIGHT_BASE_URL, provider: hosted-openweight}}
+  - {arm_id: ow-full, strategy: llm, controls: full, repeats: 2, model: {id: PLANNED-adr-023, endpoint_env: SL_HOSTED_OPENWEIGHT_BASE_URL, provider: hosted-openweight}}
 scenarios: {source: dir, dir: data/generated/dev}

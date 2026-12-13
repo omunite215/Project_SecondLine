@@ -1,5 +1,5 @@
 # ADR-024: Supervisor read realm on the ledger (I9 posted lines)
-Status: PROPOSED (om ☐ kunal ☐, OM-34 PR)
+Status: PROPOSED (om ☐ kunal ☑ 2026-12-13, OM-34 PR #175)
 Date: 2026-12-12 · Resolves: §11 I9 data path, §12 supervisor inputs · Tasks affected: OM-34, KG-12 (supervisor), SH-07
 
 ## Context

@@ -27,5 +27,6 @@ COPY --from=builder --chown=app:app /app/.venv /app/.venv
 ENV PATH=/app/.venv/bin:$PATH
 USER app
 WORKDIR /app
-# Placeholder until the service has an entrypoint (KG-08 agent, KG-11 supervisor).
-CMD ["python", "-c", "import sl_supervisor"]
+# KG-11 S8: the Kafka consumer service (group sl-supervisor). Health = a heartbeat file touched after every poll.
+HEALTHCHECK --interval=10s --timeout=3s --retries=6 CMD ["python", "-c", "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/tmp/sl-supervisor.alive')<30 else 1)"]
+CMD ["python", "-m", "sl_supervisor"]

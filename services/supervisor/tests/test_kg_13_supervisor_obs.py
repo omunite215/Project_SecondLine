@@ -72,7 +72,7 @@ def suspense_flow(s: Supervisor) -> list[dict[str, Any]]:
     led = s.ledger
     assert isinstance(led, FakeLedger)
     tx = str(uuid.UUID(int=90_000 + next(_ids)))  # deterministic, so on/off runs compare equal
-    led.add(RUN, tx, [Line("1300-USD", "DR", Decimal("5.00"), "USD"), Line("1900-USD", "CR", Decimal("5.00"), "USD")])
+    led.add(RUN, tx, [Line("1300", "D", Decimal("5.00"), "USD"), Line("1900", "C", Decimal("5.00"), "USD")])
     return [ev("ledger.adjustment_posted", 1, tx=tx)]
 
 

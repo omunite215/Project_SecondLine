@@ -157,6 +157,16 @@ class NoFalsePositives(Tree):
                  "    environment:\n      P: ${POSTGRES_PASSWORD:?x}\n")
         self.assertNotIn("R1", self.failing())
 
+    def test_OM_27_from_with_a_platform_flag_reads_the_image(self):
+        self.put("infra/x/Dockerfile", "FROM --platform=linux/amd64 rocker/r-ver@sha256:" + "a" * 64 + "\n")
+        self.assertNotIn("R1", self.failing())
+        self.put("infra/x/Dockerfile", "FROM --platform=linux/amd64 rocker/r-ver:latest\n")
+        self.assertIn("R1", self.failing())
+
+    def test_OM_27_architecture_doc_is_a_known_root_file(self):
+        self.put("ARCHITECTURE.md", "# Architecture\n")  # the spec (§21) names it as a root document
+        self.assertNotIn("O2", self.failing())
+
 
 class Report(unittest.TestCase):
     def test_OM_27_band_thresholds(self):

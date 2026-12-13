@@ -253,8 +253,8 @@ def merge(campaign_dir: Path) -> JSON:
     lines.sort(key=lambda d: d["key"])
     (out / "results.jsonl").write_text("".join(json.dumps(d, sort_keys=True) + "\n" for d in lines), encoding="utf-8")
     try:
-        import pyarrow as pa  # type: ignore[import-not-found]
-        import pyarrow.parquet as pq  # type: ignore[import-not-found]
+        import pyarrow as pa  # type: ignore[import-untyped]
+        import pyarrow.parquet as pq  # type: ignore[import-untyped]
 
         flat = [
             {k: (json.dumps(v, sort_keys=True) if isinstance(v, (dict, list)) else v) for k, v in d.items()}

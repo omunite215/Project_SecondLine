@@ -81,8 +81,9 @@ ps: ## Service health
 logs: ## Tail one service: make logs SVC=ledger TAIL=50
 	$(need_env)
 	@$(COMPOSE) $(foreach p,$(ALL_PROFILES),--profile $(p)) logs --tail $(or $(TAIL),50) $(SVC)
-reset: ## Drop + reload a namespace: make reset NS=<id>
-	$(call todo,OM-04)
+reset: ## Replace a namespace (ADR-019: create + load BUNDLE, then retire the old): make reset NS=<id> BUNDLE=<world_bundle.json>
+	@test -n "$(NS)" -a -n "$(BUNDLE)" || { echo "usage: make reset NS=<id> BUNDLE=<world_bundle.json>"; exit 1; }
+	@$(PY) scripts/reset_ns.py --ns "$(NS)" --bundle "$(BUNDLE)"
 db-shell: ## psql into the dev database
 	$(need_env)
 	$(COMPOSE) exec postgres sh -c 'psql -U postgres -d "$$POSTGRES_DB"'
@@ -118,10 +119,13 @@ OPA_IMAGE ?= $(shell grep -m1 -o 'openpolicyagent/opa:[^ "]*' infra/compose/dock
 test-policy: ## opa test: decision bundle + system.authz, in the compose-pinned OPA image (OM-10)
 	@python3 scripts/opa_bundle.py --check
 	@docker run --rm -v "$(CURDIR)/infra/opa:/policy:ro" $(OPA_IMAGE) test --bundle /policy/policies /policy/system
-test-int: ## Cross-service integration (Testcontainers)
-	$(call todo,OM-13)
-test-sec: ## Security tests T-SEC-*
-	$(call todo,OM-07)
+test-int: ## Cross-service integration: gateway↔ledger e2e + outbox→Kafka (Testcontainers), then tests/infra on a running core+app stack (skips if down)
+	@$(GRADLE) :services:ledger:test --tests '*e2e*' --tests '*OM_13_*' --max-workers=4
+	python3 -m unittest discover -s tests/infra -p 'test_*.py'
+test-sec: ## Security tests T-SEC-*: tests/security + every ledger/gateway T_SEC_* test (Testcontainers) + the OPA policy tests
+	python3 -m unittest discover -s tests/security -p 'test_*.py'
+	@$(GRADLE) :services:ledger:test --tests '*T_SEC_*' :services:gateway:test --tests '*T_SEC_*' --max-workers=4
+	@$(MAKE) --no-print-directory test-policy
 test-chaos: ## Chaos matrix (Toxiproxy + Testcontainers; SIMULATED) → docs/chaos-results.md
 	rm -rf services/ledger/build/test-results/test services/gateway/build/test-results/test
 	@eval "$(GRADLE) $$(python3 scripts/chaos_report.py --gradle-args) --max-workers=4 --continue" || true

@@ -15,6 +15,10 @@ class ARunSGatewayDecisionLogInCommitOrderKeysetPagedBySeqOm32TheProposalStreamK
         extra='forbid',
     )
     run_id: common.Uuid
+    history_incomplete: bool = Field(
+        ...,
+        description='agent_runs.history_incomplete when the page was served: true = a gateway decision-log append was lost, so the stream is short and not replayable as complete',
+    )
     items: list[decision_log_entry.GatewayDecisionLogEntry] = Field(..., max_length=500)
     next_after_seq: int | None = Field(
         ..., description="the last item's seq when more follow; null = last page", ge=1

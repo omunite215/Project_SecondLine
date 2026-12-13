@@ -9,6 +9,7 @@ import static com.secondline.ledger.decisions.OM_32_DecisionSeqTest.proposal;
 import static com.secondline.ledger.decisions.OM_32_DecisionSeqTest.withPayload;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -67,6 +68,35 @@ public class OM_32_DecisionExportTest {
         assertThat(got).isEqualTo(sent);
         assertThat(seqs).containsExactly(1, 2, 3, 4, 5);
         assertThat(cursors).containsExactly("2", "4", "null");
+    }
+
+    /** Review: a lost decision-log append leaves a dense but short stream; every page says so (agent_runs.history_incomplete). */
+    @Test
+    void OM_32_everyPageCarriesHistoryIncomplete() throws Exception {
+        UUID[] nr = loadedRun();
+        assertThat(send(nr[0], entry(nr[1])).getResponse().getStatus()).isEqualTo(201);
+        JsonNode before = json(page(nr[0], nr[1], ""));
+        assertThat(SCHEMAS.validate("runs/decision_export_page.schema.json", before)).isEmpty();
+        assertThat(before.get("history_incomplete").asBoolean(true)).isFalse();
+        assertThat(Services.runsMvc().perform(post("/internal/v1/ns/" + nr[0] + "/runs/" + nr[1] + ":history-incomplete"))
+                .andReturn().getResponse().getStatus()).isEqualTo(200);
+        JsonNode after = json(page(nr[0], nr[1], ""));
+        assertThat(SCHEMAS.validate("runs/decision_export_page.schema.json", after)).isEmpty();
+        assertThat(after.get("history_incomplete").asBoolean(false)).isTrue();
+    }
+
+    /** Review: the OPA context read (every policy call) does not haul stored payloads back to the gateway. */
+    @Test
+    void OM_32_recentDecisionsOmitThePayload() throws Exception {
+        UUID[] nr = loadedRun();
+        ObjectNode e = withPayload(nr[1], proposal(nr[1]));
+        assertThat(send(nr[0], e).getResponse().getStatus()).isEqualTo(201);
+        JsonNode recent = json(Services.decisionsMvc().perform(get("/internal/v1/ns/" + nr[0] + "/decisions?run_id=" + nr[1])).andReturn());
+        assertThat(recent.get("decisions")).hasSize(1);
+        JsonNode d = recent.get("decisions").get(0);
+        assertThat(d.get("decision_id").asText()).isEqualTo(e.get("decision_id").asText());
+        assertThat(d.get("action_digest").asText()).isEqualTo(e.get("action_digest").asText());
+        assertThat(d.has("proposed_action")).isFalse();
     }
 
     @Test

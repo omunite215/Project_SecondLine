@@ -6,12 +6,17 @@
   "additionalProperties": false,
   "required": [
     "run_id",
+    "history_incomplete",
     "items",
     "next_after_seq"
   ],
   "properties": {
     "run_id": {
       "$ref": "../common.schema.json#/$defs/uuid"
+    },
+    "history_incomplete": {
+      "type": "boolean",
+      "description": "agent_runs.history_incomplete when the page was served: true = a gateway decision-log append was lost, so the stream is short and not replayable as complete"
     },
     "items": {
       "type": "array",

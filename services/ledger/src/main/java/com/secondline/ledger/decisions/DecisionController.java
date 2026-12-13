@@ -142,6 +142,7 @@ public class DecisionController {
         Boolean incomplete = jdbc.sql("SELECT history_incomplete FROM ledger.agent_runs WHERE ns = ? AND run_id = ?")
                 .params(ns, runId).query(Boolean.class).optional().orElse(null);
         if (incomplete == null) throw new LedgerException(ErrorCode.PERMISSION_DENIED, "run not registered in this namespace");
+        // OM-32 review: the policy context needs no payloads; leave proposed_action out of every policy call.
         List<String> rows = jdbc.sql("""
                         WITH acts AS (
                             SELECT decision_id, at, recorded_at, entry, entry::jsonb ->> 'break_id' AS break_id
@@ -156,7 +157,7 @@ public class DecisionController {
                                          SELECT decision_id, at, recorded_at, entry, break_id FROM (
                                              SELECT DISTINCT ON (kind) * FROM break_acts WHERE kind IN ('DENY', 'REVIEW_REQUIRED')
                                              ORDER BY kind, at DESC, recorded_at DESC, decision_id) taint)
-                        SELECT entry FROM (SELECT * FROM run_window UNION SELECT * FROM break_window) w
+                        SELECT (entry::jsonb - 'proposed_action')::text FROM (SELECT * FROM run_window UNION SELECT * FROM break_window) w
                         ORDER BY at DESC, recorded_at DESC, decision_id""")
                 .param("ns", ns).param("run", runId).param("lim", limit).param("brk", breakParam)
                 .query(String.class).list();

@@ -21,6 +21,8 @@ class Ledger(http.server.BaseHTTPRequestHandler):
     log: list = []
     seen: list = []
     stuck = False
+    incomplete = False
+    run_override = None
 
     def log_message(self, format, *args):  # noqa: A002 (the base signature)
         pass
@@ -37,7 +39,8 @@ class Ledger(http.server.BaseHTTPRequestHandler):
         items = [d for d in Ledger.log if d["seq"] > after][:limit]
         more = bool(items) and items[-1]["seq"] < Ledger.log[-1]["seq"]
         nxt = (after if Ledger.stuck and after else items[-1]["seq"]) if more else None
-        self.reply(200, {"run_id": path.split("/")[6], "items": items, "next_after_seq": nxt})
+        self.reply(200, {"run_id": Ledger.run_override or path.split("/")[6], "history_incomplete": Ledger.incomplete,
+                         "items": items, "next_after_seq": nxt})
 
     def reply(self, status, body):
         data = json.dumps(body).encode()
@@ -57,7 +60,7 @@ class ExportDecisions(unittest.TestCase):
         page = json.loads((C / "examples/runs/decision_export_page.json").read_text())
         base = page["items"]
         Ledger.log = [dict(base[i % 2], seq=i + 1, decision_id=f"00000000-0000-4000-8000-00000000000{i}") for i in range(3)]
-        Ledger.seen, Ledger.stuck = [], False
+        Ledger.seen, Ledger.stuck, Ledger.incomplete, Ledger.run_override = [], False, False, None
         self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Ledger)
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
 
@@ -89,6 +92,27 @@ class ExportDecisions(unittest.TestCase):
         r = self.export(TOKEN)
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("did not advance", r.stderr)
+        self.assertFalse((self.tmp / "decisions.jsonl").exists())
+
+    def test_OM_32_a_run_with_a_lost_decision_is_refused_and_nothing_is_written(self):
+        Ledger.incomplete = True  # review: a dense but short stream must never pass as the complete proposal stream
+        r = self.export(TOKEN)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("history_incomplete", r.stderr)
+        self.assertFalse((self.tmp / "decisions.jsonl").exists())
+
+    def test_OM_32_a_gap_in_seq_is_refused_and_nothing_is_written(self):
+        Ledger.log = [Ledger.log[0], Ledger.log[1], dict(Ledger.log[2], seq=4)]
+        r = self.export(TOKEN)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("seq 4 after 2", r.stderr)
+        self.assertFalse((self.tmp / "decisions.jsonl").exists())
+
+    def test_OM_32_a_page_for_another_run_is_refused(self):
+        Ledger.run_override = "99999999-9999-4999-8999-999999999999"
+        r = self.export(TOKEN)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("another run", r.stderr)
         self.assertFalse((self.tmp / "decisions.jsonl").exists())
 
     def test_OM_32_a_refused_export_fails_without_echoing_the_token_or_writing(self):

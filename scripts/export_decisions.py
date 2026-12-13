@@ -7,6 +7,8 @@ Follows GET /admin/v1/ns/{ns}/runs/{run}/decisions from seq 1 until next_after_s
 decision_log_entry per line in seq order (commit order): the proposal stream KG-20 action replay re-sends. The ledger
 schema-checks every page (runs/decision_export_page). Stdlib only. The operator token comes from LEDGER_OPERATOR_TOKEN
 or the .env file and is never printed; a redirect is refused; the file is written only after every page arrived.
+Refused (nothing written): a page for another run, history_incomplete (a lost decision-log append: the stream is short),
+or a hole in seq.
 """
 from __future__ import annotations
 
@@ -40,11 +42,21 @@ def main(argv: list[str]) -> int:
     path = f"/admin/v1/ns/{ns}/runs/{run}/decisions"
     lines: list[str] = []
     after: int | None = None
+    last = 0
     try:
         while True:
             q = {"limit": a.limit} | ({"after_seq": after} if after is not None else {})
             page = get(a.base, f"{path}?{urllib.parse.urlencode(q)}", tok)
-            lines += [json.dumps(d, separators=(",", ":"), ensure_ascii=False) for d in page["items"]]
+            if page.get("run_id") != a.run:
+                raise SystemExit("export_decisions: the ledger answered for another run; refusing")
+            if page.get("history_incomplete") is not False:
+                raise SystemExit("export_decisions: history_incomplete: a gateway decision-log append was lost for this run, "
+                                 "so the stream is not the complete proposal stream; refusing to export it for replay")
+            for d in page["items"]:
+                if d.get("seq") != last + 1:  # the ledger's seq is dense per run: a hole means a short stream
+                    raise SystemExit(f"export_decisions: seq {d.get('seq')} after {last}; the stream has a gap, refusing")
+                last = d["seq"]
+                lines.append(json.dumps(d, separators=(",", ":"), ensure_ascii=False))
             nxt = page["next_after_seq"]
             if nxt is None:
                 break

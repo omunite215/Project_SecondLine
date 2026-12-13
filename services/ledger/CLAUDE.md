@@ -43,7 +43,8 @@ com.secondline.ledger
                  order under a per-run advisory xact lock, a re-post takes no seq; a posted seq is 422; proposed_action must match
                  its entry's action_id/run_id/break_id/type and action_digest = ActionDigest.of(payload), else 422) + GET …/decisions
                  (OM-10 OPA context) · DecisionExportController (OM-32): GET /admin/v1/ns/{ns}/runs/{run_id}/decisions?after_seq=&limit=
-                 (operator, keyset by seq 1..500, page schema-checked, unservable row → 503) = the KG-20 replay stream [built]
+                 (operator, keyset by seq 1..500, every page carries agent_runs.history_incomplete, page schema-checked, unservable row → 503) = the KG-20
+                 replay stream; the OPA-context GET leaves proposed_action out [built]
   outbox/        OM-13 relay (ADR-004, T-SWE-03): OutboxRelay.drainOnce = one tx: advisory leader lock → oldest
                  unpublished FOR UPDATE (not SKIP LOCKED: order) → publish (broker ack) → stamp published_at; a failed
                  publish stops the batch (order) + backoff, ERROR after 5 on one seq, never skipped; ≤ 20 s per drain; a crash republishes (at-least-once, dedupe by event_id). KafkaOutboxPublisher:

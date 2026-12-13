@@ -348,14 +348,15 @@ public class ToolPipeline {
                 log.record(claims.ns(), new DecisionLogEntry(id, claims.runId(), call.requestId(), call.tool(), actionId, breakId, actionType, decision,
                         code, claims.controls(), bundleHash, digest, proposed, stage.wire(), clock.instant()));
             } catch (RuntimeException e) {
-                // An action decision the policy can't see later: in full, later policy calls on this run fail closed.
-                if (actionType != null && "full".equals(claims.controls())) {
-                    historyGaps.add(claims.runId());
+                // A lost action decision: in full the policy can't see it, so later policy calls on this run fail closed;
+                // in every condition the decision export (OM-32, the replay stream) is now short, so the ledger flag is set.
+                if (actionType != null) {
+                    if ("full".equals(claims.controls())) historyGaps.add(claims.runId());
                     try {
                         LedgerResponse m = ledger.markHistoryIncomplete(claims.ns(), claims.runId());
                         if (m == null || m.status() != 200) AUDIT.error("history_incomplete not recorded run_id={}", claims.runId());
                     } catch (RuntimeException x) {
-                        AUDIT.error("history_incomplete not recorded run_id={}", claims.runId()); // the set above still holds
+                        AUDIT.error("history_incomplete not recorded run_id={}", claims.runId()); // full: the set above still holds
                     }
                 }
                 meters.counter("gateway.decision_log_missed", "stage", stage.wire()).increment();

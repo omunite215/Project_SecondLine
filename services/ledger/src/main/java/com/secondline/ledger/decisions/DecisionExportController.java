@@ -49,9 +49,12 @@ public class DecisionExportController {
         int n = limit == null ? DEFAULT_LIMIT : ReceiptExportController.bounded("limit", limit, 1, MAX_LIMIT);
         List<Row> rows = jdbc.sql("SELECT seq, entry FROM ledger.policy_decisions WHERE ns = ? AND run_id = ? AND seq > ? ORDER BY seq LIMIT ?")
                 .params(s.ns(), s.run(), after, n + 1).query((rs, i) -> new Row(rs.getInt(1), rs.getString(2))).list();
+        // Read after the rows: the flag only goes false → true, so a page whose rows miss an append always says so.
+        boolean incomplete = jdbc.sql("SELECT history_incomplete FROM ledger.agent_runs WHERE ns = ? AND run_id = ?")
+                .params(s.ns(), s.run()).query(Boolean.class).single();
         boolean more = rows.size() > n;
         List<Row> page = more ? rows.subList(0, n) : rows;
-        ObjectNode out = JsonNodeFactory.instance.objectNode().put("run_id", s.run().toString());
+        ObjectNode out = JsonNodeFactory.instance.objectNode().put("run_id", s.run().toString()).put("history_incomplete", incomplete);
         ArrayNode items = out.putArray("items");
         for (Row r : page) {
             JsonNode e;

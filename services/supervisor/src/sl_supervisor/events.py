@@ -31,9 +31,10 @@ _REQUIRED = (
 class MissingNamespace(ValueError):
     """The Kafka record carried no `sl-ns` header (Om's decision on #99: ns is header-only, never in the envelope).
 
-    Raised before any state change and identically on every redelivery, so the S8 adapter must not loop on it:
-    dead-letter the record, count `supervisor.missing_ns` and alert. A run with dead-lettered events has no live
-    supervisor for them and is excluded from monitor/full results (ADR-014 Addendum B), never counted as clean.
+    Raised before any state change and identically on every redelivery, so the S8 adapter must not loop on it: it
+    counts `supervisor.missing_ns`, records an alert + `MISSING_NS` incident and STOPS without committing (Kunal's
+    decision on #126/#183: no dead-letter queue). The group then has no live member, so monitor/full runs are flagged
+    `supervisor_gap` and excluded (ADR-014 Addendum B/D) until an operator fixes the producer and restarts.
     """
 
 

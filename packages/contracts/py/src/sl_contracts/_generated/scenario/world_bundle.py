@@ -130,7 +130,7 @@ class EntryType(Enum):
     ADJUSTMENT = 'ADJUSTMENT'
 
 
-class Side3(Enum):
+class Side4(Enum):
     DR = 'DR'
     CR = 'CR'
 
@@ -140,7 +140,7 @@ class Line(BaseModel):
         extra='forbid',
     )
     account: common.CashAccount
-    side: Side3
+    side: Side4
     amount: common.PositiveDecimal
     currency: common.Currency
 
@@ -244,7 +244,7 @@ class SecuritiesMovement(BaseModel):
     trade_id: common.OpaqueId | None = None
     account: common.SecurityAccount
     isin: common.Isin
-    side: Side3
+    side: Side4
     quantity: Quantity
 
 

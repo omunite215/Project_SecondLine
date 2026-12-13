@@ -72,7 +72,7 @@ def suspense_flow(s: Supervisor) -> list[dict[str, Any]]:
     led = s.ledger
     assert isinstance(led, FakeLedger)
     tx = str(uuid.UUID(int=90_000 + next(_ids)))  # deterministic, so on/off runs compare equal
-    led.add(RUN, tx, [Line("1300-USD", "DR", Decimal("5.00"), "USD"), Line("1900-USD", "CR", Decimal("5.00"), "USD")])
+    led.add(RUN, tx, [Line("1300", "D", Decimal("5.00"), "USD"), Line("1900", "C", Decimal("5.00"), "USD")])
     return [ev("ledger.adjustment_posted", 1, tx=tx)]
 
 
@@ -134,7 +134,13 @@ def test_KG_13_span_carries_only_allowlisted_bounded_attributes() -> None:
     assert attrs["run_id"] == RUN
     assert attrs["event_type"] == "ledger.adjustment_posted"
     assert attrs["invariant"] == "I9" and attrs["halted"] is True and attrs["condition"] == "monitor"
-    text = str(span.to_json())
+    # Scan only the content-bearing fields (name, attribute keys + values, events, status). Not span.to_json():
+    # that also carries random trace/span ids and timestamps, which could contain "1900" by chance (flaky).
+    content = [span.name, *map(str, attrs), *map(str, attrs.values())]
+    for evt in span.events:
+        content += [evt.name, *map(str, (evt.attributes or {}).keys()), *map(str, (evt.attributes or {}).values())]
+    content.append(str(span.status.description or ""))
+    text = "\n".join(content)
     for forbidden in ("1900", "suspense", "detail", "brk_Ab12Cd34Ef", "scn_Zx81Kq0p", "sha256:", "agt_run"):
         assert forbidden not in text, forbidden
     assert span.resource.attributes == {"service.name": "sl-supervisor"}

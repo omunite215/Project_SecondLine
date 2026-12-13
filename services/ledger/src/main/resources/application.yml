@@ -12,6 +12,8 @@ ledger:
   auth:
     gateway-jwk-path: ${LEDGER_GATEWAY_JWK_PATH:}
     operator-token: ${LEDGER_OPERATOR_TOKEN:}
+    # OM-34 (ADR-024): PUBLIC half of the supervisor's service key; unset = the /supervisor realm admits nobody.
+    supervisor-jwk-path: ${LEDGER_SUPERVISOR_JWK_PATH:}
   # OM-14 (ADR-018): Ed25519 JWK outside the repo; unset = no start. anchor-dir = where signed checkpoints are copied.
   receipts:
     signing-key-path: ${SL_RECEIPT_SIGNING_JWK_PATH:${SL_RECEIPT_SIGNING_KEY:}}

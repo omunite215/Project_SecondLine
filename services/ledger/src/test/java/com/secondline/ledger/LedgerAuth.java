@@ -29,7 +29,10 @@ public final class LedgerAuth {
     public static final SigningKeys SERVICE = SigningKeys.generate("gw-svc-test000001");
     public static final SigningKeys RUN = SigningKeys.generate("gw-run-test000001");
     public static final String OPERATOR = "op-test-" + "0123456789abcdef".repeat(3);
+    /** OM-34: the supervisor service key (the ledger trusts only its public half, audience ledger-supervisor). */
+    public static final SigningKeys SUPERVISOR = SigningKeys.generate("sl-sup-test000001");
     private static Path publicJwk;
+    private static Path supervisorJwk;
 
     private LedgerAuth() {}
 
@@ -49,9 +52,48 @@ public final class LedgerAuth {
     public static void register(DynamicPropertyRegistry r) {
         r.add("ledger.auth.gateway-jwk-path", LedgerAuth::publicJwkPath);
         r.add("ledger.auth.operator-token", () -> OPERATOR);
+        r.add("ledger.auth.supervisor-jwk-path", LedgerAuth::supervisorJwkPath);
         // OM-14: the SH-08 test-only receipt key (kid sl-receipt-test-v1), allowed only because tests say so
         r.add("ledger.receipts.signing-key-path", LedgerAuth::receiptKeyPath);
         r.add("ledger.receipts.allow-test-key", () -> "true");
+    }
+
+    public static synchronized String supervisorJwkPath() {
+        if (supervisorJwk == null) {
+            try {
+                supervisorJwk = Files.createTempFile("supervisor-service", ".pub.jwk");
+                Files.writeString(supervisorJwk, SUPERVISOR.publicJwk().toJSONString());
+                supervisorJwk.toFile().deleteOnExit();
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+        return supervisorJwk.toString();
+    }
+
+    /** OM-34: a supervisor token as KG-11's signer must mint it for the ledger (aud ledger-supervisor, no ns claim). */
+    public static String supervisor() {
+        return supervisorForge(SUPERVISOR, new JOSEObjectType("sl-svc+jwt"), c -> c);
+    }
+
+    /** A supervisor-shaped token with one thing changed. */
+    public static String supervisorForge(SigningKeys key, JOSEObjectType type, UnaryOperator<JWTClaimsSet.Builder> change) {
+        Instant now = Instant.now();
+        JWTClaimsSet.Builder claims = new JWTClaimsSet.Builder()
+                .issuer("secondline-supervisor").subject("supervisor").audience("ledger-supervisor")
+                .issueTime(Date.from(now)).notBeforeTime(Date.from(now)).expirationTime(Date.from(now.plusSeconds(60)))
+                .jwtID(UUID.randomUUID().toString());
+        return sign(key, type, change.apply(claims).build());
+    }
+
+    private static String sign(SigningKeys key, JOSEObjectType type, JWTClaimsSet claims) {
+        SignedJWT jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.EdDSA).keyID(key.kid()).type(type).build(), claims);
+        try {
+            jwt.sign(new Ed25519Signer(key.privateJwk()));
+        } catch (com.nimbusds.jose.JOSEException e) {
+            throw new IllegalStateException(e);
+        }
+        return jwt.serialize();
     }
 
     private static Path receiptKey;

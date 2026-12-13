@@ -1,0 +1,144 @@
+"""KG-11 S7: the HTTP halt sink. `POST {gateway}/internal/v1/ns/{ns}/runs/{run_id}:halt` (OM-12, ADR-014 Addendum B)
+with body `{"reason": "INVARIANT_VIOLATION", "invariant": "I<n>"}` (runs/halt_request.schema.json) and the
+supervisor's own service token: an `sl-svc+jwt` EdDSA JWT, iss `secondline-supervisor`, sub `supervisor`,
+aud `gateway-internal`, at most 5 minutes (the gateway's SupervisorTokens checks each of these).
+
+Signing is behind `TokenSigner`. No Ed25519 signing is hand-written here: until a signing library passes the repo's
+14-day release rule, `UnavailableSigner` raises SignerUnavailable and the sink raises HaltUnavailable. The Kafka
+adapter turns that into an alert + `HALT_UNAVAILABLE` incident and stops without committing the offset, so the
+ledger's watch sees no live supervisor and monitor/full runs are excluded as `supervisor_gap` — fail closed, never a
+silently skipped halt.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import time
+import urllib.error
+import urllib.request
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any, Protocol
+
+ISSUER = "secondline-supervisor"
+SUBJECT = "supervisor"
+AUDIENCE = "gateway-internal"  # the halt route
+LEDGER_AUDIENCE = "ledger-supervisor"  # OM-34 posted-lines route (#175)
+AUDIENCES = (AUDIENCE, LEDGER_AUDIENCE)  # one key, two audiences
+TOKEN_TYPE = "sl-svc+jwt"  # noqa: S105 (JWT typ header value, not a secret)
+MAX_LIFETIME_S = 300
+_INVARIANT = re.compile(r"^(I(?:[1-9]|1[0-9]))\b")
+
+
+class SignerUnavailable(RuntimeError):
+    """No approved signing library yet (14-day release rule)."""
+
+
+class HaltUnavailable(RuntimeError):
+    """A halt was due but could not be sent (no signer, transport failure or a non-2xx answer)."""
+
+
+class TokenSigner(Protocol):
+    def token(self, audience: str) -> str:
+        """A compact JWS for one of AUDIENCES (the same supervisor key signs both)."""
+        ...
+
+
+def token_header(kid: str) -> dict[str, str]:
+    return {"alg": "EdDSA", "typ": TOKEN_TYPE, "kid": kid}
+
+
+def token_claims(now_s: int, audience: str, lifetime_s: int = 60) -> dict[str, Any]:
+    if audience not in AUDIENCES:
+        raise ValueError(f"audience must be one of {AUDIENCES}")
+    if not 0 < lifetime_s <= MAX_LIFETIME_S:
+        raise ValueError(f"token lifetime must be in (0, {MAX_LIFETIME_S}] s")
+    return {"iss": ISSUER, "sub": SUBJECT, "aud": [audience], "iat": now_s, "nbf": now_s, "exp": now_s + lifetime_s}
+
+
+@dataclass(frozen=True)
+class UnavailableSigner:
+    detail: str = (
+        "no approved Ed25519 signing library yet: cryptography 51.0.1 (in uv.lock) passes the 14-day rule on "
+        "2026-12-18; pin it as a supervisor dependency then and wire a JwkSigner"
+    )
+
+    def token(self, audience: str) -> str:
+        raise SignerUnavailable(self.detail)
+
+
+def halt_body(reason: str) -> dict[str, str]:
+    """The Supervisor passes '<invariant>: <detail>'; the wire body carries only the enum and the invariant id."""
+    m = _INVARIANT.match(reason)
+    if not m:
+        raise ValueError(f"halt reason must start with an invariant id I1..I19, got {reason[:40]!r}")
+    return {"reason": "INVARIANT_VIOLATION", "invariant": m.group(1)}
+
+
+Transport = Callable[[str, bytes, dict[str, str], float], int]
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Never follow a redirect (review #183 must-fix 2): urllib would replay the halt as a GET to the new location with
+    the bearer still attached, and a 200 there would record a halt that never happened. The 3xx surfaces as an
+    HTTPError, which the sink treats as unavailable; the gateway's LedgerClient treats redirects the same way."""
+
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+def _urllib_post(url: str, body: bytes, headers: dict[str, str], timeout: float) -> int:
+    req = urllib.request.Request(url, data=body, headers=headers, method="POST")  # noqa: S310 (fixed http(s) URL)
+    try:
+        with _OPENER.open(req, timeout=timeout) as resp:
+            return int(resp.status)
+    except urllib.error.HTTPError as e:
+        return int(e.code)
+
+
+def _canonical_uuid(value: str) -> bool:
+    try:
+        return str(uuid.UUID(value)) == value
+    except (ValueError, AttributeError, TypeError):
+        return False
+
+
+@dataclass
+class HttpHaltSink:
+    gateway_url: str
+    signer: TokenSigner
+    transport: Transport = _urllib_post
+    timeout_s: float = 5.0
+    sent: list[tuple[str, str, dict[str, str]]] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if not self.gateway_url.startswith(("http://", "https://")):
+            raise ValueError("gateway_url must be http(s)")
+        self.gateway_url = self.gateway_url.rstrip("/")
+
+    def halt(self, ns: str, run_id: str, reason: str) -> None:
+        if not (_canonical_uuid(ns) and _canonical_uuid(run_id)):  # never build a URL from a non-canonical id
+            raise HaltUnavailable("halt not sent: ns and run_id must be canonical UUIDs")
+        body = halt_body(reason)
+        try:
+            token = self.signer.token(AUDIENCE)
+        except SignerUnavailable as e:
+            raise HaltUnavailable(f"halt for run {run_id} not sent: {e}") from e
+        url = f"{self.gateway_url}/internal/v1/ns/{ns}/runs/{run_id}:halt"
+        headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+        try:
+            status = self.transport(url, json.dumps(body).encode(), headers, self.timeout_s)
+        except OSError as e:
+            raise HaltUnavailable(f"halt for run {run_id} not sent: {type(e).__name__}") from e
+        if not 200 <= status < 300:
+            raise HaltUnavailable(f"halt for run {run_id} answered HTTP {status}")
+        self.sent.append((ns, run_id, body))
+
+
+def now_s() -> int:
+    return int(time.time())

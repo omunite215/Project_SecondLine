@@ -1,7 +1,7 @@
 # services/ledger — financial authority (owner: Om)
 Spring Boot · Java 21 · PostgreSQL 17 via Flyway · Testcontainers. The ONLY component that mutates financial state (ADR-002).
 
-## Layout (keep updated — part of DoD). Built = OM-03 + OM-04 + OM-07 + OM-08 + OM-09 + OM-11 + OM-13 + OM-14 + OM-17 + OM-20 + OM-30 (+ OM-12 runs/); the rest is planned.
+## Layout (keep updated — part of DoD). Built = OM-03 + OM-04 + OM-07 + OM-08 + OM-09 + OM-11 + OM-13 + OM-14 + OM-17 + OM-20 + OM-30 + OM-34 (+ OM-12 runs/); the rest is planned.
 ```text
 com.secondline.ledger
   LedgerException  typed failure (contracts ErrorCode; grader-only codes refused); nothing was written
@@ -63,7 +63,10 @@ com.secondline.ledger
                  bootstrap, else NOT_CONFIGURED). ActionExecutor: monitor/full + UNHEALTHY → RETRYABLE_UNAVAILABLE, no
                  receipt, agent_runs.supervisor_refusals += 1 (own statement); NOT_CONFIGURED → commit + supervisor_gap;
                  off → no gate · SupervisorDrain (watch: group committed ≥ end offsets within a timeout) used by
-                 runs/RunEndCheck + RunEndController POST /admin/v1/ns/{ns}/runs/{run}:end-check (review #126) [built]
+                 runs/RunEndCheck + RunEndController POST /admin/v1/ns/{ns}/runs/{run}:end-check (review #126) ·
+                 TransactionLinesController (OM-34, ADR-024, I9): GET /supervisor/v1/ns/{ns}/runs/{run}/transactions/{tx}/lines =
+                 every line of the EXECUTED action whose receipt names tx, grouped by (ns, run_id, action_id) (V017); 403 unresolved,
+                 422 malformed; opaque entry refs only [built]
   review/        OM-20 (ADR-022 PROPOSED): ReviewUsers (infra/review/users.json, synthetic) · ReviewTokens (ephemeral EdDSA,
                  typ sl-review+jwt, 1 h) · ReviewController (login with LEDGER_REVIEW_LOGIN_SECRET; keyset pages of runs /
                  receipts / decisions / breaks / approvals; checker-only decision with checker_id = reviewer) · ReviewEvents
@@ -73,7 +76,9 @@ com.secondline.ledger
                  GatewayTrust = PUBLIC half of the gateway's service key, typ sl-svc+jwt, iss/sub/aud, 30 s skew,
                  ≤ 5 min life, ns claim == path ns) · /admin/** OperatorCredential (LEDGER_OPERATOR_TOKEN, ≥ 32,
                  constant time) + gateway JWT on POST /admin/v1/runs for its own ns · health open · /review/**
-                 reviewer tokens (ReviewRealmFilter, OM-20) · the rest closed. Unset key/token = no start (not in profile migrate)        [built]
+                 reviewer tokens (ReviewRealmFilter, OM-20) · /supervisor/** GET only, supervisor service JWT (SupervisorTokenVerifier:
+                 aud ledger-supervisor, no ns claim; SupervisorTrust = PUBLIC key at LEDGER_SUPERVISOR_JWK_PATH, unset = admits
+                 nobody, bad key = no start; OM-34, ADR-024) · the rest closed. Unset key/token = no start (not in profile migrate)        [built]
 resources/db/migration/   V###__*.sql (.claude/rules/migrations.md)
   V001 namespaces · V002 domains + reference data · V003 operational records · V004 two ledgers,
   deferred balance triggers (P0002 cash / P0003 securities), immutability triggers (P0001), positions ·
@@ -81,7 +86,8 @@ resources/db/migration/   V###__*.sql (.claude/rules/migrations.md)
   columns, agent_runs, canary CHECKs · V006 policy_decisions · V007 agent_runs run control (one-way trigger) · V008 outbox_events, receipts (chain), break
   transitions forward-only, write-once namespaces.scenario_id · V009 idempotency_records (append-only) · V010 approval_requests / _decisions / _consumptions
   (immutable; checker ≠ maker trigger), receipts.decision + unique EXECUTED receipt per action_id · V011 partial
-  index on pending outbox rows (OM-13) · V012 DENY receipts + receipt_checkpoints (FK to the exact receipt; immutable) · V015 agent_runs.supervisor_gap (one-way, OM-30) · V016 agent_runs.supervisor_refusals (count up only)
+  index on pending outbox rows (OM-13) · V012 DENY receipts + receipt_checkpoints (FK to the exact receipt; immutable) · V015 agent_runs.supervisor_gap (one-way, OM-30) · V016 agent_runs.supervisor_refusals (count up only) · V017 journal_headers / securities_entries run_id + action_id, stamped by
+  stamp_version() from transaction-local ledger.run_id / ledger.action_id (ActionExecutor sets them before the handler; OM-34)
 ```
 ## DB roles (ADR-019)
 `ledger_migrator` owns schema `ledger`; Flyway runs only in the one-shot `ledger-migrate` compose service

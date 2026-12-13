@@ -88,6 +88,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${LEDGER_SVC_PASSWORD:?run make bootstrap}
       # OM-07 realms: only the PUBLIC half of the gateway's service key, and the harness operator bearer.
       LEDGER_GATEWAY_JWK_PATH: /run/secrets/gateway-service.pub.jwk
+      LEDGER_SUPERVISOR_JWK_PATH: /run/secrets/supervisor-service.pub.jwk  # OM-34: public half only
       LEDGER_OPERATOR_TOKEN: ${LEDGER_OPERATOR_TOKEN:?run make bootstrap}
       # OM-13: set to kafka:29092 when the events profile runs; empty = relay off, events wait in the outbox.
       LEDGER_KAFKA_BOOTSTRAP: ${LEDGER_KAFKA_BOOTSTRAP:-}
@@ -103,6 +104,7 @@ services:
       SL_OTLP_METRICS_URL: http://otel-collector:4318/v1/metrics
     volumes:
       - {type: bind, source: ../../secrets/gateway-service.pub.jwk, target: /run/secrets/gateway-service.pub.jwk, read_only: true}  # `make up` checks this file first (scripts/check_secrets.py, OM-19)
+      - {type: bind, source: ../../secrets/supervisor-service.pub.jwk, target: /run/secrets/supervisor-service.pub.jwk, read_only: true}  # `make up` checks this file first (scripts/check_secrets.py, OM-19)
       - {type: bind, source: ../../secrets/receipt-signing.jwk, target: /run/secrets/receipt-signing.jwk, read_only: true}  # `make up` checks this file first (scripts/check_secrets.py, OM-19)
       - ../../experiments/anchors:/anchors
       - ../review/users.json:/run/review/users.json:ro
@@ -167,7 +169,7 @@ services:
       timeout: 3s
       retries: 20
 
-  # ---- events: Kafka, single-node KRaft (the supervisor joins in its KG card).
+  # ---- events: Kafka, single-node KRaft, and the KG-11 supervisor consumer below.
   kafka:
     image: apache/kafka:4.4.0
     profiles: [events]
@@ -191,6 +193,42 @@ services:
       interval: 5s
       timeout: 10s
       retries: 30
+
+  # ---- KG-11 S8: the supervisor consumer (group sl-supervisor, ADR-014 Addendum D). Reads ledger.events and asks the
+  # gateway to halt a run on an invariant violation. The ledger's OM-30 watch needs LEDGER_KAFKA_BOOTSTRAP=kafka:29092
+  # to see this group (unset = NOT_CONFIGURED, every monitor/full run flagged supervisor_gap).
+  sl-supervisor:
+    build: {context: ../.., dockerfile: services/supervisor/Dockerfile}
+    image: secondline/supervisor:dev
+    pull_policy: build
+    profiles: [events]
+    depends_on:
+      kafka: {condition: service_healthy}
+    environment:
+      SL_KAFKA_BOOTSTRAP: kafka:29092
+      SL_GATEWAY_URL: http://gateway:8080
+      SL_SUPERVISOR_CONDITION: full   # the gateway applies a supervisor halt only in monitor/full runs (ADR-014)
+      SL_SUPERVISOR_JWK_PATH: /run/secrets/supervisor-service.jwk
+      # I9 can't run until OM-34's posted-lines route (#175) is on main: the service refuses to start without this
+      # explicit label, and logs `i9_not_evaluated` per affected run_id (review #183 must-fix 3).
+      SL_SUPERVISOR_I9: not_evaluated
+      # KG-13 OTLP export stays off here (OM-17 pins exactly two exporting services); wiring it is an obs follow-up.
+    # Run as the host user that owns secrets/ (bootstrap writes the jwk 0600): set SL_SUPERVISOR_UID=$(id -u) so the
+    # key is readable without widening its mode. The key is unused until the signer lands (12-18); never logged.
+    user: "${SL_SUPERVISOR_UID:-10001}"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - {type: bind, source: ../../secrets/supervisor-service.jwk, target: /run/secrets/supervisor-service.jwk, read_only: true}  # `make up` checks this file first (scripts/check_secrets.py, OM-19)
+    restart: "no"   # a fail-closed stop must stay visible (no live member → supervisor_gap), never auto-hidden
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/tmp/sl-supervisor.alive')<30 else 1)"]
+      interval: 5s
+      timeout: 3s
+      retries: 24
 
   # ---- obs: OTel collector → Jaeger + Prometheus → Grafana (OM-17: provisioned datasources + dashboards).
   otel-collector:

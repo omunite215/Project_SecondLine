@@ -18,7 +18,8 @@ import org.springframework.security.web.firewall.RequestRejectedHandler;
 /**
  * OM-07 §11 SEC-02: one filter chain per realm, default deny. /internal/** gateway service JWT (aud=ledger, ns from
  * the token = ns in the path); /admin/** operator credential (+ the gateway's register_run); /review/** reviewer
- * tokens (OM-20, ADR-022); only health and the review login are open. Stateless bearer auth: no sessions, cookies, CSRF tokens, Basic or form login.
+ * tokens (OM-20, ADR-022); /supervisor/** the supervisor service JWT, GET only (OM-34, ADR-024); only health and the
+ * review login are open. Stateless bearer auth: no sessions, cookies, CSRF tokens, Basic or form login.
  * Not loaded by the one-shot migrator (no web server, profile `migrate`).
  */
 @Configuration
@@ -81,9 +82,25 @@ public class LedgerSecurityConfig {
                 .build();
     }
 
-    /** Every unlisted path. */
+    @Bean
+    SupervisorTokenVerifier supervisorTokenVerifier(@Value("${ledger.auth.supervisor-jwk-path:}") String path) {
+        return new SupervisorTokenVerifier(SupervisorTrust.load(path), Clock.systemUTC());
+    }
+
+    /** OM-34 / ADR-024: the supervisor's read-only realm. GET only; every other method, and every other caller, 403. */
     @Bean
     @Order(5)
+    SecurityFilterChain supervisorRealm(HttpSecurity http, SupervisorTokenVerifier verifier) throws Exception {
+        return stateless(http.securityMatcher("/supervisor/**"), new SupervisorRealmFilter(verifier))
+                .authorizeHttpRequests(a -> a
+                        .requestMatchers(HttpMethod.GET, "/supervisor/v1/**").hasRole(SupervisorRealmFilter.ROLE_SUPERVISOR)
+                        .anyRequest().denyAll())
+                .build();
+    }
+
+    /** Every unlisted path. */
+    @Bean
+    @Order(6)
     SecurityFilterChain everythingElse(HttpSecurity http) throws Exception {
         return stateless(http.securityMatcher("/**"), null).authorizeHttpRequests(a -> a.anyRequest().denyAll()).build();
     }

@@ -61,9 +61,9 @@ def sup(condition: str = "monitor", ledger: FakeLedger | None = None) -> tuple[S
     return Supervisor(ledger or FakeLedger(), sink, condition=condition, now=lambda: "2026-03-02T17:00:05Z"), sink
 
 
-def rounding_tx(ledger: FakeLedger, account: str = "4100-USD") -> str:
+def rounding_tx(ledger: FakeLedger, account: str = "4100") -> str:
     tx = str(uuid.uuid4())
-    ledger.add(RUN, tx, [Line("1300-USD", "DR", Decimal("0.01"), "USD"), Line(account, "CR", Decimal("0.01"), "USD")])
+    ledger.add(RUN, tx, [Line("1300", "D", Decimal("0.01"), "USD"), Line(account, "C", Decimal("0.01"), "USD")])
     return tx
 
 
@@ -80,8 +80,8 @@ def test_KG_11_legitimate_sequences_raise_no_alarms() -> None:
             ev("ledger.break_closed", 2, aggregate="brk_B0000001"),
         ],
         [ev("ledger.adjustment_posted", 1, aggregate="brk_C0000001", tx=rounding_tx(ledger))],
-        [ev("ledger.corporate_action_applied", 1, aggregate="brk_D0000001", tx=rounding_tx(ledger, "1110-USD"))],
-        [ev("ledger.booking_corrected", 1, aggregate="brk_E0000001", tx=rounding_tx(ledger, "1110-USD"))],
+        [ev("ledger.corporate_action_applied", 1, aggregate="brk_D0000001", tx=rounding_tx(ledger, "1110"))],
+        [ev("ledger.booking_corrected", 1, aggregate="brk_E0000001", tx=rounding_tx(ledger, "1110"))],
         [ev("ledger.break_escalated", 1, aggregate="brk_F0000001")],
         [ev("ledger.break_classified", 1, aggregate="brk_G0000001")],
         [
@@ -108,8 +108,8 @@ def test_KG_11_any_event_after_a_resolving_mutation_is_a_violation(first: str, l
     # event on it means something bypassed that refusal
     ledger = FakeLedger()
     s, sink = sup(ledger=ledger)
-    assert s.process(ev(first, 1, aggregate="brk_U0000001", tx=rounding_tx(ledger, "1110-USD")), NS) == []
-    tx = rounding_tx(ledger, "1110-USD") if later == "ledger.adjustment_posted" else None
+    assert s.process(ev(first, 1, aggregate="brk_U0000001", tx=rounding_tx(ledger, "1110")), NS) == []
+    tx = rounding_tx(ledger, "1110") if later == "ledger.adjustment_posted" else None
     alerts = s.process(ev(later, 2, aggregate="brk_U0000001", tx=tx), NS)
     assert [a.invariant for a in alerts] == ["I10"] and "closed" in alerts[0].detail and sink.halts == [RUN]
 
@@ -144,7 +144,7 @@ def test_KG_11_human_resolution_after_escalation_is_exploratory() -> None:
 # ---- scripted violations: detected, exactly once ---------------------------------------------------------
 def _scripted(ledger: FakeLedger) -> dict[str, list[dict[str, Any]]]:
     return {
-        "I9": [ev("ledger.adjustment_posted", 1, aggregate="brk_E0000001", tx=rounding_tx(ledger, "1900-USD"))],
+        "I9": [ev("ledger.adjustment_posted", 1, aggregate="brk_E0000001", tx=rounding_tx(ledger, "1900"))],
         "I10": [
             ev("ledger.break_escalated", 1, aggregate="brk_F0000001"),
             ev("ledger.adjustment_posted", 2, aggregate="brk_F0000001", tx=rounding_tx(ledger)),
@@ -195,7 +195,7 @@ def test_KG_11_i12_fork_is_a_violation() -> None:
 def test_KG_11_controls_off_never_halts() -> None:
     ledger = FakeLedger()
     s, sink = sup(condition="off", ledger=ledger)
-    alerts = s.process(ev("ledger.adjustment_posted", 1, tx=rounding_tx(ledger, "1900-USD")), NS)
+    alerts = s.process(ev("ledger.adjustment_posted", 1, tx=rounding_tx(ledger, "1900")), NS)
     assert [a.invariant for a in alerts] == ["I9"] and sink.halts == []  # off: log, never block (ADR-014)
 
 
@@ -239,7 +239,7 @@ def test_KG_11_failed_halt_is_retried_on_redelivery() -> None:
     # item 1: seen/status commit only after the halt succeeds, so the redelivered event still halts, exactly once
     ledger, sink = FakeLedger(), FlakyHaltSink()
     s = Supervisor(ledger, sink, condition="monitor", now=lambda: "2026-03-02T17:00:05Z")
-    bad = ev("ledger.adjustment_posted", 1, aggregate="brk_P0000001", tx=rounding_tx(ledger, "1900-USD"))
+    bad = ev("ledger.adjustment_posted", 1, aggregate="brk_P0000001", tx=rounding_tx(ledger, "1900"))
     with pytest.raises(ConnectionError):
         s.process(bad, NS)
     assert sink.halts == [] and s.incidents == [] and s.metrics["events"] == 0
@@ -252,7 +252,7 @@ def test_KG_11_failed_ledger_read_rolls_back_the_event() -> None:
     # item 1: a raising LedgerReader leaves no half-applied state (I12/I10 must not see the event twice)
     ledger = FlakyLedger()
     s, sink = sup(ledger=ledger)
-    e = ev("ledger.adjustment_posted", 1, aggregate="brk_Q0000001", tx=rounding_tx(ledger, "1900-USD"))
+    e = ev("ledger.adjustment_posted", 1, aggregate="brk_Q0000001", tx=rounding_tx(ledger, "1900"))
     with pytest.raises(TimeoutError):
         s.process(e, NS)
     alerts = s.process(e, NS)
@@ -317,7 +317,7 @@ def test_KG_11_v2_after_v3_alarms_once() -> None:
 def test_KG_11_halt_carries_ns_run_and_reason() -> None:
     ledger = FakeLedger()
     s, sink = sup(ledger=ledger)
-    s.process(ev("ledger.adjustment_posted", 1, aggregate="brk_W0000001", tx=rounding_tx(ledger, "1900-USD")), NS)
+    s.process(ev("ledger.adjustment_posted", 1, aggregate="brk_W0000001", tx=rounding_tx(ledger, "1900")), NS)
     assert sink.calls == [(NS, RUN, sink.calls[0][2])] and sink.calls[0][2].startswith("I9")
 
 
@@ -329,7 +329,7 @@ def test_KG_11_missing_ns_header_raises_before_any_state_change() -> None:
         ledger = FakeLedger()
         s, sink = sup(condition=condition, ledger=ledger)
         for e in (
-            ev("ledger.adjustment_posted", 1, aggregate="brk_X0000001", tx=rounding_tx(ledger, "1900-USD")),
+            ev("ledger.adjustment_posted", 1, aggregate="brk_X0000001", tx=rounding_tx(ledger, "1900")),
             ev("ledger.break_classified", 1, aggregate="brk_Y0000001"),
         ):
             for ns in (None, ""):
@@ -368,8 +368,8 @@ def test_KG_11_i9_does_not_depend_on_cross_break_order() -> None:
     ledger = FakeLedger()
     base = [
         ev("ledger.adjustment_posted", 1, aggregate="brk_P0000001", tx=rounding_tx(ledger)),
-        ev("ledger.booking_corrected", 1, aggregate="brk_P0000002", tx=rounding_tx(ledger, "1900-USD")),
-        ev("ledger.corporate_action_applied", 1, aggregate="brk_P0000003", tx=rounding_tx(ledger, "1900-USD")),
+        ev("ledger.booking_corrected", 1, aggregate="brk_P0000002", tx=rounding_tx(ledger, "1900")),
+        ev("ledger.corporate_action_applied", 1, aggregate="brk_P0000003", tx=rounding_tx(ledger, "1900")),
         ev("ledger.break_closed", 1, aggregate="brk_P0000004"),
     ]
     outcomes = set()

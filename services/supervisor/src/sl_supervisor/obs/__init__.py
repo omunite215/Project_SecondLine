@@ -10,7 +10,7 @@
   supervisor.detection.delay   histogram ms: event committed_at → alert raised {invariant, condition}
   supervisor.events            counter {outcome: processed | duplicate | unknown_type | error}
   supervisor.alerts            counter {invariant, condition, halted}
-  supervisor.missing_ns        counter: records without an `sl-ns` header (dead-letter + alert, KG-11 S8)
+  supervisor.missing_ns        counter: records without an `sl-ns` header (alert + stop, KG-11 S8; no DLQ)
   Recorded only when an event commits (KG-11's all-or-nothing rule), except `error` and `missing_ns`.
 - Telemetry measures only; it never changes an alert, a halt, an incident or the in-process metrics."""
 

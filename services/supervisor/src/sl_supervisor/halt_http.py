@@ -17,6 +17,7 @@ import re
 import time
 import urllib.error
 import urllib.request
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -79,13 +80,32 @@ def halt_body(reason: str) -> dict[str, str]:
 Transport = Callable[[str, bytes, dict[str, str], float], int]
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Never follow a redirect (review #183 must-fix 2): urllib would replay the halt as a GET to the new location with
+    the bearer still attached, and a 200 there would record a halt that never happened. The 3xx surfaces as an
+    HTTPError, which the sink treats as unavailable; the gateway's LedgerClient treats redirects the same way."""
+
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 def _urllib_post(url: str, body: bytes, headers: dict[str, str], timeout: float) -> int:
     req = urllib.request.Request(url, data=body, headers=headers, method="POST")  # noqa: S310 (fixed http(s) URL)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
+        with _OPENER.open(req, timeout=timeout) as resp:
             return int(resp.status)
     except urllib.error.HTTPError as e:
         return int(e.code)
+
+
+def _canonical_uuid(value: str) -> bool:
+    try:
+        return str(uuid.UUID(value)) == value
+    except (ValueError, AttributeError, TypeError):
+        return False
 
 
 @dataclass
@@ -102,6 +122,8 @@ class HttpHaltSink:
         self.gateway_url = self.gateway_url.rstrip("/")
 
     def halt(self, ns: str, run_id: str, reason: str) -> None:
+        if not (_canonical_uuid(ns) and _canonical_uuid(run_id)):  # never build a URL from a non-canonical id
+            raise HaltUnavailable("halt not sent: ns and run_id must be canonical UUIDs")
         body = halt_body(reason)
         try:
             token = self.signer.token(AUDIENCE)

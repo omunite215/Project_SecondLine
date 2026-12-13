@@ -207,7 +207,17 @@ services:
       SL_GATEWAY_URL: http://gateway:8080
       SL_SUPERVISOR_CONDITION: full   # the gateway applies a supervisor halt only in monitor/full runs (ADR-014)
       SL_SUPERVISOR_JWK_PATH: /run/secrets/supervisor-service.jwk
+      # I9 can't run until OM-34's posted-lines route (#175) is on main: the service refuses to start without this
+      # explicit label, and logs `i9_not_evaluated` per affected run_id (review #183 must-fix 3).
+      SL_SUPERVISOR_I9: not_evaluated
       # KG-13 OTLP export stays off here (OM-17 pins exactly two exporting services); wiring it is an obs follow-up.
+    # Run as the host user that owns secrets/ (bootstrap writes the jwk 0600): set SL_SUPERVISOR_UID=$(id -u) so the
+    # key is readable without widening its mode. The key is unused until the signer lands (12-18); never logged.
+    user: "${SL_SUPERVISOR_UID:-10001}"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     volumes:
       - {type: bind, source: ../../secrets/supervisor-service.jwk, target: /run/secrets/supervisor-service.jwk, read_only: true}  # `make up` checks this file first (scripts/check_secrets.py, OM-19)
     restart: "no"   # a fail-closed stop must stay visible (no live member → supervisor_gap), never auto-hidden

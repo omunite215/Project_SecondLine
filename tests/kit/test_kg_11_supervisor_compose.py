@@ -40,6 +40,15 @@ class SupervisorService(unittest.TestCase):
         df = (ROOT / "services/supervisor/Dockerfile").read_text(encoding="utf-8")
         self.assertIn('CMD ["python", "-m", "sl_supervisor"]', df)
 
+    def test_KG_11_supervisor_runs_hardened_with_the_explicit_i9_label(self):
+        b = service_block("sl-supervisor")
+        self.assertIn("SL_SUPERVISOR_I9: not_evaluated", b)  # review #183 must-fix 3
+        self.assertRegex(b, r"read_only: true\n")
+        self.assertRegex(b, r"tmpfs: \[/tmp\]")
+        self.assertRegex(b, r"cap_drop: \[ALL\]")
+        self.assertIn('"no-new-privileges:true"', b)
+        self.assertRegex(b, r'user: "\$\{SL_SUPERVISOR_UID:-10001\}"')
+
 
 if __name__ == "__main__":
     unittest.main()

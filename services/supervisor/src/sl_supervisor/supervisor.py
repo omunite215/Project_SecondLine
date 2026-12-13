@@ -11,6 +11,15 @@ Each event is all-or-nothing (review #58 item 1): checks run, then the halt; onl
 the alert status, incidents and metrics committed. If the ledger read or the halt raises, the event's state
 changes are rolled back and the exception propagates, so the consumer does not ack it and the redelivery is
 processed afresh: the alert and the halt are never lost to dedupe (fail closed, golden rule 7).
+
+Restart (review #183 must-fix 1): the in-memory state is rebuilt by replaying `ledger.events` up to the group's
+committed offsets with `replay=True`: the checks run and update state and status exactly as live, but no alert,
+halt, incident or metric is emitted (each replayed record was already processed and committed once, so its halt, if
+any, was sent). Without this, the next event on a known aggregate would trip I12 ("first version seen is N") and I10
+would forget closed/escalated breaks.
+
+I9 NOT_EVALUATED (review #183 must-fix 3): while the posted-lines route is missing, every skipped mutation is counted
+(`i9_not_evaluated`) and each affected run_id is logged once as a structured `i9_not_evaluated` record.
 """
 
 from __future__ import annotations
@@ -71,6 +80,7 @@ class Supervisor:
         condition: str = "monitor",
         now: Callable[[], str] = _utcnow,
         telemetry: Telemetry | None = None,
+        log: Callable[[dict[str, Any]], None] | None = None,
     ) -> None:
         if condition not in CONDITIONS:  # a typo must not silently disable halting (review #58 item 2)
             raise ValueError(f"condition must be one of {CONDITIONS}, got {condition!r}")
@@ -89,6 +99,33 @@ class Supervisor:
         }
         self.i9_available = getattr(ledger, "available", True) is not False
         self.unknown_types: set[str] = set()
+        self.i9_not_evaluated_runs: set[str] = set()
+        self.replayed = 0
+        self.log: Callable[[dict[str, Any]], None] = log or (lambda record: None)
+
+    def replay(self, envelope: dict[str, Any], ns: str | None) -> None:
+        """Rebuild state from an already-committed record: checks run, nothing is emitted (review #183 must-fix 1)."""
+        if not ns:
+            raise MissingNamespace("replayed Kafka record has no sl-ns header")
+        if "ns" in envelope:
+            raise ValueError("envelope must not carry ns; it travels in the sl-ns header")
+        e = Event.from_envelope(envelope)
+        st = self.runs.setdefault(e.run_id, RunState())
+        if e.event_id in st.seen:
+            return
+        statuses: list[Status] = (
+            i12_sequence.check(e, st)
+            + i11_freshness.check(e, st)
+            + i10_transitions.check(e, st)
+            + i9_suspense.check(e, st, self.ledger)
+        )
+        updates = {(e.run_id, s.invariant, s.subject): s for s in statuses}
+        newly = any(s.violated and not self.status.get(k, False) for k, s in updates.items())
+        st.seen.add(e.event_id)
+        # the record was committed, so a halt that was due then was sent then
+        st.halted |= newly and self.condition in HALTING_CONDITIONS
+        self.status.update({k: s.violated for k, s in updates.items()})
+        self.replayed += 1
 
     def process(
         self, envelope: dict[str, Any], ns: str | None, headers: Mapping[str, Any] | None = None
@@ -117,7 +154,7 @@ class Supervisor:
 
     def _process(self, envelope: dict[str, Any], ns: str | None, span: Span) -> list[Alert]:
         if not ns:  # fail closed up front: a record without its namespace header is malformed, halt or not
-            raise MissingNamespace("Kafka record has no sl-ns header; dead-letter it (KG-11 S8)")
+            raise MissingNamespace("Kafka record has no sl-ns header; stop + alert (KG-11 S8, no DLQ)")
         if "ns" in envelope:  # the envelope is additionalProperties:false and never carries ns (#99)
             raise ValueError("envelope must not carry ns; it travels in the sl-ns header")
         e = Event.from_envelope(envelope)
@@ -165,6 +202,9 @@ class Supervisor:
         self.metrics["max_consumer_lag_s"] = max(self.metrics["max_consumer_lag_s"], lag)
         if not self.i9_available and e.event_type in MUTATIONS and e.transaction_id:
             self.metrics["i9_not_evaluated"] += 1
+            if e.run_id not in self.i9_not_evaluated_runs:
+                self.i9_not_evaluated_runs.add(e.run_id)
+                self.log({"event": "i9_not_evaluated", "run_id": e.run_id, "reason": "OM-34 posted-lines route absent"})
         if e.event_type not in EVENT_TYPES:
             self.metrics["unknown_event_types"] += 1
             self.unknown_types.add(e.event_type)

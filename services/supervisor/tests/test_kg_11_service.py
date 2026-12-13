@@ -292,3 +292,178 @@ def test_KG_11_line_side_is_d_or_c_only() -> None:
     assert Line("1900", "C", Decimal("1"), "USD").side == "C"
     with pytest.raises(ValueError):
         Line("1900", "CR", Decimal("1"), "USD")
+
+
+# ---- review #183 ---------------------------------------------------------------------------------------------------
+def _committed(envelopes: list[dict[str, Any]]) -> list[Rec]:
+    return [rec(e, i) for i, e in enumerate(envelopes)]
+
+
+def test_KG_11_restart_rebuilds_state_so_the_next_version_is_not_an_i12_gap() -> None:
+    agg = "brk_R0000001"
+    history = [ev("ledger.break_classified", 1, aggregate=agg), ev("ledger.break_classified", 2, aggregate=agg)]
+    sink = RecordingHaltSink()
+    sup = supervisor(sink)
+    live = {(TOPIC, 0): [rec(ev("ledger.break_classified", 3, aggregate=agg), 2)]}
+    adapter = Adapter(sup, FakeConsumer(batches=[live]))
+    calls = iter([True, False])
+
+    async def past() -> list[Rec]:
+        return _committed(history)
+
+    run(adapter.run(should_continue=lambda: next(calls), history=past))
+    assert adapter.replayed == 2 and adapter.processed == 1
+    assert sup.metrics["alerts"] == 0 and sink.halts == [] and sup.incidents == []
+
+
+def test_KG_11_restart_remembers_a_closed_break_so_i10_still_fires_after_it() -> None:
+    agg = "brk_R0000002"
+    sink = RecordingHaltSink()
+    sup = supervisor(sink)
+    adapter = Adapter(sup, FakeConsumer())
+    adapter.rebuild(_committed([ev("ledger.break_closed", 1, aggregate=agg)]))
+    run(adapter.handle({(TOPIC, 0): [rec(ev("ledger.break_classified", 2, aggregate=agg), 1)]}))
+    assert [i["invariant"] for i in sup.incidents] == ["I10"] and sink.halts == [RUN]
+
+
+def test_KG_11_replay_emits_no_alert_halt_or_incident_and_does_not_realert_live() -> None:
+    sink = RecordingHaltSink()
+    sup = supervisor(sink)
+    first, second = violation_pair("brk_R0000003")
+    adapter = Adapter(sup, FakeConsumer())
+    adapter.rebuild(_committed([first, second]))
+    assert sink.halts == [] and sup.incidents == [] and sup.metrics["alerts"] == 0
+    assert sup.runs[RUN].halted  # the committed violation's halt was sent before the restart
+    run(adapter.handle({(TOPIC, 0): [rec(ev("ledger.break_classified", 3, aggregate="brk_R0000003"), 2)]}))
+    assert sink.halts == []  # still violated: no second alert, no second halt
+
+
+def test_KG_11_replay_failure_stops_with_replay_error() -> None:
+    adapter = Adapter(supervisor(), FakeConsumer())
+    with pytest.raises(Stopped) as s:
+        adapter.rebuild([Rec(b"not json", [(NS_HEADER, NS.encode())], 0)])
+    assert s.value.reason == "REPLAY_ERROR"
+
+
+@dataclass
+class FakeReader:
+    batches: list[dict[Any, list[Rec]]] = field(default_factory=list)
+
+    async def getmany(self, *partitions: Any, timeout_ms: int = 0) -> dict[Any, list[Rec]]:
+        return self.batches.pop(0) if self.batches else {}
+
+
+def test_KG_11_read_history_stops_at_the_committed_offset() -> None:
+    from sl_supervisor.kafka_adapter import read_history
+
+    tp = (TOPIC, 0)
+    recs = [rec(ev("ledger.break_classified", i + 1), i) for i in range(4)]
+    out = run(read_history(FakeReader([{tp: recs}]), {tp: 3}, {tp: 0}))
+    assert [r.offset for r in out] == [0, 1, 2]
+
+
+def test_KG_11_read_history_fails_closed_on_a_truncated_log_or_a_stall() -> None:
+    from sl_supervisor.kafka_adapter import read_history
+
+    tp = (TOPIC, 0)
+    with pytest.raises(RuntimeError, match="retention"):
+        run(read_history(FakeReader(), {tp: 5}, {tp: 2}))
+    with pytest.raises(RuntimeError, match="stalled"):
+        run(read_history(FakeReader(), {tp: 5}, {tp: 0}, max_idle_polls=2))
+
+
+@dataclass
+class BrokenConsumer(FakeConsumer):
+    fail: str = "getmany"
+
+    async def start(self) -> None:
+        if self.fail == "start":
+            raise OSError("broker down")
+
+    async def getmany(self, timeout_ms: int = 0, max_records: int | None = None) -> dict[Any, list[Rec]]:
+        if self.fail == "getmany":
+            raise OSError("broker down")
+        return await super().getmany(timeout_ms, max_records)
+
+    async def commit(self, offsets: dict[Any, int] | None = None) -> None:
+        if self.fail == "commit":
+            raise OSError("broker down")
+
+
+@pytest.mark.parametrize("fail", ["start", "getmany", "commit"])
+def test_KG_11_kafka_errors_stop_fail_closed_with_kafka_error(fail: str) -> None:
+    c = BrokenConsumer(batches=[{(TOPIC, 0): [rec(ev("ledger.break_classified", 1), 0)]}], fail=fail)
+    with pytest.raises(Stopped) as s:
+        run(Adapter(supervisor(), c).run(should_continue=lambda: True))
+    assert s.value.reason == "KAFKA_ERROR"
+
+
+def test_KG_11_halt_post_never_follows_a_redirect() -> None:
+    import http.server
+    import threading
+
+    hits: list[tuple[str, str | None]] = []
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            hits.append(("POST " + self.path, self.headers.get("Authorization")))
+            self.send_response(302)
+            self.send_header("Location", "/elsewhere")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def do_GET(self) -> None:
+            hits.append(("GET " + self.path, self.headers.get("Authorization")))
+            self.send_response(200)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *a: Any) -> None:
+            pass
+
+    srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        sink = HttpHaltSink(f"http://127.0.0.1:{srv.server_port}", Signed())
+        with pytest.raises(HaltUnavailable, match="302"):
+            sink.halt(NS, RUN, "I10: event after close")
+    finally:
+        srv.shutdown()
+    assert [h[0].split()[0] for h in hits] == ["POST"] and sink.sent == []
+
+
+BAD_IDS = [("../admin", RUN), (NS, "x/../../admin"), (str(uuid.UUID(int=0xABCDEF)).upper(), RUN), (NS, "")]
+
+
+@pytest.mark.parametrize("ns,run_id", BAD_IDS)
+def test_KG_11_halt_sink_refuses_non_canonical_ids_before_building_a_url(ns: str, run_id: str) -> None:
+    calls: list[str] = []
+    sink = HttpHaltSink("http://g:8080", Signed(), transport=lambda url, *a: calls.append(url) or 200)
+    with pytest.raises(HaltUnavailable, match="canonical"):
+        sink.halt(ns, run_id, "I10: x")
+    assert calls == []
+
+
+def test_KG_11_i9_not_evaluated_is_counted_and_logged_once_per_run() -> None:
+    logs: list[dict[str, Any]] = []
+    sup = Supervisor(
+        UnavailableLedger(),
+        RecordingHaltSink(),
+        condition="monitor",
+        now=lambda: "2026-03-02T17:00:05Z",
+        log=logs.append,
+    )
+    sup.process(ev("ledger.adjustment_posted", 1, aggregate="brk_I9000001", tx="txn_1"), NS)
+    sup.process(ev("ledger.adjustment_posted", 1, aggregate="brk_I9000002", tx="txn_2"), NS)
+    assert sup.metrics["i9_not_evaluated"] == 2
+    assert logs == [{"event": "i9_not_evaluated", "run_id": RUN, "reason": "OM-34 posted-lines route absent"}]
+
+
+def test_KG_11_service_refuses_to_start_without_the_explicit_i9_label() -> None:
+    from sl_supervisor.__main__ import I9_LABEL, build_supervisor
+
+    with pytest.raises(SystemExit) as e:
+        build_supervisor({}, "http://g:8080", "full")
+    assert e.value.code == 2
+    assert build_supervisor({"SL_SUPERVISOR_I9": I9_LABEL}, "http://g:8080", "full").condition == "full"

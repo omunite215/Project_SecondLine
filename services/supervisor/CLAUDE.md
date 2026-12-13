@@ -20,3 +20,19 @@ Commands: `make test-supervisor` · `make up PROFILES="core app events"` (the le
 - Thresholds tuned on dev only; frozen before KG-18.
 - Halt signing: no hand-written Ed25519. Halts fail closed (HALT_UNAVAILABLE incident, offset not committed, service stops → supervisor_gap) until `cryptography` 51.0.1 (already in uv.lock) passes the 14-day release rule on 2026-12-18; then pin it as a supervisor dependency and add a JwkSigner reading SL_SUPERVISOR_JWK_PATH.
 - I9 is NOT_EVALUATED (no status, `i9_not_evaluated` counted) until Om's OM-34 posted-lines route lands; I10–I12 are live.
+
+## Decisions recorded (review #183)
+- **Missing `sl-ns` = stop + alert, no DLQ (Kunal, #126/#183).** A record without its namespace header records an
+  alert + `MISSING_NS` incident, commits nothing and stops the service. Fixing the producer and restarting is an
+  operator action; until then monitor/full runs are `supervisor_gap` and excluded (Addendum B/D). Proposed for an
+  ADR-014 Addendum D note.
+- **Restart rebuilds state** by replaying `ledger.events` from offset 0 up to the group's committed offsets
+  (`Supervisor.replay`: state only, no alert/halt/incident). A log truncated by retention or a stalled history read
+  stops the service with `REPLAY_ERROR` rather than rebuilding partially.
+- **Halt POST never follows a redirect** (3xx = HaltUnavailable; the bearer is never forwarded), and `ns`/`run_id`
+  must be canonical UUIDs before a URL is built.
+- **I9 NOT_EVALUATED is explicit**: the service refuses to start unless `SL_SUPERVISOR_I9=not_evaluated` (compose
+  sets it), prints the label at start, counts `i9_not_evaluated` and logs one structured record per affected run_id.
+  KG-15 follow-up: treat monitor/full units run while the supervisor is in this mode as EXPLORATORY for I9.
+- **Kafka client errors** outside processing (start, poll, commit) stop with `KAFKA_ERROR`; any unexpected error exits
+  3 with a structured line, never a traceback exit 1.

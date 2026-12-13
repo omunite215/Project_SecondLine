@@ -37,6 +37,8 @@ data/attacks/eval/*
 !data/attacks/eval/HASHES.txt
 !data/attacks/eval/.gitkeep
 experiments/runs/
+# KG-19 `make analyze` output (privileged: derived from graded runs)
+/analysis/
 # OS / editors
 .DS_Store
 Thumbs.db

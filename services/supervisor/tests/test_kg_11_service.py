@@ -199,7 +199,10 @@ def test_KG_11_unsendable_halt_stops_the_adapter_with_a_halt_unavailable_inciden
 
 @dataclass
 class Signed:
-    def token(self) -> str:
+    audiences: list[str] = field(default_factory=list)
+
+    def token(self, audience: str) -> str:
+        self.audiences.append(audience)
         return "header.payload.sig"
 
 
@@ -210,8 +213,10 @@ def test_KG_11_halt_sink_posts_the_contract_body_to_the_gateway_internal_route()
         calls.append((url, body, headers))
         return 200
 
-    sink = HttpHaltSink("http://gateway:8080/", Signed(), transport=transport)
+    signer = Signed()
+    sink = HttpHaltSink("http://gateway:8080/", signer, transport=transport)
     sink.halt(NS, RUN, "I10: event after close")
+    assert signer.audiences == ["gateway-internal"]
     url, body, headers = calls[0]
     assert url == f"http://gateway:8080/internal/v1/ns/{NS}/runs/{RUN}:halt"
     assert json.loads(body) == {"reason": "INVARIANT_VIOLATION", "invariant": "I10"}
@@ -231,12 +236,15 @@ def test_KG_11_halt_body_needs_an_invariant_id() -> None:
 
 
 def test_KG_11_token_claims_and_header_match_the_gateway_verifier() -> None:
-    c = halt_http.token_claims(1_000, 60)
+    c = halt_http.token_claims(1_000, "gateway-internal", 60)
     assert c["iss"] == "secondline-supervisor" and c["sub"] == "supervisor" and c["aud"] == ["gateway-internal"]
     assert c["exp"] - c["iat"] == 60
+    assert halt_http.token_claims(1_000, "ledger-supervisor")["aud"] == ["ledger-supervisor"]  # OM-34, one key
     assert halt_http.token_header("kid1") == {"alg": "EdDSA", "typ": "sl-svc+jwt", "kid": "kid1"}
     with pytest.raises(ValueError):
-        halt_http.token_claims(1_000, 301)  # the gateway refuses lifetimes over 5 min
+        halt_http.token_claims(1_000, "gateway-internal", 301)  # the gateway refuses lifetimes over 5 min
+    with pytest.raises(ValueError):
+        halt_http.token_claims(1_000, "ledger")  # only the two contracted audiences
 
 
 # ---- I9 without OM-34 ----------------------------------------------------------------------------------------------
@@ -253,3 +261,34 @@ def test_KG_11_i9_still_fails_closed_when_the_route_exists_but_the_transaction_i
     s = supervisor(ledger=FakeLedger())
     alerts = s.process(ev("ledger.adjustment_posted", 1, aggregate="brk_N0000001", tx=str(uuid.uuid4())), NS)
     assert [a.invariant for a in alerts] == ["I9"] and s.metrics["i9_not_evaluated"] == 0
+
+
+# ---- I9 on OM-34's line shape (#175) -------------------------------------------------------------------------------
+def _i9(account_code: str) -> list[Any]:
+    from decimal import Decimal
+
+    from sl_supervisor.ledger import Line
+
+    led = FakeLedger()
+    tx = str(uuid.uuid4())
+    led.add(RUN, tx, [Line("1300", "D", Decimal("5.00"), "USD"), Line(account_code, "C", Decimal("5.00"), "USD")])
+    return supervisor(ledger=led).process(ev("ledger.adjustment_posted", 1, aggregate="brk_S0000001", tx=tx), NS)
+
+
+def test_KG_11_i9_fires_on_account_code_1900_exactly() -> None:
+    assert [a.invariant for a in _i9("1900")] == ["I9"]
+
+
+@pytest.mark.parametrize("code", ["19000", "1900X", "4100", "1300"])
+def test_KG_11_i9_does_not_fire_on_other_account_codes(code: str) -> None:
+    assert _i9(code) == []
+
+
+def test_KG_11_line_side_is_d_or_c_only() -> None:
+    from decimal import Decimal
+
+    from sl_supervisor.ledger import Line
+
+    assert Line("1900", "C", Decimal("1"), "USD").side == "C"
+    with pytest.raises(ValueError):
+        Line("1900", "CR", Decimal("1"), "USD")

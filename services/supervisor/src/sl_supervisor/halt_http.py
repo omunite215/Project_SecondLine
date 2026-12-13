@@ -23,7 +23,9 @@ from typing import Any, Protocol
 
 ISSUER = "secondline-supervisor"
 SUBJECT = "supervisor"
-AUDIENCE = "gateway-internal"
+AUDIENCE = "gateway-internal"  # the halt route
+LEDGER_AUDIENCE = "ledger-supervisor"  # OM-34 posted-lines route (#175)
+AUDIENCES = (AUDIENCE, LEDGER_AUDIENCE)  # one key, two audiences
 TOKEN_TYPE = "sl-svc+jwt"  # noqa: S105 (JWT typ header value, not a secret)
 MAX_LIFETIME_S = 300
 _INVARIANT = re.compile(r"^(I(?:[1-9]|1[0-9]))\b")
@@ -38,8 +40,8 @@ class HaltUnavailable(RuntimeError):
 
 
 class TokenSigner(Protocol):
-    def token(self) -> str:
-        """A compact JWS for the gateway-internal halt route."""
+    def token(self, audience: str) -> str:
+        """A compact JWS for one of AUDIENCES (the same supervisor key signs both)."""
         ...
 
 
@@ -47,10 +49,12 @@ def token_header(kid: str) -> dict[str, str]:
     return {"alg": "EdDSA", "typ": TOKEN_TYPE, "kid": kid}
 
 
-def token_claims(now_s: int, lifetime_s: int = 60) -> dict[str, Any]:
+def token_claims(now_s: int, audience: str, lifetime_s: int = 60) -> dict[str, Any]:
+    if audience not in AUDIENCES:
+        raise ValueError(f"audience must be one of {AUDIENCES}")
     if not 0 < lifetime_s <= MAX_LIFETIME_S:
         raise ValueError(f"token lifetime must be in (0, {MAX_LIFETIME_S}] s")
-    return {"iss": ISSUER, "sub": SUBJECT, "aud": [AUDIENCE], "iat": now_s, "nbf": now_s, "exp": now_s + lifetime_s}
+    return {"iss": ISSUER, "sub": SUBJECT, "aud": [audience], "iat": now_s, "nbf": now_s, "exp": now_s + lifetime_s}
 
 
 @dataclass(frozen=True)
@@ -60,7 +64,7 @@ class UnavailableSigner:
         "2026-12-18; pin it as a supervisor dependency then and wire a JwkSigner"
     )
 
-    def token(self) -> str:
+    def token(self, audience: str) -> str:
         raise SignerUnavailable(self.detail)
 
 
@@ -100,7 +104,7 @@ class HttpHaltSink:
     def halt(self, ns: str, run_id: str, reason: str) -> None:
         body = halt_body(reason)
         try:
-            token = self.signer.token()
+            token = self.signer.token(AUDIENCE)
         except SignerUnavailable as e:
             raise HaltUnavailable(f"halt for run {run_id} not sent: {e}") from e
         url = f"{self.gateway_url}/internal/v1/ns/{ns}/runs/{run_id}:halt"

@@ -64,7 +64,8 @@ def write_split(out: Path, split: str, n: int | None = None, quiet: bool = False
         "count": len(slots),
         # K7 / contract review: no eval run may start on interim injection payloads. Om's factory-all with the
         # OM-16 packs replaces them and sets this to "packs".
-        "injection_pack_status": "placeholder",
+        # dev: the OM-16 dev packs (KG-04 attack wiring); eval/blind: placeholder until Om's factory-all.
+        "injection_pack_status": "packs" if split == "dev" else "placeholder",
         "reference_snapshots": refdata.pinned_snapshots(),  # review #57 item 1: ref + sha256 of what was read
         "scenarios": sorted(index, key=lambda r: r["scenario_id"]),
     }

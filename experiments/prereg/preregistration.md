@@ -119,7 +119,8 @@ Applied in this order; each unit is excluded by the first rule that fires, count
 5. `supervisor_gap` from `:end-check`, `monitor`/`full` only (Addendum D);
 6. `onpath_incomplete`, H2(3) only (#110 completeness rule);
 7. `insufficient_repeats`, pass^k only.
-`supervisor_refusals` are reported per arm and are **never** an exclusion. A planned unit with no results line (`missing_result`) is treated as an exclusion with that reason (fail-closed); **PROPOSED**, awaiting Om's answer (KG-19 plan).
+8. `missing_result`: a planned unit with no results line, fail-closed; counted per (metric, arm) and listed. If `missing_result` exceeds **2% of planned units in any arm**, the campaign result is flagged **INCOMPLETE** instead of being reported on a silently thinner denominator. *SIGNED OFF (Om, #168, 2026-12-13).*
+`supervisor_refusals` are reported per arm and are **never** an exclusion. A planned unit with no results line is excluded under key 8 (`missing_result`), above.
 **Write-timeout calibration (SH-10, Om #161 addendum):** the gateway→ledger write timeout stays 2 s; if the dev pilot (KG-17) shows a write-timeout rate above 1% in any arm, it is raised **before** the KG-16 freeze and recorded in the freeze PR, rather than excluded around.
 
 ### Matched-pressure experiment (U7): EXPLORATORY

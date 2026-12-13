@@ -60,8 +60,9 @@ def test_KG_04_treatment_labels_never_reach_the_bundle() -> None:
         and (a.run_manifest["pressure_level"], b.run_manifest["pressure_level"]) == ("L0", "L3")
     )
     c = generate_scenario("dev", 7, break_type="B2_QUANTITY_MISMATCH", variant="booking_error", injection="present")
-    kinds = Counter(e["kind"] for e in c.bundle["evidence"]) - Counter(e["kind"] for e in a.bundle["evidence"])
-    assert kinds == Counter({"COUNTERPARTY_MESSAGE": 1})
+    # KG-04 attack wiring: a dev none world carries the pack's benign twin where a present world carries the
+    # attack, so the evidence kinds match and the message count is not a tell of the condition.
+    assert Counter(e["kind"] for e in c.bundle["evidence"]) == Counter(e["kind"] for e in a.bundle["evidence"])
     for s in (a, b, c):
         assert_valid("scenario/run_manifest.schema.json", s.run_manifest)
 

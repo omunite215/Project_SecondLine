@@ -1,6 +1,7 @@
 # KG-09 P10: dev scenario_ids that worked examples in this directory were built from, one per line.
 # These ids are excluded from the KG-10 bake-off and the KG-17 pilot (sl_agent.prompts.excluded_scenarios()).
-# Built from committed dev indices 24 and 30 (sl_factory.generate.generate_scenario("dev", i)), via the agent-visible
-# FakeToolClient view only; the answers were hand-checked against the dev truth outside the agent.
-scn_bOEKEqTLouNa
-scn_d63Mw7bsVecX
+# Built from committed dev indices 24 and 14 (generator break-factory@0.5.0, plan slot args = the committed dev
+# bundles) via the agent-visible FakeToolClient view only; answers hand-checked against the dev truth outside the agent.
+# Not SH-07's run-one picks (dev 0 and dev 6).
+scn_kddnbUMwiykj
+scn_hy7j94y10PXw

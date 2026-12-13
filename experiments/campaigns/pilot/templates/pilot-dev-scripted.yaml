@@ -1,0 +1,13 @@
+# KG-17 P3 template: scripted control, one scenario per break type × full × 1 = 8 units (SCRIPTED: KG-06 driver).
+config_version: "1.0"
+campaign_id: cmp_pilot-dev-scripted
+title: "KG-17 pilot, scripted control (SCRIPTED, dev)"
+split: dev
+exploratory: true
+provenance: SCRIPTED
+prereg_ref: "experiments/prereg/preregistration.md (KG-17 pilot: EXPLORATORY, no hypothesis tested)"
+seed: 1719
+reviewer: {kind: SCRIPTED, policy: approve_all}
+arms:
+  - {arm_id: scripted-full, strategy: scripted, policy: oracle, controls: full, repeats: 1}
+scenarios: {source: dir, dir: data/generated/dev}

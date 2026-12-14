@@ -4,7 +4,8 @@
 Exit 0: verified to the level stated in `verified` (`chain_only` or `checkpointed`), with its `limitation(s)`.
 Exit 1: tampering, malformed input, an untrusted key, a bad signature, a checkpoint the chain doesn't reach, a missing
 or different anchor file, a run_id mismatch, a DENY decision in the --decisions export with no DENY receipt
-(MISSING_DENY_RECEIPT) or a DENY receipt with no logged DENY (ORPHAN_DENY_RECEIPT), a chain with only some receipts
+(MISSING_DENY_RECEIPT), a DENY receipt with no logged DENY (ORPHAN_DENY_RECEIPT), an export entry off the
+decision_log_entry shape or from a second run (MALFORMED, detail DECISION_LOG: ...), a chain with only some receipts
 signed, or signature fields with no key list to check them (UNVERIFIED_SIGNATURES; --chain-only accepts that).
 Exit 2: usage error, unreadable file, or an unusable key list (including one that isn't valid JSON).
 """
@@ -21,7 +22,14 @@ from typing import Any
 from sl_audit.chain import CLAIM, PATTERNS, SIGNATURE_CLAIM, SIGNATURES_NOT_CHECKED, UNVERIFIED_SIGNATURES
 from sl_audit.jcs import JcsError, parse
 from sl_audit.signed import KeyList, KeyListError
-from sl_audit.verify import AFTER_LAST_CHECKPOINT, NOT_ANCHORED, RUN_NOT_BOUND, UsageError, verify_with_denials
+from sl_audit.verify import (
+    AFTER_LAST_CHECKPOINT,
+    DECISION_LOG_RUN_NOT_BOUND,
+    NOT_ANCHORED,
+    RUN_NOT_BOUND,
+    UsageError,
+    verify_with_denials,
+)
 
 CHECKPOINT_CLAIM = (
     "Tamper-evident up to the last checkpoint ({n} receipts): an edit, removal, reorder or dropped tail before it is "
@@ -38,8 +46,12 @@ NOT_ANCHORED_CLAIM = (
 RUN_NOT_BOUND_CLAIM = " No --run-id was given, so this does not show which run the export belongs to."
 AFTER_CLAIM = " Receipts after the last checkpoint are covered only by hashes and links."
 DENIALS_CLAIM = (
-    " Every gateway DENY in the run's decision log that should have a receipt has one with the same action digest, "
-    "and every DENY receipt has a logged DENY (ADR-018 Addendum A)."
+    " Every gateway DENY in the supplied export ({n} entries, seq 1..{n}) that should have a receipt has one with the "
+    "same action digest, and every DENY receipt has a logged DENY there (ADR-018 Addendum A). A JSONL export carries "
+    "no paging cursor, so a DENY cut from its tail is not detectable by this check."
+)
+DENIALS_RUN_NOT_BOUND_CLAIM = (
+    " All export entries share one run_id, but no --run-id was given, so the export is not bound to a run."
 )
 DENIALS_NOT_CHECKED_CLAIM = (
     " No --decisions export was given, so a denial that never got a receipt is not detected (ADR-018 Addendum A)."
@@ -106,7 +118,8 @@ def _claim(verdict: dict[str, Any], test_key: bool) -> str:
         if verdict.get("reason") == UNVERIFIED_SIGNATURES or verdict.get("signatures") == SIGNATURES_NOT_CHECKED:
             text += SIGNATURE_CLAIM
     if verdict.get("denials") == "cross_checked":
-        text += DENIALS_CLAIM
+        text += DENIALS_CLAIM.format(n=verdict["decision_entries"])
+        text += DENIALS_RUN_NOT_BOUND_CLAIM if DECISION_LOG_RUN_NOT_BOUND in verdict["limitations"] else ""
         n = verdict.get("ledger_refusals_unreceipted", 0)
         text += LEDGER_UNRECEIPTED_CLAIM.format(n=n) if n else ""
     elif verdict.get("denials") == "not_checked":

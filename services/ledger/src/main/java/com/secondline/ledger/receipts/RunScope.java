@@ -6,7 +6,7 @@ import com.secondline.ledger.ns.NamespaceRepository;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-/** The receipt and supervisor routes' scope check: uuids (else DOMAIN_INVALID), a loaded ns, a run registered in it (else PERMISSION_DENIED). */
+/** The receipt, supervisor and decision-export routes' scope check: uuids (else DOMAIN_INVALID), a loaded ns, a run registered in it (else PERMISSION_DENIED). */
 public final class RunScope {
     private RunScope() {}
 

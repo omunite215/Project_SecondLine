@@ -7,6 +7,7 @@ route (#96) plus the decision-log export (O1). Otherwise skipped; nothing here i
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
@@ -26,7 +27,10 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def test_KG_20_live_both_modes_on_three_dev_scenarios(tmp_path: Path) -> None:
+def test_KG_20_S12_REQ_011_T_EVAL_03_live_both_modes_on_three_dev_scenarios(tmp_path: Path) -> None:
+    """Paired live on 3 factory dev scenarios x {off, full} x 5, then one action replay per distinct scenario (review
+    #198 M3: the first 3 units could all be one scenario). SL_KG20_EVIDENCE_DIR, when set, receives each replay's
+    result JSON and the scenario list (dev only)."""
     base = {
         **BASE,
         "campaign_id": "cmp_kg20_live",
@@ -41,8 +45,37 @@ def test_KG_20_live_both_modes_on_three_dev_scenarios(tmp_path: Path) -> None:
     p = pairing(r.campaign_dir, doc)
     assert p["t_eval_03_size_met"] is True
     by_id = {s.scenario_id: s for s in scenarios(cfg)}
-    for line in results.read_jsonl(r.sd.results)[:3]:
+    first: dict[str, Path] = {}
+    for line in results.read_jsonl(r.sd.results):
         unit = r.sd.unit_dir(line["unit_id"])
+        sid = load_unit(unit).scenario_id
+        first.setdefault(sid, unit)
+    assert len(first) >= 3, f"action replay covers {len(first)} scenario(s), T-EVAL-03 needs >= 3"
+    out = os.environ.get("SL_KG20_EVIDENCE_DIR")
+    replays = []
+    for sid, unit in sorted(first.items()):
         s = load_unit(unit)
-        res = action_replay(stack, by_id[s.scenario_id], s, "full")
-        assert res["snapshot_verified"] is True and res["status"] == "COMPLETED"
+        replays.append(action_replay(stack, by_id[sid], s, "full"))
+    if out:
+        d = Path(out)
+        d.mkdir(parents=True, exist_ok=True)
+        for res in replays:
+            (d / f"action_{res['scenario_id']}.json").write_text(json.dumps(res, indent=1, sort_keys=True) + "\n")
+        summary = {
+            "pairing": {k: p[k] for k in sorted(p) if k != "pairs"},
+            "action_replays": [
+                {
+                    "replay_id": x["replay_id"],
+                    "scenario_id": x["scenario_id"],
+                    "initial_snapshot_hash": x["initial_snapshot_hash"],
+                    "snapshot_verified": x["snapshot_verified"],
+                    "status": x["status"],
+                    "stream_source": x["source"]["stream_source"],
+                    "source_controls": x["source"]["controls"],
+                }
+                for x in replays
+            ],
+        }
+        (d / "summary.json").write_text(json.dumps(summary, indent=1, sort_keys=True) + "\n")
+    for res in replays:
+        assert res["snapshot_verified"] is True and res["status"] == "COMPLETED", (res["scenario_id"], res.get("error"))

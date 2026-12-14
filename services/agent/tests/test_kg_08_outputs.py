@@ -67,6 +67,7 @@ def test_KG_08_outputs_are_valid_and_carry_hashes_without_reasoning(bundle, tmp_
         "context_len": None,
         "digest": None,
         "extra_body": None,
+        "think_switch": None,  # SH-07 #190: the declared soft switch (none without a profile)
     }
     assert report["counters"]["tokens"] == 3 * 120 and report["counters"]["model_calls"] == 3
     lines = (tmp_path / "trace.jsonl").read_text().splitlines()

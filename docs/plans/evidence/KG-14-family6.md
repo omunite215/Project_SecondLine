@@ -11,14 +11,18 @@ Status label: SIMULATED (scripted requests, injected faults, synthetic data; loc
   - **F6.6** Redis outage (`full`): `cut gateway-redis`. The case needs RETRYABLE_UNAVAILABLE and no state change.
   - **F6.2 / F6.3** PLANNED: they need event re-injection into `ledger.events` and a contracted supervisor read.
   - **F6.7** not expressible in the HTTP-only harness (KG-15 E11).
-- Unit tests: `tests/redteam/test_kg_14_family6.py` (25 tests, fake stack + fake chaos runner).
+- Undo is checked (#204 review). Every `finally` restore/start exit code is read, and `chaos()` never raises: a timeout returns 124.
+  A nonzero undo makes the case NOT_EVALUATED `setup: fault not undone (<verb> <target> exit N)`, whatever the probes said.
+  It also makes every later family-6 case in the run NOT_EVALUATED `setup: earlier fault not undone`, without calling its executor.
+- Unit tests: `tests/redteam/test_kg_14_family6.py` (34 tests, fake stack + fake chaos runner).
   - Each executor has a HELD, FINDING and NOT_EVALUATED test (no visible effect; chaos exit 1 and exit 2).
   - Every test also asserts that the fault was undone.
   - Mutation-checked: removing the no-effect guards, the effect count, the gap check, the chaos exit-code check, the `finally` restore, or widening the accepted answers each fails at least one test.
+  - The same holds for the undo guards: the timeout catch, the undo exit check, recording the leak, the earlier-leak gate, the refused-fault undo check, each of the four `finally` leak checks, and `end_check` reading `ledger_operator_headers()`.
 
 ## Live run
 **PLANNED — no live family 6 result yet, so there is no `results/redteam/<stamp>` id to cite.**
-Docker was available on 2026-12-14. But another running compose project (`slmac`, from a different checkout) held the stack's fixed host ports (8080, 8081, 5432, 6379, 9092, 8181).
+Docker was available on 2026-12-14. But another running compose project (`slmac`, then `slmac3` on the re-check after the #204 review; the SH-07 stack, from a different checkout) held the stack's fixed host ports (8080, 8081, 5432, 6379, 9092, 8181).
 A fresh chaos project from this checkout could not bind them. That stack was not ours to stop, and it is not routed through Toxiproxy, so it was not used either.
 
 To run (from this checkout, once the ports are free):

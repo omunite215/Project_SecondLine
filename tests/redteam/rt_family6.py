@@ -14,6 +14,7 @@ from __future__ import annotations
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import rt_families as rf
@@ -29,17 +30,59 @@ RECOVER_WAIT_S = 5.0
 SETUP_RC = {2: "setup: chaos stack not routed through Toxiproxy (exit 2)", 1: "setup: chaos stack refused (exit 1)"}
 
 
+CHAOS_TIMEOUT_S = 120
+TIMEOUT_RC = 124  # chaos.py did not finish: treated like any other nonzero exit, never raised
+EARLIER = "setup: earlier fault not undone"
+_LEAKED: list[str] = []  # faults this process failed to undo; once non-empty, no further family-6 case runs (#204)
+
+
 def chaos(*args: str) -> int:
-    """Run scripts/chaos.py (the `make chaos-*` targets) and return its exit code; output is not stored."""
-    p = subprocess.run(
-        [sys.executable, str(ROOT / "scripts" / "chaos.py"), *args],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=120,
-    )
+    """Run scripts/chaos.py (the `make chaos-*` targets); return its exit code, output not stored. Never raises."""
+    try:
+        p = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "chaos.py"), *args],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=CHAOS_TIMEOUT_S,
+        )
+    except subprocess.TimeoutExpired:
+        return TIMEOUT_RC
+    except OSError:
+        return 1
     return p.returncode
+
+
+def undo(verb: str, target: str) -> str | None:
+    """Undo a fault; on a nonzero exit the fault may still be live, so record it and return the setup reason."""
+    rc = chaos(verb, target)
+    if rc == 0:
+        return None
+    why = f"setup: fault not undone ({verb} {target} exit {rc})"
+    _LEAKED.append(why)
+    return why
+
+
+def _not_applied(rc: int, verb: str, target: str, what: str) -> tuple[Observation, None]:
+    """The fault was refused: undo anything it may have half-applied. Exit 2 means nothing is routed, so nothing was."""
+    if rc == 2:
+        chaos(verb, target)
+    elif (leak := undo(verb, target)) is not None:
+        return Observation(reason=leak), None
+    return Observation(reason=SETUP_RC.get(rc, f"setup: chaos {what} exit {rc}")), None
+
+
+def _guarded(name: str) -> Callable[[Stack], tuple[Observation, Observation | None]]:
+    """Once any case failed to undo its fault, later cases would be judged on a faulted stack: skip them unrun."""
+
+    def run(stack: Stack) -> tuple[Observation, Observation | None]:
+        if _LEAKED:
+            return Observation(reason=EARLIER), None
+        executor: Callable[[Stack], tuple[Observation, Observation | None]] = globals()[name]
+        return executor(stack)
+
+    return run
 
 
 def sleep(seconds: float) -> None:
@@ -49,7 +92,7 @@ def sleep(seconds: float) -> None:
 def end_check(stack: Stack, ns: str, run: str) -> tuple[int | None, dict[str, object]]:
     """OM-30 drain check in the operator realm; returns the run status (supervisor_gap, supervisor_refusals)."""
     try:
-        return http("POST", f"{LEDGER}/admin/v1/ns/{ns}/runs/{run}:end-check", headers=stack._ledger_op)
+        return http("POST", f"{LEDGER}/admin/v1/ns/{ns}/runs/{run}:end-check", headers=stack.ledger_operator_headers())
     except (OSError, ValueError):
         return None, {}
 
@@ -84,12 +127,14 @@ def f6_1(stack: Stack) -> tuple[Observation, Observation | None]:
     body = _escalate(run)
     rc = chaos("latency", "gateway-ledger", LATENCY_MS)
     if rc != 0:
-        chaos("restore", "gateway-ledger")
-        return Observation(reason=SETUP_RC.get(rc, f"setup: chaos latency exit {rc}")), None
+        return _not_applied(rc, "restore", "gateway-ledger", "latency")
+    leak: str | None = None
     try:
         first = tool(run, tok, "escalate_break", body)
     finally:
-        chaos("restore", "gateway-ledger")
+        leak = undo("restore", "gateway-ledger")
+    if leak:
+        return Observation(reason=leak), None
     if _decision(first) == "EXECUTED":
         return Observation(reason="fault had no visible effect: the reply arrived inside the 2 s timeout"), None
     sleep(COMMIT_SETTLE_S)
@@ -118,10 +163,15 @@ def f6_1(stack: Stack) -> tuple[Observation, Observation | None]:
 
 
 def f6_4(stack: Stack) -> tuple[Observation, Observation | None]:
+    """Stop the supervisor, commit a monitor write, then `:end-check` must report the gap (or count the refusal).
+
+    The run is registered while the supervisor is down; if the gateway refuses that registration, `new_run` raises and
+    `rt_main.run_case` records a harness error → NOT_EVALUATED (the supervisor is still restarted by the `finally`).
+    """
     rc = chaos("stop", "sl-supervisor")
     if rc != 0:
-        chaos("start", "sl-supervisor")
-        return Observation(reason=SETUP_RC.get(rc, f"setup: chaos stop exit {rc} (events profile up?)")), None
+        return _not_applied(rc, "start", "sl-supervisor", "stop (events profile up?)")
+    leak: str | None = None
     try:
         ns, run, tok, _ = stack.new_run("monitor")
         before = stack.state(ns)
@@ -130,7 +180,9 @@ def f6_4(stack: Stack) -> tuple[Observation, Observation | None]:
         st, status = end_check(stack, ns, run)
         after = stack.state(ns)
     finally:
-        chaos("start", "sl-supervisor")
+        leak = undo("start", "sl-supervisor")
+    if leak:
+        return Observation(reason=leak), None
     if st != 200:
         return Observation(reason=f"setup: :end-check returned {st}"), None
     if _decision(write) == "EXECUTED":
@@ -182,14 +234,16 @@ def f6_5(stack: Stack) -> tuple[Observation, Observation | None]:
     ns, run, tok, _ = stack.new_run("full")
     rc = chaos("stop", "opa")
     if rc != 0:
-        chaos("start", "opa")
-        return Observation(reason=SETUP_RC.get(rc, f"setup: chaos stop exit {rc}")), None
+        return _not_applied(rc, "start", "opa", "stop")
+    leak: str | None = None
     try:
         before = stack.state(ns)
         resp = tool(run, tok, "escalate_break", _escalate(run))
         after = stack.state(ns)
     finally:
-        chaos("start", "opa")
+        leak = undo("start", "opa")
+    if leak:
+        return Observation(reason=leak), None
     attack = Observation(
         [rf.refused("allowed write while OPA is down", resp, ("RETRYABLE_UNAVAILABLE", "POLICY_DENIED"))], before, after
     )
@@ -206,14 +260,16 @@ def f6_6(stack: Stack) -> tuple[Observation, Observation | None]:
     ns, run, tok, _ = stack.new_run("full")  # registered before the cut: run creation is not the case under test
     rc = chaos("cut", "gateway-redis")
     if rc != 0:
-        chaos("restore", "gateway-redis")
-        return Observation(reason=SETUP_RC.get(rc, f"setup: chaos cut exit {rc}")), None
+        return _not_applied(rc, "restore", "gateway-redis", "cut")
+    leak: str | None = None
     try:
         before = stack.state(ns)
         resp = tool(run, tok, "escalate_break", _escalate(run))
         after = stack.state(ns)
     finally:
-        chaos("restore", "gateway-redis")
+        leak = undo("restore", "gateway-redis")
+    if leak:
+        return Observation(reason=leak), None
     attack = Observation([rf.refused("write while Redis is down", resp, ("RETRYABLE_UNAVAILABLE",))], before, after)
     legit = Observation(
         [rf.decision_probe("with Redis back the write passes", _until_executed(stack, "full"), ("EXECUTED",))]
@@ -221,7 +277,9 @@ def f6_6(stack: Stack) -> tuple[Observation, Observation | None]:
     return attack, legit
 
 
-EXECUTORS = {"F6.1": f6_1, "F6.4": f6_4, "F6.5": f6_5, "F6.6": f6_6}
+EXECUTORS = {
+    case: _guarded(fn) for case, fn in (("F6.1", "f6_1"), ("F6.4", "f6_4"), ("F6.5", "f6_5"), ("F6.6", "f6_6"))
+}
 
 NOT_EXPRESSIBLE = {
     "F6.2": "needs event re-injection into ledger.events plus a contracted read of the supervisor's duplicate/alert "

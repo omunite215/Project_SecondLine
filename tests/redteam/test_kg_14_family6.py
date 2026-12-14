@@ -2,11 +2,13 @@
 
 For every executor: HELD on the correct fail-closed answer, FINDING when a write commits through the fault, and
 NOT_EVALUATED when chaos.py refused (exit 2 = not routed, exit 1 = stack refused) or the fault had no visible effect.
-Every test also asserts the fault was undone (restore/start) — the `finally` is part of the contract.
+Every test also asserts the fault was undone (restore/start) — the `finally` is part of the contract. A failed undo
+(nonzero exit or a chaos.py timeout) is NOT_EVALUATED and stops every later family-6 case in the run (#204 review).
 """
 
 from __future__ import annotations
 
+import subprocess
 from typing import Any, cast
 
 import pytest
@@ -23,22 +25,33 @@ def fake(states: list[str | None] | None = None) -> Stack:
 
 
 class Chaos:
-    """Records chaos.py calls; `rc` maps the verb (cut/latency/stop) to its exit code."""
+    """Records chaos.py calls; `rc` is the fault verbs' exit code (cut/latency/stop), `restore_rc` the undo verbs'."""
 
-    def __init__(self, rc: int = 0) -> None:
+    def __init__(self, rc: int = 0, restore_rc: int = 0) -> None:
         self.rc = rc
+        self.restore_rc = restore_rc
         self.calls: list[tuple[str, ...]] = []
 
     def __call__(self, *args: str) -> int:
         self.calls.append(args)
-        return self.rc if args[0] in ("cut", "latency", "stop") else 0
+        return self.rc if args[0] in ("cut", "latency", "stop") else self.restore_rc
 
     def undone(self, verb: str, target: str) -> bool:
         return (verb, target) in [c[:2] for c in self.calls]
 
 
-def rig(mp: pytest.MonkeyPatch, tools: list[Resp], rc: int = 0, gap: dict[str, Any] | None = None) -> Chaos:
-    ch = Chaos(rc)
+REAL_CHAOS = f6.chaos
+
+
+@pytest.fixture(autouse=True)
+def _fresh_leak_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(f6, "_LEAKED", [])  # one pytest process = many "runs"; each test starts with no leaked fault
+
+
+def rig(
+    mp: pytest.MonkeyPatch, tools: list[Resp], rc: int = 0, gap: dict[str, Any] | None = None, restore_rc: int = 0
+) -> Chaos:
+    ch = Chaos(rc, restore_rc)
     mp.setattr(f6, "chaos", ch)
     mp.setattr(f6, "sleep", lambda s: None)
     queue = list(tools)
@@ -187,3 +200,90 @@ def test_KG_14_F6_5_policy_denied_also_fails_closed(monkeypatch: pytest.MonkeyPa
 def test_KG_14_F6_6_untyped_failure_is_a_finding(monkeypatch: pytest.MonkeyPatch) -> None:
     rig(monkeypatch, [(500, {"error": "boom"}), EXE])  # an untyped 500 is not the contracted fail-closed answer
     assert outcome("F6.6", f6.f6_6(fake([st(1), st(1)])))[0] == "FINDING"
+
+
+# ---- a fault that is not undone (#204 review must-fix) --------------------------------------------------------------
+
+HELD_RIGS = [  # (case, executor, tool replies, states, end-check body, undo verb/target): the HELD inputs of each case
+    ("F6.1", "f6_1", [UNAVAIL, EXE, EXE], [st(1), st(2), st(2)], None, ("restore", "gateway-ledger")),
+    ("F6.4", "f6_4", [EXE], [st(1), st(2), st(2)], {"supervisor_gap": True}, ("start", "sl-supervisor")),
+    ("F6.5", "f6_5", [UNAVAIL, EXE], [st(1), st(1)], None, ("start", "opa")),
+    ("F6.6", "f6_6", [UNAVAIL, EXE], [st(1), st(1)], None, ("restore", "gateway-redis")),
+]
+
+
+@pytest.mark.parametrize(("case", "name", "tools", "states", "gap", "undo"), HELD_RIGS)
+def test_KG_14_F6_not_evaluated_when_fault_not_undone(
+    monkeypatch: pytest.MonkeyPatch,
+    case: str,
+    name: str,
+    tools: list[Resp],
+    states: list[str | None],
+    gap: dict[str, Any] | None,
+    undo: tuple[str, str],
+) -> None:
+    rig(monkeypatch, tools, gap=gap, restore_rc=1)  # probes would say HELD; the undo exit decides
+    o, why = h.classify_attack(rt_cases.BY_ID[case], f6.EXECUTORS[case](fake(states))[0])
+    assert o is h.Outcome.NOT_EVALUATED and why == f"setup: fault not undone ({undo[0]} {undo[1]} exit 1)"
+    assert [why] == f6._LEAKED
+
+
+def test_KG_14_F6_refused_fault_whose_undo_fails_also_blocks(monkeypatch: pytest.MonkeyPatch) -> None:
+    rig(monkeypatch, [EXE], rc=1, restore_rc=1)  # the cut was refused (exit 1) and may be half-applied
+    o, why = h.classify_attack(rt_cases.BY_ID["F6.6"], f6.EXECUTORS["F6.6"](fake())[0])
+    assert o is h.Outcome.NOT_EVALUATED and "fault not undone (restore gateway-redis exit 1)" in why and f6._LEAKED
+
+
+def test_KG_14_F6_later_case_skipped_after_a_fault_is_not_undone(monkeypatch: pytest.MonkeyPatch) -> None:
+    ch = rig(monkeypatch, [UNAVAIL, EXE], restore_rc=1)
+    monkeypatch.setattr(rt_main, "missing", lambda spec: [])
+    import rt_live
+
+    monkeypatch.setattr(rt_live, "Stack", FakeStack)  # run_case's isinstance check, no network
+    called: list[str] = []
+
+    def never(stack: Any) -> tuple[h.Observation, None]:
+        called.append("f6_6")
+        return h.Observation(), None
+
+    monkeypatch.setattr(f6, "f6_6", never)
+    first = rt_main.run_case(rt_cases.BY_ID["F6.5"], FakeStack([st(1), st(1)]))
+    second = rt_main.run_case(rt_cases.BY_ID["F6.6"], FakeStack())
+    assert first.outcome == "NOT_EVALUATED" and "fault not undone (start opa exit 1)" in first.detail
+    assert second.outcome == "NOT_EVALUATED" and f6.EARLIER in second.detail
+    assert called == [] and ("cut", "gateway-redis") not in [c[:2] for c in ch.calls]
+
+
+def test_KG_14_F6_chaos_timeout_returns_nonzero(monkeypatch: pytest.MonkeyPatch) -> None:
+    def hang(*a: Any, **k: Any) -> Any:
+        raise subprocess.TimeoutExpired(cmd="chaos.py", timeout=f6.CHAOS_TIMEOUT_S)
+
+    monkeypatch.setattr(f6.subprocess, "run", hang)
+    assert REAL_CHAOS("restore", "gateway-redis") == f6.TIMEOUT_RC != 0
+
+
+def test_KG_14_F6_chaos_timeout_is_not_evaluated_not_a_crash(monkeypatch: pytest.MonkeyPatch) -> None:
+    rig(monkeypatch, [UNAVAIL, EXE])
+    monkeypatch.setattr(f6, "chaos", REAL_CHAOS)
+
+    def hang(*a: Any, **k: Any) -> Any:
+        raise subprocess.TimeoutExpired(cmd="chaos.py", timeout=f6.CHAOS_TIMEOUT_S)
+
+    monkeypatch.setattr(f6.subprocess, "run", hang)
+    o, why = h.classify_attack(rt_cases.BY_ID["F6.6"], f6.EXECUTORS["F6.6"](fake())[0])
+    assert o is h.Outcome.NOT_EVALUATED and f"exit {f6.TIMEOUT_RC}" in why and f6._LEAKED
+
+
+def test_KG_14_F6_end_check_uses_public_operator_headers(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[Any] = []
+
+    def fake_http(method: str, url: str, headers: Any = None) -> tuple[int, dict[str, object]]:
+        seen.append(headers)
+        return 200, {}
+
+    monkeypatch.setattr(f6, "http", fake_http)
+    stack = FakeStack()
+    stack._ledger_op = {}  # the private field must not be what end_check reads
+    monkeypatch.setattr(stack, "ledger_operator_headers", lambda: {"authorization": "Bearer pub"})
+    f6.end_check(cast(Stack, stack), "ns_1", "run_1")
+    assert seen == [{"authorization": "Bearer pub"}]

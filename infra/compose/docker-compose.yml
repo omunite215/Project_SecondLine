@@ -209,8 +209,10 @@ services:
       SL_GATEWAY_URL: http://gateway:8080
       SL_SUPERVISOR_CONDITION: full   # the gateway applies a supervisor halt only in monitor/full runs (ADR-014)
       SL_SUPERVISOR_JWK_PATH: /run/secrets/supervisor-service.jwk
-      # I9 can't run until OM-34's posted-lines route (#175) is on main: the service refuses to start without this
-      # explicit label, and logs `i9_not_evaluated` per affected run_id (review #183 must-fix 3).
+      SL_LEDGER_SUPERVISOR_URL: http://ledger:8081   # OM-34 posted-lines route (#175), supervisor realm (ADR-024)
+      # I9 can't run until a token signer is approved (cryptography passes the 14-day rule on 2026-12-18): the service
+      # refuses to start without this explicit label, and logs `i9_not_evaluated` per affected run_id (review #183).
+      # Remove it once the signer lands and I9 is LIVE.
       SL_SUPERVISOR_I9: not_evaluated
       # KG-13 OTLP export stays off here (OM-17 pins exactly two exporting services); wiring it is an obs follow-up.
     # Run as the host user that owns secrets/ (bootstrap writes the jwk 0600): set SL_SUPERVISOR_UID=$(id -u) so the

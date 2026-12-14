@@ -228,7 +228,7 @@ def test_KG_13_missing_ns_is_counted_then_raises() -> None:
 
 def test_KG_13_rolled_back_event_records_no_lag_or_alert() -> None:
     class Flaky(FakeLedger):
-        def transaction_lines(self, run_id: str, tx: str) -> list[Line] | None:
+        def transaction_lines(self, run_id: str, tx: str, ns: str | None = None) -> list[Line] | None:
             raise ConnectionError("ledger down")
 
     tel, _, reader = telemetry()

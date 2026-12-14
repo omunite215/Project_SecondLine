@@ -112,3 +112,23 @@ def test_SH_07_a_sha_pinned_priced_profile_is_refused_without_the_spend_cap_path
     with pytest.raises(InfraError) as e:
         LlmStrategy._default_llm(model, 1, digest_fetch=_no_digest)
     assert (e.value.cls, e.value.code) == ("config", "PROFILE_NEEDS_SPEND_CAP")
+
+
+def test_SH_07_served_digest_is_read_from_the_runner_endpoint_not_the_profile_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Om's machine 2026-12-14: Ollama on the Windows host (SL_LLM_URL=http://<host>:11434/v1) while local-smoke's
+    base_url is localhost:11434. The digest lookup went to the profile's base_url, so the unit died with
+    ConnectError before the agent ran. The digest must come from the endpoint that actually serves the run, or the
+    recorded digest could describe a different server's model."""
+    monkeypatch.setenv("SL_LLM_URL", "http://ollama-host.test:11434/v1")
+    seen: list[tuple[str, str]] = []
+
+    def fetch(model: str, base_url: str) -> str:
+        seen.append((model, base_url))
+        return "sha256:" + "0" * 64
+
+    model = {"id": "qwen3:4b", "endpoint_env": "SL_LLM_URL", "provider": "local", "profile_sha256": SMOKE.sha256}
+    llm = LlmStrategy._default_llm(model, 7, digest_fetch=fetch)
+    assert seen == [("qwen3:4b", "http://ollama-host.test:11434/v1")]
+    assert llm.settings.base_url == "http://ollama-host.test:11434/v1"

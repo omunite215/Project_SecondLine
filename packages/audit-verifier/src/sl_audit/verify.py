@@ -22,10 +22,13 @@ What stays undetectable is reported in `limitations`, never as plain "verified" 
 checkpoint; without anchors, a re-signing by someone holding the signing key (A4); without a run_id, which run the
 export belongs to; and a run with no checkpoint yet (fewer than 50 receipts) is chain_only.
 
-PLANNED, not implemented (card KG-12 NOT MET): missing-denial detection against the decision log (Addendum A: a
-decision-log DENY with an action_digest and a code outside NO_RECEIPT needs a DENY receipt). It needs the
-decision-log export, which isn't contracted yet. A receipted denial removed from the middle of the chain is still
-LINK_BROKEN, and one removed from the end is TRUNCATED once a checkpoint covers it.
+Missing denials (ADR-018 Addendum A, against the OM-32 decision-log export, #187): `cross_check_denials`. Every
+decision-log DENY that carries an `action_digest` and an `error_code` outside NO_RECEIPT needs a DENY receipt for its
+`action_id` with the same digest (TRUNCATED, detail MISSING_DENY_RECEIPT; a different digest is HASH_MISMATCH, detail
+DENY_DIGEST_MISMATCH), and every DENY receipt needs a decision-log DENY for its `action_id` (MALFORMED, detail
+ORPHAN_DENY_RECEIPT). The one exception the ADR allows: a ledger refusal (`stage: ledger`) whose best-effort receipt
+write was lost (an AUDIT log line) is counted as a limitation, not a failure. Without an export the denials are not
+cross-checked, and the verdict says so (`denials: not_checked`).
 """
 
 from __future__ import annotations
@@ -168,3 +171,86 @@ def verify(
     if sig_status:
         verdict["signatures"] = sig_status
     return verdict
+
+
+NO_RECEIPT = frozenset({"PERMISSION_DENIED", "RETRYABLE_UNAVAILABLE"})  # ReceiptWriter.NO_RECEIPT (ADR-018)
+MISSING_DENY_RECEIPT = "MISSING_DENY_RECEIPT"
+ORPHAN_DENY_RECEIPT = "ORPHAN_DENY_RECEIPT"
+DENY_DIGEST_MISMATCH = "DENY_DIGEST_MISMATCH"
+LEDGER_REFUSAL_UNRECEIPTED = "ledger_refusal_receipt_missing"  # ADR-018: a lost best-effort write (AUDIT line)
+
+
+def _decision_items(decisions: Any, run_id: str | None) -> list[dict[str, Any]] | str:
+    """OM-32 export items in seq order (dense from 1, one run). Returns the items or a detail string on refusal."""
+    if not isinstance(decisions, list) or not decisions:
+        return "decision-log export is empty or not a list"
+    for i, d in enumerate(decisions, 1):
+        if not isinstance(d, dict) or d.get("seq") != i:
+            return f"decision-log entry {i} is not seq {i} (a gap: the stream is short)"
+        if d.get("history_incomplete") is True:
+            return "decision-log export reports history_incomplete"
+        if run_id is not None and d.get("run_id") != run_id:
+            return f"decision-log entry {i} belongs to another run"
+    return decisions
+
+
+def cross_check_denials(receipts: list[dict[str, Any]], decisions: Any, *, run_id: str | None) -> dict[str, Any]:
+    """ADR-018 Addendum A missing-denial rule over a verified chain and its run's decision-log export.
+
+    Returns {"ok": True, "ledger_unreceipted": n} or a failing verdict in the closed set."""
+    items = _decision_items(decisions, run_id)
+    if isinstance(items, str):
+        return {"ok": False, "reason": "MALFORMED", "detail": f"DECISION_LOG: {items}"}
+    deny_receipts: dict[str, dict[str, Any]] = {}
+    for i, r in enumerate(receipts):
+        if r.get("decision") == "DENY" and isinstance(r.get("action_id"), str):
+            deny_receipts.setdefault(r["action_id"], {**r, "_index": i})
+    logged_denies = {
+        d["action_id"] for d in items if d.get("decision") == "DENY" and isinstance(d.get("action_id"), str)
+    }
+    ledger_unreceipted = 0
+    for d in items:
+        if d.get("decision") != "DENY" or not d.get("action_digest") or d.get("error_code") in NO_RECEIPT:
+            continue
+        aid = d.get("action_id")
+        rec = deny_receipts.get(aid) if isinstance(aid, str) else None
+        if rec is None:
+            if d.get("stage") == "ledger":
+                ledger_unreceipted += 1  # the executor's best-effort write was lost: an AUDIT line, not a decision
+                continue
+            return {
+                "ok": False,
+                "reason": "TRUNCATED",
+                "detail": MISSING_DENY_RECEIPT,
+                "seq": d["seq"],
+                "action_id": aid,
+            }
+        if rec.get("action_digest") != d["action_digest"]:
+            return {
+                "ok": False,
+                "reason": "HASH_MISMATCH",
+                "detail": DENY_DIGEST_MISMATCH,
+                "seq": d["seq"],
+                "index": rec["_index"],
+            }
+    for aid, r in deny_receipts.items():
+        if aid not in logged_denies:
+            return {"ok": False, "reason": "MALFORMED", "detail": ORPHAN_DENY_RECEIPT, "index": r["_index"]}
+    return {"ok": True, "ledger_unreceipted": ledger_unreceipted}
+
+
+def verify_with_denials(receipts: Any, *, decisions: Any = None, **kw: Any) -> dict[str, Any]:
+    """verify(), then (on an ok chain) the missing-denial cross-check when a decision-log export is given."""
+    verdict = verify(receipts, **kw)
+    if not verdict.get("ok"):
+        return verdict
+    if decisions is None:
+        return {**verdict, "denials": "not_checked"}
+    d = cross_check_denials(receipts, decisions, run_id=kw.get("run_id"))
+    if not d["ok"]:
+        return d
+    out = {**verdict, "denials": "cross_checked"}
+    if d["ledger_unreceipted"]:
+        out["limitations"] = [*out.get("limitations", []), LEDGER_REFUSAL_UNRECEIPTED]
+        out["ledger_refusals_unreceipted"] = d["ledger_unreceipted"]
+    return out

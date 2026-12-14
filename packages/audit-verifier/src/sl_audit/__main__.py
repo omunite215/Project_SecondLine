@@ -1,10 +1,11 @@
-"""`sl-verify <receipts.json|.jsonl> [--keys K] [--checkpoints C [--run-id UUID] [--anchor-dir D]] [--chain-only]
-[--allow-test-key]`: prints one JSON verdict.
+"""`sl-verify <receipts.json|.jsonl> [--keys K] [--checkpoints C [--run-id UUID] [--anchor-dir D]] [--decisions L]
+[--chain-only] [--allow-test-key]`: prints one JSON verdict.
 
 Exit 0: verified to the level stated in `verified` (`chain_only` or `checkpointed`), with its `limitation(s)`.
 Exit 1: tampering, malformed input, an untrusted key, a bad signature, a checkpoint the chain doesn't reach, a missing
-or different anchor file, a run_id mismatch, a chain with only some receipts signed, or signature fields with no key
-list to check them (UNVERIFIED_SIGNATURES; --chain-only accepts that).
+or different anchor file, a run_id mismatch, a DENY decision in the --decisions export with no DENY receipt
+(MISSING_DENY_RECEIPT) or a DENY receipt with no logged DENY (ORPHAN_DENY_RECEIPT), a chain with only some receipts
+signed, or signature fields with no key list to check them (UNVERIFIED_SIGNATURES; --chain-only accepts that).
 Exit 2: usage error, unreadable file, or an unusable key list (including one that isn't valid JSON).
 """
 
@@ -20,7 +21,7 @@ from typing import Any
 from sl_audit.chain import CLAIM, PATTERNS, SIGNATURE_CLAIM, SIGNATURES_NOT_CHECKED, UNVERIFIED_SIGNATURES
 from sl_audit.jcs import JcsError, parse
 from sl_audit.signed import KeyList, KeyListError
-from sl_audit.verify import AFTER_LAST_CHECKPOINT, NOT_ANCHORED, RUN_NOT_BOUND, UsageError, verify
+from sl_audit.verify import AFTER_LAST_CHECKPOINT, NOT_ANCHORED, RUN_NOT_BOUND, UsageError, verify_with_denials
 
 CHECKPOINT_CLAIM = (
     "Tamper-evident up to the last checkpoint ({n} receipts): an edit, removal, reorder or dropped tail before it is "
@@ -36,6 +37,14 @@ NOT_ANCHORED_CLAIM = (
 )
 RUN_NOT_BOUND_CLAIM = " No --run-id was given, so this does not show which run the export belongs to."
 AFTER_CLAIM = " Receipts after the last checkpoint are covered only by hashes and links."
+DENIALS_CLAIM = (
+    " Every gateway DENY in the run's decision log that should have a receipt has one with the same action digest, "
+    "and every DENY receipt has a logged DENY (ADR-018 Addendum A)."
+)
+DENIALS_NOT_CHECKED_CLAIM = (
+    " No --decisions export was given, so a denial that never got a receipt is not detected (ADR-018 Addendum A)."
+)
+LEDGER_UNRECEIPTED_CLAIM = " {n} ledger refusal(s) in the decision log have no receipt (a lost best-effort write)."
 TEST_KEY_CLAIM = " A published TEST key was accepted (--allow-test-key): this verdict carries no real assurance."
 
 
@@ -96,6 +105,12 @@ def _claim(verdict: dict[str, Any], test_key: bool) -> str:
         text = CLAIM
         if verdict.get("reason") == UNVERIFIED_SIGNATURES or verdict.get("signatures") == SIGNATURES_NOT_CHECKED:
             text += SIGNATURE_CLAIM
+    if verdict.get("denials") == "cross_checked":
+        text += DENIALS_CLAIM
+        n = verdict.get("ledger_refusals_unreceipted", 0)
+        text += LEDGER_UNRECEIPTED_CLAIM.format(n=n) if n else ""
+    elif verdict.get("denials") == "not_checked":
+        text += DENIALS_NOT_CHECKED_CLAIM
     return text + (TEST_KEY_CLAIM if test_key else "")
 
 
@@ -129,6 +144,12 @@ def _parser() -> argparse.ArgumentParser:
         help="the run this export must belong to; compared with the checkpoint export's run_id. Needs --checkpoints",
     )
     ap.add_argument(
+        "--decisions",
+        type=Path,
+        help="the run's OM-32 decision-log export (JSONL from make export-decisions, seq order): cross-checks "
+        "missing and orphan DENY receipts (ADR-018 Addendum A). Without it the verdict says denials: not_checked",
+    )
+    ap.add_argument(
         "--chain-only",
         action="store_true",
         help="accept a signed chain without a key list, checking only hashes and links "
@@ -158,6 +179,7 @@ def main(argv: list[str] | None = None) -> int:
             keys = KeyList(key_doc, allow_test_keys=args.allow_test_key)
         receipts = _load(args.receipts)
         cp_bytes = args.checkpoints.read_bytes() if args.checkpoints else None
+        dec_text = args.decisions.read_text(encoding="utf-8") if args.decisions else None
     except OSError as e:
         print(f"sl-verify: cannot read {e.filename}: {e.strerror}", file=sys.stderr)
         return 2
@@ -185,9 +207,18 @@ def main(argv: list[str] | None = None) -> int:
             print("sl-verify: --anchor-dir needs --checkpoints", file=sys.stderr)
             return 2
         anchors = _read_anchors(args.anchor_dir, checkpoints)
+    decisions: Any = None
+    if dec_text is not None:
+        try:
+            decisions = [parse(ln) for ln in dec_text.splitlines() if ln.strip()]
+        except (JcsError, UnicodeDecodeError) as e:
+            out = {"ok": False, "reason": "MALFORMED", "detail": f"DECISION_LOG: unparseable: {e}"}
+            print(json.dumps({**out, "claim": CLAIM}, indent=1))
+            return 1
     try:
-        verdict = verify(
+        verdict = verify_with_denials(
             receipts,
+            decisions=decisions,
             keys=keys,
             checkpoints=checkpoints,
             anchors=anchors,

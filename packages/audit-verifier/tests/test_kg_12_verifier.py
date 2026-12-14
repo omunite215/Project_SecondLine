@@ -17,6 +17,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from sl_audit import chain as chain_mod
 from sl_audit import jcs
+from sl_audit.__main__ import DENIALS_NOT_CHECKED_CLAIM
 from sl_audit.chain import CLAIM, EXCLUDE, LIMITATION, receipt_hash, verify_chain
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -152,7 +153,8 @@ def test_KG_12_cli_ok_chain_states_the_claim_limit(tmp_path: Path) -> None:
     r = run_cli(str(f))
     assert r.returncode == 0, r.stderr
     out = json.loads(r.stdout)
-    assert out["ok"] is True and out["limitation"] == LIMITATION and out["claim"] == CLAIM
+    assert out["ok"] is True and out["limitation"] == LIMITATION
+    assert out["claim"] == CLAIM + DENIALS_NOT_CHECKED_CLAIM  # no --decisions: ADR-018 A denials are not checked
     assert out["receipts"] == len(GOOD)
     assert out["verified"] == "chain_only"  # never plain "verified": the claim names what wasn't checked
 

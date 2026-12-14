@@ -57,6 +57,8 @@ public class DecisionController {
         if (!SCHEMAS.validate("runs/decision_log_entry.schema.json", e).isEmpty()) {
             throw new LedgerException(ErrorCode.DOMAIN_INVALID, "entry does not match decision_log_entry");
         }
+        if (e.has("seq")) throw new LedgerException(ErrorCode.DOMAIN_INVALID, "seq is assigned by the ledger");
+        if (e.has("proposed_action")) requirePayloadMatches(e);
         namespaces.requireLoaded(ns);
         UUID runId = UUID.fromString(e.get("run_id").asText());
         boolean registered = jdbc.sql("SELECT 1 FROM ledger.agent_runs WHERE ns = ? AND run_id = ?").params(ns, runId)
@@ -80,13 +82,18 @@ public class DecisionController {
      * code in ReceiptWriter.NO_RECEIPT is logged but not chained, the same rule the executor applies (review #100).
      */
     private int insertWithReceipt(UUID ns, UUID runId, UUID decisionId, JsonNode e, String canonical) {
+        // OM-32: the run's commit order. One writer per run at a time (transaction-scoped advisory lock), so seq is dense
+        // and follows commit order; a re-post of a recorded decision_id inserts nothing and so takes no seq.
+        jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(?, 32))").param(ns + "/" + runId).query((rs, i) -> 1).single();
         int inserted = jdbc.sql("""
                         INSERT INTO ledger.policy_decisions (ns, decision_id, run_id, tool, action_id, decision, error_code,
-                            controls, policy_bundle_hash, stage, at, entry)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (ns, decision_id) DO NOTHING""")
+                            controls, policy_bundle_hash, stage, at, entry, seq)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                                (SELECT coalesce(max(seq), 0) + 1 FROM ledger.policy_decisions WHERE ns = ? AND run_id = ?))
+                        ON CONFLICT (ns, decision_id) DO NOTHING""")
                 .params(ns, decisionId, runId, e.get("tool").asText(), uuidOrNull(e, "action_id"), e.get("decision").asText(),
                         textOrNull(e, "error_code"), e.get("controls").asText(), textOrNull(e, "policy_bundle_hash"),
-                        e.get("stage").asText(), java.sql.Timestamp.from(Instant.parse(e.get("at").asText())), canonical)
+                        e.get("stage").asText(), java.sql.Timestamp.from(Instant.parse(e.get("at").asText())), canonical, ns, runId)
                 .update();
         if (inserted == 1 && "DENY".equals(e.get("decision").asText()) && !"ledger".equals(e.get("stage").asText())
                 && e.hasNonNull("action_id") && e.hasNonNull("action_digest")) {
@@ -135,6 +142,7 @@ public class DecisionController {
         Boolean incomplete = jdbc.sql("SELECT history_incomplete FROM ledger.agent_runs WHERE ns = ? AND run_id = ?")
                 .params(ns, runId).query(Boolean.class).optional().orElse(null);
         if (incomplete == null) throw new LedgerException(ErrorCode.PERMISSION_DENIED, "run not registered in this namespace");
+        // OM-32 review: the policy context needs no payloads; leave proposed_action out of every policy call.
         List<String> rows = jdbc.sql("""
                         WITH acts AS (
                             SELECT decision_id, at, recorded_at, entry, entry::jsonb ->> 'break_id' AS break_id
@@ -149,7 +157,7 @@ public class DecisionController {
                                          SELECT decision_id, at, recorded_at, entry, break_id FROM (
                                              SELECT DISTINCT ON (kind) * FROM break_acts WHERE kind IN ('DENY', 'REVIEW_REQUIRED')
                                              ORDER BY kind, at DESC, recorded_at DESC, decision_id) taint)
-                        SELECT entry FROM (SELECT * FROM run_window UNION SELECT * FROM break_window) w
+                        SELECT (entry::jsonb - 'proposed_action')::text FROM (SELECT * FROM run_window UNION SELECT * FROM break_window) w
                         ORDER BY at DESC, recorded_at DESC, decision_id""")
                 .param("ns", ns).param("run", runId).param("lim", limit).param("brk", breakParam)
                 .query(String.class).list();
@@ -164,6 +172,20 @@ public class DecisionController {
             }
         }
         return page;
+    }
+
+    /**
+     * OM-32: a payload is the ProposedAction this decision was about, or it isn't stored. Same action, run, break and type
+     * as the entry, and the entry's ADR-011 digest is the payload's (agent_explanation is outside the digest and absent).
+     */
+    private static void requirePayloadMatches(JsonNode e) {
+        JsonNode p = e.get("proposed_action");
+        boolean same = e.hasNonNull("action_id") && e.get("action_id").asText().equals(p.get("action_id").asText())
+                && e.get("run_id").asText().equals(p.get("run_id").asText())
+                && (!e.hasNonNull("break_id") || e.get("break_id").asText().equals(p.get("break_id").asText()))
+                && (!e.hasNonNull("action_type") || e.get("action_type").asText().equals(p.get("type").asText()))
+                && e.hasNonNull("action_digest") && e.get("action_digest").asText().equals(com.secondline.contracts.ActionDigest.of(p));
+        if (!same) throw new LedgerException(ErrorCode.DOMAIN_INVALID, "proposed_action does not match its decision entry");
     }
 
     private static String textOrNull(JsonNode e, String f) {

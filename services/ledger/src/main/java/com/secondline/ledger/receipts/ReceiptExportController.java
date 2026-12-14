@@ -66,7 +66,7 @@ public class ReceiptExportController {
     }
 
     /** A decimal integer in [min, max] (no sign, fraction or exponent), else DOMAIN_INVALID. */
-    static int bounded(String name, String v, int min, int max) {
+    public static int bounded(String name, String v, int min, int max) {
         if (!v.matches("[0-9]{1,10}")) throw new LedgerException(ErrorCode.DOMAIN_INVALID, name + " must be an integer");
         long x = Long.parseLong(v);
         if (x < min || x > max) throw new LedgerException(ErrorCode.DOMAIN_INVALID, name + " must be in [" + min + ", " + max + "]");

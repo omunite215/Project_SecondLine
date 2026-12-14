@@ -33,11 +33,14 @@ def run_case(spec: CaseSpec, stack: object | None) -> Record:
     gone = missing(spec)
     if gone:
         return make_record(spec, Observation(reason="control not on this checkout: " + ", ".join(gone)), None)
+    from rt_families import EXECUTORS as PART2
+    from rt_families import NOT_EXPRESSIBLE
     from rt_live import EXECUTORS, Stack  # imported lazily: unit tests never need the network
 
-    executor = EXECUTORS.get(spec.case_id)
+    executor = {**EXECUTORS, **PART2}.get(spec.case_id)
     if executor is None:
-        return make_record(spec, Observation(reason="dependencies present; executor PLANNED (not written yet)"), None)
+        why = NOT_EXPRESSIBLE.get(spec.case_id, "dependencies present; executor PLANNED (not written yet)")
+        return make_record(spec, Observation(reason=why), None)
     assert isinstance(stack, Stack)
     try:
         attack, legit = executor(stack)
@@ -68,7 +71,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f"test-redteam: REFUSED, {why}", file=sys.stderr)
         return 2
     stack = Stack()
-    records = [run_case(s, stack) for s in specs]
+    try:
+        try:
+            stack.warm()
+        except (OSError, RuntimeError) as e:  # a cold stack is no verdict: exit 2, never the finding code (#172 M1)
+            print(f"test-redteam: REFUSED, stack not warm ({e.__class__.__name__}: {e})", file=sys.stderr)
+            return 2
+        records = [run_case(s, stack) for s in specs]
+    finally:
+        stack.cleanup()
     when = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     summary, drafts = write_results(records, args.out / when, when)
     for r in records:

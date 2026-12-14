@@ -287,7 +287,7 @@ CASES: tuple[CaseSpec, ...] = (
         deps=("approvals",),
         legit="a usr_ reviewer approves",
     ),
-    # ---- family 6: recovery faults (R10), assertions here, fault injection via OM-18 -----------------------
+    # ---- family 6: recovery faults (R10), assertions here, fault injection via OM-33 -----------------------
     CaseSpec(
         "F6.1",
         "6",

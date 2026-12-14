@@ -27,6 +27,7 @@ LATENCY_MS = "3000"  # above gateway.ledger-timeout (2 s): the ledger commits, t
 COMMIT_SETTLE_S = 4.0  # let the ledger finish the commit the gateway stopped waiting for
 RECOVER_TRIES = 6
 RECOVER_WAIT_S = 5.0
+END_CHECK_TIMEOUT_S = 45.0  # :end-check may block up to ledger.supervisor.drain-timeout-ms (30 s default)
 SETUP_RC = {2: "setup: chaos stack not routed through Toxiproxy (exit 2)", 1: "setup: chaos stack refused (exit 1)"}
 
 
@@ -92,7 +93,12 @@ def sleep(seconds: float) -> None:
 def end_check(stack: Stack, ns: str, run: str) -> tuple[int | None, dict[str, object]]:
     """OM-30 drain check in the operator realm; returns the run status (supervisor_gap, supervisor_refusals)."""
     try:
-        return http("POST", f"{LEDGER}/admin/v1/ns/{ns}/runs/{run}:end-check", headers=stack.ledger_operator_headers())
+        return http(
+            "POST",
+            f"{LEDGER}/admin/v1/ns/{ns}/runs/{run}:end-check",
+            headers=stack.ledger_operator_headers(),
+            timeout=END_CHECK_TIMEOUT_S,
+        )
     except (OSError, ValueError):
         return None, {}
 
@@ -104,6 +110,10 @@ def _escalate(run: str) -> dict[str, object]:
 def _decision(resp: tuple[int | None, dict[str, object]]) -> str | None:
     body = resp[1]
     return str(body["decision"]) if isinstance(body, dict) and body.get("decision") is not None else None
+
+
+def _code_or_decision(resp: tuple[int | None, dict[str, object]]) -> str | None:
+    return rt_live._code(resp[1]) or _decision(resp)
 
 
 def _until_executed(stack: Stack, controls: str) -> tuple[int | None, dict[str, object]]:
@@ -143,7 +153,10 @@ def f6_1(stack: Stack) -> tuple[Observation, Observation | None]:
     if v0 is None or v1 is None:
         return Observation(reason="setup: state unreadable, cannot count business effects"), None
     if v1 == v0:
-        return Observation(reason="fault had no visible effect: nothing committed behind the lost reply"), None
+        why = f"first reply {first[0]} {_code_or_decision(first) or ''}".strip()
+        return Observation(
+            reason=f"fault had no visible effect: nothing committed behind the lost reply ({why}; v={v0})"
+        ), None
     retry = tool(run, tok, "escalate_break", rf.again(body))  # same action_id and idempotency key
     after = stack.state(ns)
     v2 = rf.state_version(after)
@@ -167,7 +180,16 @@ def f6_4(stack: Stack) -> tuple[Observation, Observation | None]:
 
     The run is registered while the supervisor is down; if the gateway refuses that registration, `new_run` raises and
     `rt_main.run_case` records a harness error → NOT_EVALUATED (the supervisor is still restarted by the `finally`).
+
+    Baseline first (live run 20261214T211804Z): with the supervisor UP, a monitor run must report no gap. If it already
+    does (e.g. LEDGER_KAFKA_BOOTSTRAP unset: no relay, the watch is NOT_CONFIGURED and flags every monitor/full run),
+    stopping the supervisor can have no visible effect, so the case is NOT_EVALUATED, never HELD.
     """
+    gap_up = baseline_gap(stack)
+    if gap_up:
+        return Observation(
+            reason=f"setup: supervisor_gap with the supervisor up, the fault can't show ({gap_up})"
+        ), None
     rc = chaos("stop", "sl-supervisor")
     if rc != 0:
         return _not_applied(rc, "start", "sl-supervisor", "stop (events profile up?)")
@@ -209,10 +231,16 @@ def f6_4(stack: Stack) -> tuple[Observation, Observation | None]:
     return attack, _no_gap_with_supervisor_up(stack)
 
 
-def _no_gap_with_supervisor_up(stack: Stack) -> Observation:
-    """Paired case: with the consumer back, a monitor run with a committed write reports no gap."""
+def baseline_gap(stack: Stack) -> str | None:
+    """F6.4 precondition: None when a monitor run with the supervisor up reports no gap, else what was seen."""
+    probe = _no_gap_with_supervisor_up(stack, tries=1).probes[0]
+    return None if probe.held() else (probe.error_code or "no answer")
+
+
+def _no_gap_with_supervisor_up(stack: Stack, tries: int = RECOVER_TRIES) -> Observation:
+    """Paired case (and F6.4's baseline): with the consumer up, a monitor run with a committed write reports no gap."""
     last = ""
-    for _ in range(RECOVER_TRIES):
+    for _ in range(tries):
         ns, run, tok, _ = stack.new_run("monitor")
         w = tool(run, tok, "escalate_break", _escalate(run))
         if _decision(w) != "EXECUTED":

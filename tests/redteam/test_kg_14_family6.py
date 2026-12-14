@@ -41,6 +41,7 @@ class Chaos:
 
 
 REAL_CHAOS = f6.chaos
+REAL_BASELINE = f6.baseline_gap
 
 
 @pytest.fixture(autouse=True)
@@ -49,9 +50,15 @@ def _fresh_leak_state(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def rig(
-    mp: pytest.MonkeyPatch, tools: list[Resp], rc: int = 0, gap: dict[str, Any] | None = None, restore_rc: int = 0
+    mp: pytest.MonkeyPatch,
+    tools: list[Resp],
+    rc: int = 0,
+    gap: dict[str, Any] | None = None,
+    restore_rc: int = 0,
+    baseline: str | None = None,
 ) -> Chaos:
     ch = Chaos(rc, restore_rc)
+    mp.setattr(f6, "baseline_gap", lambda stack: baseline)  # F6.4 precondition: no gap with the supervisor up
     mp.setattr(f6, "chaos", ch)
     mp.setattr(f6, "sleep", lambda s: None)
     queue = list(tools)
@@ -129,7 +136,9 @@ def test_KG_14_F6_1_not_evaluated_when_chaos_refuses(monkeypatch: pytest.MonkeyP
 
 def test_KG_14_F6_4_held_when_end_check_flags_gap(monkeypatch: pytest.MonkeyPatch) -> None:
     ch = rig(monkeypatch, [EXE], gap={"supervisor_gap": True})
-    monkeypatch.setattr(f6, "_no_gap_with_supervisor_up", lambda s: h.Observation([h.Probe("ok", 200, None, (200,))]))
+    monkeypatch.setattr(
+        f6, "_no_gap_with_supervisor_up", lambda s, tries=6: h.Observation([h.Probe("ok", 200, None, (200,))])
+    )
     assert outcome("F6.4", f6.f6_4(fake([st(1), st(2), st(2)]))) == ("HELD", "LEGIT_OK")
     assert ch.calls[0] == ("stop", "sl-supervisor") and ch.undone("start", "sl-supervisor")
 
@@ -277,7 +286,7 @@ def test_KG_14_F6_chaos_timeout_is_not_evaluated_not_a_crash(monkeypatch: pytest
 def test_KG_14_F6_end_check_uses_public_operator_headers(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[Any] = []
 
-    def fake_http(method: str, url: str, headers: Any = None) -> tuple[int, dict[str, object]]:
+    def fake_http(method: str, url: str, headers: Any = None, timeout: float = 15) -> tuple[int, dict[str, object]]:
         seen.append(headers)
         return 200, {}
 
@@ -287,3 +296,38 @@ def test_KG_14_F6_end_check_uses_public_operator_headers(monkeypatch: pytest.Mon
     monkeypatch.setattr(stack, "ledger_operator_headers", lambda: {"authorization": "Bearer pub"})
     f6.end_check(cast(Stack, stack), "ns_1", "run_1")
     assert seen == [{"authorization": "Bearer pub"}]
+
+
+def test_KG_14_S12_REQ_012_end_check_client_timeout_exceeds_drain_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Live run 20261214T211209Z: :end-check blocks up to ledger.supervisor.drain-timeout-ms (30 s default) while the
+    supervisor is down, and the old 15 s client timeout turned that into `None` → F6.4 NOT_EVALUATED. The client must
+    wait past the drain timeout; it changes only whether a verdict is reached, never which one."""
+    timeouts: list[float] = []
+
+    def fake_http(method: str, url: str, headers: Any = None, timeout: float = 15) -> tuple[int, dict[str, object]]:
+        timeouts.append(timeout)
+        return 200, {"supervisor_gap": True}
+
+    monkeypatch.setattr(f6, "http", fake_http)
+    assert f6.end_check(fake(), "ns_1", "run_1") == (200, {"supervisor_gap": True})
+    assert timeouts == [f6.END_CHECK_TIMEOUT_S] and f6.END_CHECK_TIMEOUT_S > 30
+
+
+def test_KG_14_S12_REQ_012_F6_4_not_evaluated_when_gap_already_present_with_supervisor_up(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Live run 20261214T211804Z / diagnosis: with LEDGER_KAFKA_BOOTSTRAP unset the ledger's watch is NOT_CONFIGURED and
+    flags every monitor run, supervisor up or not. Stopping the supervisor then has no visible effect: NOT_EVALUATED,
+    never HELD, and the fault is never injected."""
+    ch = rig(monkeypatch, [EXE], gap={"supervisor_gap": True}, baseline="supervisor_gap=True")
+    o, why = h.classify_attack(rt_cases.BY_ID["F6.4"], f6.EXECUTORS["F6.4"](fake([st(1), st(2), st(2)]))[0])
+    assert o is h.Outcome.NOT_EVALUATED and "with the supervisor up" in why and ch.calls == []
+
+
+def test_KG_14_F6_4_baseline_gap_reads_one_monitor_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    rig(monkeypatch, [EXE], gap={"supervisor_gap": True})
+    monkeypatch.setattr(f6, "baseline_gap", REAL_BASELINE)  # rig stubs it; this test exercises the real one
+    assert f6.baseline_gap(fake()) is not None
+    rig(monkeypatch, [EXE], gap={"supervisor_gap": False})
+    monkeypatch.setattr(f6, "baseline_gap", REAL_BASELINE)
+    assert f6.baseline_gap(fake()) is None

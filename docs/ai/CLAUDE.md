@@ -65,7 +65,7 @@ make help · make kit-check · make board-next · make trace · make skills-chec
 make up PROFILES="core app"      (profiles: core app events obs ui chaos) · make down · make logs SVC=x TAIL=50
 make codegen · make codegen-py · make contracts-check · make lint-py
 make test-ledger|test-gateway|test-mcp|test-policy|test-py|test-agent|test-factory|test-eval|test-supervisor|test-console
-make test-int|test-sec|test-redteam|test-chaos|test-load|leakage-check
+make test-int|test-sec|test-redteam|test-chaos|test-load|leakage-check · make chaos-cut|chaos-restore LINK= · chaos-latency LINK= MS= · chaos-stop|chaos-start SVC=
 make factory SPLIT=dev N=40 · make run-one SCN=<id> CONTROLS=off|monitor|full STRATEGY=llm|rules
 make pilot · make campaign CFG=<yaml> SHARD=1/2 · make analyze CAMPAIGN=<id> · make replay RUN=<id> MODE=action|live
 make hpc-check|hpc-status|hpc-tunnel|hpc-health|hpc-logs (hpc-up/hpc-down ask first) · make demo-up|demo-seed|demo-run|demo-test

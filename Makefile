@@ -68,7 +68,7 @@ bootstrap: ## One-time dependency install (OM-01 + KG-01)
 up: ## Start profiles, e.g. make up PROFILES="core app" (core app events obs ui chaos)
 	$(need_env)
 	@python3 scripts/check_secrets.py
-	SL_OTLP_ENABLED=$(if $(filter obs,$(PROFILES)),true,false) $(COMPOSE) $(if $(filter chaos,$(PROFILES)),-f infra/compose/chaos.yml) $(foreach p,$(PROFILES),--profile $(p)) up -d --wait --wait-timeout 120
+	SL_OTLP_ENABLED=$(if $(filter obs,$(PROFILES)),true,false) $(if $(filter events,$(PROFILES)),LEDGER_KAFKA_BOOTSTRAP=$${LEDGER_KAFKA_BOOTSTRAP:-kafka:29092}) $(COMPOSE) $(if $(filter chaos,$(PROFILES)),-f infra/compose/chaos.yml) $(foreach p,$(PROFILES),--profile $(p)) up -d --wait --wait-timeout 120
 obs-check: ## OM-17: verify a running "core app obs" stack (dashboards provisioned, metrics, one gateway→ledger trace)
 	$(need_env)
 	python3 scripts/obs_check.py

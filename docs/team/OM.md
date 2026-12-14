@@ -166,10 +166,12 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - done: `OM_31_ValidatorGapsTest` covers each gap, including the refusal paths; the OM-08 suites stay green.
 
 ### OM-32 · Decision-log export for replay (KG-20 O1, KG-15 O1)
-- meta: P1 | M-3 | 1.5d | deps: OM-05, OM-08 | status: todo
+- meta: P1 | M-3 | 1.5d | deps: OM-05, OM-08 | status: review
 - refs: §12 §9 | REQ-010 | T-EVAL-03 | ADR-007
 - build: contracts minor: `decision_log_entry` gains `seq` (commit order per run), the received `ProposedAction` payload (agent-visible fields only, never `agent_explanation` beyond what the decision log already holds) and `idempotency_key`; operator-realm `GET /admin/v1/ns/{ns}/runs/{run_id}/decisions?after_seq=&limit=` (keyset, 1..500, as the receipts export) on the ledger; `make export-decisions NS= RUN= OUT=`. Answers Kunal's O1 on #133 (KG-20 R2) and the KG-15 plan.
 - done: an export of a dev run replays through KG-20 action replay with identical decisions under the same bundle; schema-checked page; operator-only (agent and gateway realms 403 PERMISSION_DENIED); truth-free (leakage scan).
+- plan: docs/plans/OM-32.md (5 tasks: contracts 2.22.0 → ledger seq + payload binding V018 → operator export → gateway payload → make export-decisions)
+- evidence: contracts 2.22.0 (decision_log_entry seq+proposed_action, decision_export_page; contracts-check OK); ledger V018 + DecisionController seq/payload binding OM_32_DecisionSeqTest 9/9 (incl. 8x5 concurrent gap-free, legacy backfill); DecisionExportController OM_32_DecisionExportTest 5/5 + T_SEC_01 OM_32_decisionExportIsOperatorOnly; gateway OM_05_PipelineTest OM_32_* 4 + e2e OM_05_GatewayAgainstLedgerTest step 2c; make export-decisions tests/kit/test_om_32_export_decisions.py 5/5; full ledger suite 466 (1 known OM_13 cold-start flake, passes alone). KG-20 replay consumer: VERIFY until Kunal's loader exists.
 
 ### OM-33 · Compose-level fault targets for red-team family 6 (KG-14 O2)
 - meta: P2 | M-3 | 1d | deps: OM-18 | status: todo

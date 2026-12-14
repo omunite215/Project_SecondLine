@@ -303,12 +303,12 @@ class OM_05_ClientsTest {
         ledger.reply = new StubServer.Reply(201, "{}", 0);
         DecisionLog log = new DecisionLog(ledgerClient, SchemaRegistry.load());
         DecisionLogEntry ok = new DecisionLogEntry(UUID.randomUUID(), RUN, null, "propose_adjustment", null, null, null, "DENY",
-                "POLICY_DENIED", "full", null, null, "policy", NOW);
+                "POLICY_DENIED", "full", null, null, null, "policy", NOW);
         log.record(NS, ok);
         assertThat(ledger.seen).hasSize(1);
         assertThat(ledger.seen.get(0).path()).isEqualTo("/internal/v1/ns/" + NS + "/decisions");
         DecisionLogEntry bad = new DecisionLogEntry(UUID.randomUUID(), RUN, null, "propose_adjustment", null, null, null, "DENY",
-                "POLICY_DENIED", "full", null, null, "somewhere", NOW);
+                "POLICY_DENIED", "full", null, null, null, "somewhere", NOW);
         code(ErrorCode.RETRYABLE_UNAVAILABLE, () -> log.record(NS, bad));
         assertThat(ledger.seen).hasSize(1);
     }

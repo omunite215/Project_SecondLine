@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://secondline.invalid/contracts/2/runs/decision_export_page.schema.json",
+  "title": "A run's gateway decision log in commit order, keyset-paged by seq (OM-32): the proposal stream KG-20 action replay re-sends",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "run_id",
+    "history_incomplete",
+    "items",
+    "next_after_seq"
+  ],
+  "properties": {
+    "run_id": {
+      "$ref": "../common.schema.json#/$defs/uuid"
+    },
+    "history_incomplete": {
+      "type": "boolean",
+      "description": "agent_runs.history_incomplete when the page was served: true = a gateway decision-log append was lost, so the stream is short and not replayable as complete"
+    },
+    "items": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "allOf": [
+          {
+            "$ref": "decision_log_entry.schema.json"
+          },
+          {
+            "required": [
+              "seq"
+            ]
+          }
+        ]
+      }
+    },
+    "next_after_seq": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "description": "the last item's seq when more follow; null = last page"
+    }
+  }
+}

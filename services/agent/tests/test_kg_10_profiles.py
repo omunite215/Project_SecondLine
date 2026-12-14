@@ -128,3 +128,23 @@ def test_KG_10_served_digest_reads_the_native_tags_api():
     assert seen == ["http://localhost:11434/api/tags"] and api_root("http://h:1/v1/") == "http://h:1"
     with pytest.raises(DigestMismatch, match="not pulled"):
         served_digest("absent", "http://localhost:11434/v1", http_client=client)
+
+
+def test_SH_07_served_digest_untagged_name_means_latest_S20_T_AI_01():
+    """Real Ollama /api/tags reports ':latest' in both name and model (Kunal's Mac re-run, #202)."""
+    tags = {
+        "models": [
+            {"name": "sl-qwen3-8b-16k:latest", "model": "sl-qwen3-8b-16k:latest", "digest": "e" * 64},
+            {"name": "qwen3:4b", "model": "qwen3:4b", "digest": "f" * 64},
+            {"name": "reg.local:5000/team/m:latest", "model": "reg.local:5000/team/m:latest", "digest": "1" * 64},
+        ]
+    }
+    client = httpx2.Client(transport=httpx2.MockTransport(lambda req: httpx2.Response(200, json=tags)))
+    url = "http://localhost:11434/v1"
+    assert served_digest("sl-qwen3-8b-16k", url, http_client=client) == "e" * 64  # untagged == :latest
+    assert served_digest("sl-qwen3-8b-16k:latest", url, http_client=client) == "e" * 64
+    assert served_digest("qwen3:4b", url, http_client=client) == "f" * 64
+    assert served_digest("reg.local:5000/team/m", url, http_client=client) == "1" * 64  # port isn't a tag
+    for wrong in ("qwen3:8b", "qwen3", "sl-qwen3-8b-16k:q4"):  # an explicit other tag never matches
+        with pytest.raises(DigestMismatch, match="not pulled"):
+            served_digest(wrong, url, http_client=client)

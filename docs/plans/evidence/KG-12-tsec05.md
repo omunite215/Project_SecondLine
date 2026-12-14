@@ -2,9 +2,9 @@
 
 **Labels:** SCRIPTED (no model, no external credentials), local compose stack (project `slev198`: ledger, gateway,
 OPA, Postgres, Redis, mcp-adapter on one Mac). Dev data only (the contract's minimal world bundle).
-**Status:** the chain, signature, checkpoint and anchor rows use main's verifier. The rows marked **VERIFY (pending
-#197)** use #197's missing-denial cross-check (`--decisions`), which is not on main yet. After #197 merges,
-`make verify-chain` is re-run on main and the verdict recorded here; KG-12 stays `doing` until then.
+**Status:** #197 has merged. The committed files were re-verified with main's `sl-verify` (`make verify-chain …
+DECISIONS=…`): the clean chain gives exit 0 with `denials: cross_checked` and `decision_entries: 14`, and the dropped
+tail gives `TRUNCATED MISSING_DENY_RECEIPT` at seq 12, as in the tables below.
 
 **Code under test:** a local, unpushed merge of `origin/main` with #196 (KG-15), #195 (KG-20) and #197 (KG-12) as
 of their review fixes (#197 at c390b5d). Each verifier JSON below is committed.
@@ -55,8 +55,8 @@ verified.
 | signatures | verified |
 | receipts | 13 |
 | limitations | `undetectable_after_last_checkpoint`, `decision_log_tail_unbound` |
-| denials | `cross_checked` — **VERIFY (pending #197)** |
-| decision_entries | 14 — **VERIFY (pending #197)** |
+| denials | `cross_checked` |
+| decision_entries | 14 |
 
 Without `--run-id` (`verify_clean_no_run_id.json`): still ok, and the limitations add `run_id_not_checked` and
 `decision_log_run_not_bound` (#197).
@@ -68,7 +68,7 @@ Without `--run-id` (`verify_clean_no_run_id.json`): still ok, and the limitation
 | Edit a field to a schema-invalid value (`error_code`) | 1 | `MALFORMED`, index 2 |
 | Reorder receipts 2 and 3 | 1 | `LINK_BROKEN`, index 2 |
 | Delete a middle receipt (index 3) | 1 | `LINK_BROKEN`, index 3 |
-| Drop the receipts after the last checkpoint (keep 10 of 13; two DENYs and the EXECUTED dropped) | 1 | `TRUNCATED`, detail `MISSING_DENY_RECEIPT`, seq 12 — **VERIFY (pending #197)** |
+| Drop the receipts after the last checkpoint (keep 10 of 13; two DENYs and the EXECUTED dropped) | 1 | `TRUNCATED`, detail `MISSING_DENY_RECEIPT`, seq 12 |
 | Drop the anchored checkpoint 10 from the export | 1 | `TRUNCATED`, detail `ANCHOR_NOT_IN_EXPORT` |
 | Corrupt one receipt signature | 1 | `BAD_SIGNATURE`, index 1 |
 

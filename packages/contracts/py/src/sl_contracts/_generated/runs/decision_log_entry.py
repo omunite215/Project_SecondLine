@@ -7,7 +7,7 @@ from enum import Enum
 from pydantic import BaseModel, ConfigDict, Field
 
 from .. import common, error_response
-from ..actions import proposed_action
+from ..actions import proposed_action as proposed_action_1
 from . import run_request
 
 
@@ -44,7 +44,7 @@ class GatewayDecisionLogEntry(BaseModel):
     tool: common.ToolName
     action_id: common.Uuid | None = None
     break_id: common.OpaqueId | None = None
-    action_type: proposed_action.Type | None = None
+    action_type: proposed_action_1.Type | None = None
     decision: Decision
     error_code: error_response.ErrorCode | None = None
     controls: run_request.Controls
@@ -53,5 +53,14 @@ class GatewayDecisionLogEntry(BaseModel):
         None,
         description='OM-14 (contracts 2.11.0): ADR-011 digest of an action whose body passed its input schema. With it, the ledger issues the DENY receipt of a gateway denial.',
     )
+    proposed_action: proposed_action_1.Proposedaction9C3C4 | None = Field(
+        None,
+        description='OM-32 (contracts 2.22.0, KG-20 R2 / KG-15 O1): the ProposedAction the gateway received, for a write action whose body passed its input schema (the same rule as action_digest), without agent_explanation. The ledger binds it to the entry (action_id, run_id, break_id, type, action_digest). Its idempotency_key is the original key a replay re-keys from.',
+    )
     stage: Stage
     at: common.UtcTimestamp
+    seq: int | None = Field(
+        None,
+        description="OM-32 (contracts 2.22.0): the ledger's commit order of this entry within its run (dense from 1). Assigned on append and served only by the decision export; an appended entry carrying seq is refused.",
+        ge=1,
+    )

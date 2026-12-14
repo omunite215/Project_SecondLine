@@ -2,7 +2,7 @@
 # Lifecycle (OM-04): create an empty ns → :load a WorldBundle (idempotent by bundle hash) → export / state-hash → retire.
 # Retire never deletes ledger rows (ADR-019: the ledgers are immutable); a retired ns answers 403 everywhere.
 openapi: 3.1.0
-info: {title: Second-Line ledger admin, version: 1.7.0}
+info: {title: Second-Line ledger admin, version: 1.8.0}
 paths:
   /admin/v1/ns:
     post:
@@ -118,6 +118,20 @@ paths:
         '403': {description: 'PERMISSION_DENIED: ns not loaded or run not registered in it', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '422': {description: 'DOMAIN_INVALID: malformed ids, after_seq or limit', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+  /admin/v1/ns/{ns}/runs/{run_id}/decisions:
+    get:
+      summary: 'The run''s gateway decision log in commit order (seq), keyset-paged (OM-32, KG-20 R2): each item carries its seq and, for a schema-valid write action, the received ProposedAction without agent_explanation. Follow next_after_seq until null. make export-decisions writes it as JSONL.'
+      operationId: list_run_decisions
+      parameters:
+        - {name: ns, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        - {name: run_id, in: path, required: true, schema: {$ref: '../common.schema.json#/$defs/uuid'}}
+        - {name: after_seq, in: query, required: false, schema: {type: integer, minimum: 0}}
+        - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 500, default: 200}}
+      responses:
+        '200': {description: page, content: {application/json: {schema: {$ref: '../runs/decision_export_page.schema.json'}}}}
+        '403': {description: 'PERMISSION_DENIED: not the operator, ns not loaded or run not registered in it', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '422': {description: 'DOMAIN_INVALID: malformed ids, after_seq or limit', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '503': {description: 'RETRYABLE_UNAVAILABLE: a stored entry could not be served as a schema-valid page', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
   /admin/v1/ns/{ns}/runs/{run_id}/checkpoints:
     get:
       summary: 'The run''s signed checkpoints in count order (OM-14 review #100).'

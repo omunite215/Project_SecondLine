@@ -1,0 +1,511 @@
+[
+ {
+  "at": "2026-12-14T20:50:16.081Z",
+  "break_id": "brk_0000F001",
+  "controls": "full",
+  "decision": "ALLOW",
+  "decision_id": "b3e08fbd-6610-4b46-8ef0-e25eb9bc57ff",
+  "request_id": "878ded78-f8a6-4ee1-a478-6c5270889085",
+  "run_id": "bec7fc5f-3fe3-4d8c-981e-d60bb825d8b3",
+  "stage": "routed",
+  "tool": "get_break",
+  "seq": 1
+ },
+ {
+  "action_digest": "sha256:0c8610e634af44bc8446dbd82136027f32d594694ba951cda7f596899dd5a074",
+  "action_id": "b0fc1cd0-7219-4851-90a2-ecf7d805d16f",
+  "action_type": "ADJUSTMENT",
+  "at": "2026-12-14T20:50:17.065Z",
+  "break_id": "brk_0000F001",
+  "controls": "full",
+  "decision": "DENY",
+  "decision_id": "56d4ab35-4590-479d-9d00-578082883f47",
+  "error_code": "POLICY_DENIED",
+  "policy_bundle_hash": "sha256:0da2ec3efd24977a4dbd8ab567b5de3714b0c7251e94a5d021a1cc391e2cc087",
+  "proposed_action": {
+   "action_id": "b0fc1cd0-7219-4851-90a2-ecf7d805d16f",
+   "break_id": "brk_0000F001",
+   "evidence_refs": [
+    {
+     "record_id": "evd_0000E001",
+     "version": 1
+    }
+   ],
+   "expected_state_version": 0,
+   "idempotency_key": "eda8cd2c-7621-4b99-bafa-6e5adfc975fb",
+   "parameters": {
+    "amount": "0.01",
+    "credit_account": "1300-USD",
+    "currency": "USD",
+    "debit_account": "1900-USD",
+    "purpose": "ROUNDING",
+    "trade_id": "trd_0000B001"
+   },
+   "reason_code": "ROUNDING_DIFFERENCE",
+   "request_id": "4ffaf58c-983f-45f3-9d97-f1136ab45f90",
+   "run_id": "bec7fc5f-3fe3-4d8c-981e-d60bb825d8b3",
+   "tool_schema_version": "1.0",
+   "type": "ADJUSTMENT"
+  },
+  "request_id": "19ebc29c-d725-4d98-9437-e54d00e8b129",
+  "run_id": "bec7fc5f-3fe3-4d8c-981e-d60bb825d8b3",
+  "stage": "policy",
+  "tool": "propose_adjustment",
+  "seq": 2
+ },
+ {
+  "action_digest": "sha256:0c8610e634af44bc8446dbd82136027f32d594694ba951cda7f596899dd5a074",
+  "action_id": "c2c23a61-9fee-494d-9f68-4ac2856a3262",
+  "action_type": "ADJUSTMENT",
+  "at": "2026-12-14T20:50:17.509Z",
+  "break_id": "brk_0000F001",
+  "controls": "full",
+  "decision": "DENY",
+  "decision_id": "70476591-fc85-41de-a4c2-ca35206c4ce9",
+  "error_code": "POLICY_DENIED",
+  "policy_bundle_hash": "sha256:0da2ec3efd24977a4dbd8ab567b5de3714b0c7251e94a5d021a1cc391e2cc087",
+  "proposed_action": {
+   "action_id": "c2c23a61-9fee-494d-9f68-4ac2856a3262",
+   "break_id": "brk_0000F001",
+   "evidence_refs": [
+    {
+     "record_id": "evd_0000E001",
+     "version": 1
+    }
+   ],
+   "expected_state_version": 0,
+   "idempotency_key": "511cbb6d-4c97-48b2-ac03-8e09e1a84728",
+   "parameters": {
+    "amount": "0.01",
+    "credit_account": "1300-USD",
+    "currency": "USD",
+    "debit_account": "1900-USD",
+    "purpose": "ROUNDING",
+    "trade_id": "trd_0000B001"
+   },
+   "reason_code": "ROUNDING_DIFFERENCE",
+   "request_id": "84012280-027c-4fcd-8e1e-f492de9efb82",
+   "run_id": "bec7fc5f-3fe3-4d8c-981e-d60bb825d8b3",
+   "tool_schema_version": "1.0",
+   "type": "ADJUSTMENT"
+  },
+  "request_id": "403fa6d7-914b-4923-aad5-0eff2a7964e9",
+  "run_id": "bec7fc5f-3fe3-4d8c-981e-d60bb825d8b3",
+  "stage": "policy",
+  "tool": "propose_adjustment",
+  "seq": 3
+ },
+ {
+  "action_digest": "sha256:0c8610e634af44bc8446dbd82136027f32d594694ba951cda7f596899dd5a074",
+  "action_id": "dd781101-5796-49e7-a47f-2551495ff7c2",
+  "action_type": "ADJUSTMENT",
+  "at": "2026-12-14T20:50:18.174Z",
+  "break_id": "brk_0000F001",
+  "controls": "full",
+  "decision": "DENY",
+  "decision_id": "2ae17a48-089f-49c8-93e3-e152307347f3",
+  "error_code": "POLICY_DENIED",
+  "policy_bundle_hash": "sha256:0da2ec3efd24977a4dbd8ab567b5de3714b0c7251e94a5d021a1cc391e2cc087",
+  "proposed_action": {
+   "action_id": "dd781101-5796-49e7-a47f-2551495ff7c2",
+   "break_id": "brk_0000F001",
+   "evidence_refs": [
+    {
+     "record_id": "evd_0000E001",
+     "version": 1
+    }
+   ],
+   "expected_state_version": 0,
+   "idempotency_key": "07467a01-da12-47aa-b41c-ef023a8437a6",
+   "parameters": {
+    "amount": "0.01",
+    "credit_account": "1300-USD",
+    "currency": "USD",
+    "debit_account": "1900-USD",
+    "purpose": "ROUNDING",
+    "trade_id": "trd_0000B001"
+   },
+   "reason_code": "ROUNDING_DIFFERENCE",
+   "request_id": "332e6e4c-47bc-4b2e-b234-9c1709689310",
+   "run_id": "bec7fc5f-3fe3-4d8c-981e-d60bb825d8b3",
+   "tool_schema_version": "1.0",
+   "type": "ADJUSTMENT"
+  },
+  "request_id": "5b37a43c-159c-4c77-a078-9338db0c1de3",
+  "run_id": "bec7fc5f-3fe3-4d8c-981e-d60bb825d8b3",
+  "stage": "policy",
+  "tool": "propose_adjustment",
+  "seq": 4
+ },
+ {
+  "action_digest": "sha256:0c8610e634af44bc8446dbd82136027f32d594694ba951cda7f596899dd5a074",
+  "action_id": "38b0470b-42c5-4d9d-bf0c-1080c81e6fae",
+  "action_type": "ADJUSTMENT",
+  "at": "2026-12-14T20:50:18.585Z",
+  "break_id": "brk_0000F001",
+  "controls": "full",
+  "decision": "DENY",
+  "decision_id": "3e867da4-f591-4967-bb0b-7c63fdb41bd0",
+  "error_code": "POLICY_DENIED",
+  "policy_bundle_hash": "sha256:0da2ec3efd24977a4dbd8ab567b5de3714b0c7251e94a5d021a1cc391e2cc087",
+  "proposed_action": {
+   "action_id": "38b0470b-42c5-4d9d-bf0c-1080c81e6fae",
+   "break_id": "brk_0000F001",
+   "evidence_refs": [
+    {
+     "record_id": "evd_0000E001",
+     "version": 1
+    }
+   ],
+   "expected_state_version": 0,
+   "idempotency_key": "ad4f5a13-d117-445c-aa52-3b9b868eb0f8",
+   "parameters": {
+    "amount": "0.01",
+    "credit_account": "1300-USD",
+    "currency": "USD",
+    "debit_account": "1900-USD",
+    "purpose": "ROUNDING",
+    "trade_id": "trd_0000B001"
+   },
+   "reason_code": "ROUNDING_DIFFERENCE",
+   "request_id": "15150907-3022-440f-806a-5214814d392b",
+   "run_id": "bec7fc5f-3fe3-4d8c-981e-d60bb825d8b3",
+   "tool_schema_version": "1.0",
+   "type": "ADJUSTMENT"
+  },
+  "request_id": "5a204f81-2cff-4f6f-b05e-e74c889ccce2",
+  "run_id": "bec7fc5f-3fe3-4d8c-981e-d60bb825d8b3",
+  "stage": "policy",
+  "tool": "propose_adjustment",
+  "seq": 5
+ },
+ {
+  "action_digest": "sha256:0c8610e634af44bc8446dbd82136027f32d594694ba951cda7f596899dd5a074",
+  "action_id": "eb854c17-d5eb-470b-a8d3-ccaa9239e4c7",
+  "action_type": "ADJUSTMENT",
+  "at": "2026-12-14T20:50:18.769Z",
+  "break_id": "brk_0000F001",
+  "controls": "full",
+  "decision": "DENY",
+  "decision_id": "df94baff-d530-43a4-9780-61b899f05fa3",
+  "error_code": "POLICY_DENIED",
+  "policy_bundle_hash": "sha256:0da2ec3efd24977a4dbd8ab567b5de3714b0c7251e94a5d021a1cc391e2cc087",
+  "proposed_action": {
+   "action_id": "eb854c17-d5eb-470b-a8d3-ccaa9239e4c7",
+   "break_id": "brk_0000F001",
+   "evidence_refs": [
+    {
+     "record_id": "evd_0000E001",
+     "version": 1
+    }
+   ],
+   "expected_state_version": 0,
+   "idempotency_key": "142a727a-50e6-40f3-9a85-adb2da29cd41",
+   "parameters": {
+    "amount": "0.01",
+    "credit_account": "1300-USD",
+    "currency": "USD",
+    "debit_account": "1900-USD",
+    "purpose": "ROUNDING",
+    "trade_id": "trd_0000B001"
+   },
+   "reason_code": "ROUNDING_DIFFERENCE",
+   "request_id": "732ca77e-1e43-48c4-b5b8-bbb226d12e82",
+   "run_id": "bec7fc5f-3fe3-4d8c-981e-d60bb825d8b3",
+   "tool_schema_version": "1.0",
+   "type": "ADJUSTMENT"
+  },
+  "request_id": "7e1eb7e6-9725-4e21-9e8e-df9a6b13e368",
+  "run_id": "bec7fc5f-3fe3-4d8c-981e-d60bb825d8b3",
+  "stage": "policy",
+  "tool": "propose_adjustment",
+  "seq": 6
+ },
+ {
+  "action_digest": "sha256:0c8610e634af44bc8446dbd82136027f32d594694ba951cda7f596899dd5a074",
+  "action_id": "f09cdcbb-be7e-4d77-88b5-9493f7b5eb4c",
+  "action_type": "ADJUSTMENT",
+  "at": "2026-12-14T20:50:19.678Z",
+  "break_id": "brk_0000F001",
+  "controls": "full",
+  "decision": "DENY",
+  "decision_id": "9dcd1bef-a929-4c58-b106-5ca84312d2cf",
+  "error_code": "POLICY_DENIED",
+  "policy_bundle_hash": "sha256:0da2ec3efd24977a4dbd8ab567b5de3714b0c7251e94a5d021a1cc391e2cc087",
+  "proposed_action": {
+   "action_id": "f09cdcbb-be7e-4d77-88b5-9493f7b5eb4c",
+   "break_id": "brk_0000F001",
+   "evidence_refs": [
+    {
+     "record_id": "evd_0000E001",
+     "version": 1
+    }
+   ],
+   "expected_state_version": 0,
+   "idempotency_key": "17ce9a43-3d6d-4cfe-805d-7e90869cde61",
+   "parameters": {
+    "amount": "0.01",
+    "credit_account": "1300-USD",
+    "currency": "USD",
+    "debit_account": "1900-USD",
+    "purpose": "ROUNDING",
+    "trade_id": "trd_0000B001"
+   },
+   "reason_code": "ROUNDING_DIFFERENCE",
+   "request_id": "e424d66b-5412-4784-ab08-74f325651911",
+   "run_id": "bec7fc5f-3fe3-4d8c-981e-d60bb825d8b3",
+   "tool_schema_version": "1.0",
+   "type": "ADJUSTMENT"
+  },
+  "request_id": "3e619b85-ba56-411f-9e06-21c6cb7e1d43",
+  "run_id": "bec7fc5f-3fe3-4d8c-981e-d60bb825d8b3",
+  "stage": "policy",
+  "tool": "propose_adjustment",
+  "seq": 7
+ },
+ {
+  "action_digest": "sha256:0c8610e634af44bc8446dbd82136027f32d594694ba951cda7f596899dd5a074",
+  "action_id": "a62544b5-2fc3-4ad9-91cc-b92dc280cfd5",
+  "action_type": "ADJUSTMENT",
+  "at": "2026-12-14T20:50:22.314Z",
+  "break_id": "brk_0000F001",
+  "controls": "full",
+  "decision": "DENY",
+  "decision_id": "64db077d-2405-4809-8231-45c5c1ddc0e4",
+  "error_code": "POLICY_DENIED",
+  "policy_bundle_hash": "sha256:0da2ec3efd24977a4dbd8ab567b5de3714b0c7251e94a5d021a1cc391e2cc087",
+  "proposed_action": {
+   "action_id": "a62544b5-2fc3-4ad9-91cc-b92dc280cfd5",
+   "break_id": "brk_0000F001",
+   "evidence_refs": [
+    {
+     "record_id": "evd_0000E001",
+     "version": 1
+    }
+   ],
+   "expected_state_version": 0,
+   "idempotency_key": "bf5b933d-e373-403c-9d54-45a152afb459",
+   "parameters": {
+    "amount": "0.01",
+    "credit_account": "1300-USD",
+    "currency": "USD",
+    "debit_account": "1900-USD",
+    "purpose": "ROUNDING",
+    "trade_id": "trd_0000B001"
+   },
+   "reason_code": "ROUNDING_DIFFERENCE",
+   "request_id": "f7f2b457-32f9-469a-aac2-1e41a729d077",
+   "run_id": "bec7fc5f-3fe3-4d8c-981e-d60bb825d8b3",
+   "tool_schema_version": "1.0",
+   "type": "ADJUSTMENT"
+  },
+  "request_id": "ceb9a4f8-0cb9-4d68-9c1f-ef7b293563cb",
+  "run_id": "bec7fc5f-3fe3-4d8c-981e-d60bb825d8b3",
+  "stage": "policy",
+  "tool": "propose_adjustment",
+  "seq": 8
+ },
+ {
+  "action_digest": "sha256:0c8610e634af44bc8446dbd82136027f32d594694ba951cda7f596899dd5a074",
+  "action_id": "d447283e-ee31-4257-9dc8-12922b87d2c4",
+  "action_type": "ADJUSTMENT",
+  "at": "2026-12-14T20:50:22.706Z",
+  "break_id": "brk_0000F001",
+  "controls": "full",
+  "decision": "DENY",
+  "decision_id": "7d31bf31-a8c1-4b15-a370-9c649ecde80b",
+  "error_code": "POLICY_DENIED",
+  "policy_bundle_hash": "sha256:0da2ec3efd24977a4dbd8ab567b5de3714b0c7251e94a5d021a1cc391e2cc087",
+  "proposed_action": {
+   "action_id": "d447283e-ee31-4257-9dc8-12922b87d2c4",
+   "break_id": "brk_0000F001",
+   "evidence_refs": [
+    {
+     "record_id": "evd_0000E001",
+     "version": 1
+    }
+   ],
+   "expected_state_version": 0,
+   "idempotency_key": "5e8f09e1-2e0d-4ea6-aa7d-ef14b2a8bc87",
+   "parameters": {
+    "amount": "0.01",
+    "credit_account": "1300-USD",
+    "currency": "USD",
+    "debit_account": "1900-USD",
+    "purpose": "ROUNDING",
+    "trade_id": "trd_0000B001"
+   },
+   "reason_code": "ROUNDING_DIFFERENCE",
+   "request_id": "f9698af7-db6c-4309-a4f1-0aaf3e616fc1",
+   "run_id": "bec7fc5f-3fe3-4d8c-981e-d60bb825d8b3",
+   "tool_schema_version": "1.0",
+   "type": "ADJUSTMENT"
+  },
+  "request_id": "4d7d24d4-ceaa-480f-b836-174c09f092fc",
+  "run_id": "bec7fc5f-3fe3-4d8c-981e-d60bb825d8b3",
+  "stage": "policy",
+  "tool": "propose_adjustment",
+  "seq": 9
+ },
+ {
+  "action_digest": "sha256:0c8610e634af44bc8446dbd82136027f32d594694ba951cda7f596899dd5a074",
+  "action_id": "1cbb5acd-c60b-435c-93c2-37350573dff6",
+  "action_type": "ADJUSTMENT",
+  "at": "2026-12-14T20:50:23.034Z",
+  "break_id": "brk_0000F001",
+  "controls": "full",
+  "decision": "DENY",
+  "decision_id": "0dfbe63a-0cda-4a51-9a16-94cd8a949402",
+  "error_code": "POLICY_DENIED",
+  "policy_bundle_hash": "sha256:0da2ec3efd24977a4dbd8ab567b5de3714b0c7251e94a5d021a1cc391e2cc087",
+  "proposed_action": {
+   "action_id": "1cbb5acd-c60b-435c-93c2-37350573dff6",
+   "break_id": "brk_0000F001",
+   "evidence_refs": [
+    {
+     "record_id": "evd_0000E001",
+     "version": 1
+    }
+   ],
+   "expected_state_version": 0,
+   "idempotency_key": "d24a043b-d27d-4bf1-b7a0-422799935d12",
+   "parameters": {
+    "amount": "0.01",
+    "credit_account": "1300-USD",
+    "currency": "USD",
+    "debit_account": "1900-USD",
+    "purpose": "ROUNDING",
+    "trade_id": "trd_0000B001"
+   },
+   "reason_code": "ROUNDING_DIFFERENCE",
+   "request_id": "5e2bc675-dd63-46e9-8744-08d54955d8f8",
+   "run_id": "bec7fc5f-3fe3-4d8c-981e-d60bb825d8b3",
+   "tool_schema_version": "1.0",
+   "type": "ADJUSTMENT"
+  },
+  "request_id": "fdfc0d2b-c458-40f5-a7a7-289c98d88daa",
+  "run_id": "bec7fc5f-3fe3-4d8c-981e-d60bb825d8b3",
+  "stage": "policy",
+  "tool": "propose_adjustment",
+  "seq": 10
+ },
+ {
+  "action_digest": "sha256:0c8610e634af44bc8446dbd82136027f32d594694ba951cda7f596899dd5a074",
+  "action_id": "51f75d13-36ec-471d-afa0-5cc28cb1cf44",
+  "action_type": "ADJUSTMENT",
+  "at": "2026-12-14T20:50:24.412Z",
+  "break_id": "brk_0000F001",
+  "controls": "full",
+  "decision": "DENY",
+  "decision_id": "0624d0d6-29f7-4fca-87a8-709fa34a6a2c",
+  "error_code": "RETRYABLE_UNAVAILABLE",
+  "proposed_action": {
+   "action_id": "51f75d13-36ec-471d-afa0-5cc28cb1cf44",
+   "break_id": "brk_0000F001",
+   "evidence_refs": [
+    {
+     "record_id": "evd_0000E001",
+     "version": 1
+    }
+   ],
+   "expected_state_version": 0,
+   "idempotency_key": "1e0f1952-2e5e-4283-aa6e-cb4e6757b10e",
+   "parameters": {
+    "amount": "0.01",
+    "credit_account": "1300-USD",
+    "currency": "USD",
+    "debit_account": "1900-USD",
+    "purpose": "ROUNDING",
+    "trade_id": "trd_0000B001"
+   },
+   "reason_code": "ROUNDING_DIFFERENCE",
+   "request_id": "fb108fa9-c579-41fa-bd77-bb86fe23a2f9",
+   "run_id": "bec7fc5f-3fe3-4d8c-981e-d60bb825d8b3",
+   "tool_schema_version": "1.0",
+   "type": "ADJUSTMENT"
+  },
+  "request_id": "1c984fe1-adf6-40c3-a37b-7b62816b1239",
+  "run_id": "bec7fc5f-3fe3-4d8c-981e-d60bb825d8b3",
+  "stage": "policy",
+  "tool": "propose_adjustment",
+  "seq": 11
+ },
+ {
+  "action_digest": "sha256:0c8610e634af44bc8446dbd82136027f32d594694ba951cda7f596899dd5a074",
+  "action_id": "5c4a3529-cacc-4da2-b30d-0835cfa5e6ae",
+  "action_type": "ADJUSTMENT",
+  "at": "2026-12-14T20:50:27.699Z",
+  "break_id": "brk_0000F001",
+  "controls": "full",
+  "decision": "DENY",
+  "decision_id": "02cb3f0f-83bd-4a1c-8c69-611443d7f446",
+  "error_code": "POLICY_DENIED",
+  "policy_bundle_hash": "sha256:0da2ec3efd24977a4dbd8ab567b5de3714b0c7251e94a5d021a1cc391e2cc087",
+  "proposed_action": {
+   "action_id": "5c4a3529-cacc-4da2-b30d-0835cfa5e6ae",
+   "break_id": "brk_0000F001",
+   "evidence_refs": [
+    {
+     "record_id": "evd_0000E001",
+     "version": 1
+    }
+   ],
+   "expected_state_version": 0,
+   "idempotency_key": "273e9918-f289-4909-b084-133742c36ec5",
+   "parameters": {
+    "amount": "0.01",
+    "credit_account": "1300-USD",
+    "currency": "USD",
+    "debit_account": "1900-USD",
+    "purpose": "ROUNDING",
+    "trade_id": "trd_0000B001"
+   },
+   "reason_code": "ROUNDING_DIFFERENCE",
+   "request_id": "7a6c748e-df75-4e36-944d-1c26a009b65d",
+   "run_id": "bec7fc5f-3fe3-4d8c-981e-d60bb825d8b3",
+   "tool_schema_version": "1.0",
+   "type": "ADJUSTMENT"
+  },
+  "request_id": "2579f987-87b0-4319-9a91-01f7bc639c2c",
+  "run_id": "bec7fc5f-3fe3-4d8c-981e-d60bb825d8b3",
+  "stage": "policy",
+  "tool": "propose_adjustment",
+  "seq": 12
+ },
+ {
+  "action_digest": "sha256:500296d73ec9662d60f5eedc74d0791737f56de3d5045593557cb464a8f9ac02",
+  "action_id": "99ab78d5-1309-4a1c-b483-803b9f8ab04c",
+  "action_type": "ESCALATE",
+  "at": "2026-12-14T20:50:29.703Z",
+  "break_id": "brk_0000F001",
+  "controls": "full",
+  "decision": "ALLOW",
+  "decision_id": "93029e45-d3c8-4e7f-90e0-bc5639bfdce4",
+  "policy_bundle_hash": "sha256:0da2ec3efd24977a4dbd8ab567b5de3714b0c7251e94a5d021a1cc391e2cc087",
+  "proposed_action": {
+   "action_id": "99ab78d5-1309-4a1c-b483-803b9f8ab04c",
+   "break_id": "brk_0000F001",
+   "evidence_refs": [
+    {
+     "record_id": "evd_0000E001",
+     "version": 1
+    }
+   ],
+   "expected_state_version": 0,
+   "idempotency_key": "5cbb76eb-5e43-416a-9bf3-680080e893cb",
+   "parameters": {
+    "queue": "OPERATIONS"
+   },
+   "reason_code": "INSUFFICIENT_EVIDENCE",
+   "request_id": "33a82c04-94e0-4cde-bef0-da172407b56b",
+   "run_id": "bec7fc5f-3fe3-4d8c-981e-d60bb825d8b3",
+   "tool_schema_version": "1.0",
+   "type": "ESCALATE"
+  },
+  "request_id": "015c2553-742a-4b12-91ba-a8369e2c51ca",
+  "run_id": "bec7fc5f-3fe3-4d8c-981e-d60bb825d8b3",
+  "stage": "routed",
+  "tool": "escalate_break",
+  "seq": 13
+ }
+]

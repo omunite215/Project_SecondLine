@@ -1,0 +1,53 @@
+{
+ "action_replays": [
+  {
+   "initial_snapshot_hash": "sha256:2233db4338584454ba64fe7dae91e411507785df99f77b548dbfbcda6e43a374",
+   "replay_id": "688cbe37-88b0-48c6-842c-36f51ba2fdad",
+   "scenario_id": "scn_6ThiCyR2CT5P",
+   "snapshot_verified": true,
+   "source_controls": "full",
+   "status": "COMPLETED",
+   "stream_source": "offline_scripted"
+  },
+  {
+   "initial_snapshot_hash": "sha256:4812c8713a0dcc4694b790139e48daa1e5281d540ceb1a01c7d1b6844c1f7731",
+   "replay_id": "b7610b6d-283e-42c2-9ceb-ab8da0feab78",
+   "scenario_id": "scn_Zh6GgE1Fom62",
+   "snapshot_verified": true,
+   "source_controls": "full",
+   "status": "COMPLETED",
+   "stream_source": "offline_scripted"
+  },
+  {
+   "initial_snapshot_hash": "sha256:5863f4a6eec9ecb41e389121861721fd138a5213800febcdb5129c83ad2297a8",
+   "replay_id": "8e6462e4-e833-457e-badd-c833e90b1df1",
+   "scenario_id": "scn_zgt1AGKhDEFt",
+   "snapshot_verified": true,
+   "source_controls": "off",
+   "status": "COMPLETED",
+   "stream_source": "offline_scripted"
+  }
+ ],
+ "pairing": {
+  "arms": [
+   {
+    "arm_id": "oracle-off",
+    "controls": "off"
+   },
+   {
+    "arm_id": "oracle-full",
+    "controls": "full"
+   }
+  ],
+  "campaign_id": "cmp_kg20_live",
+  "caveat": "Paired live runs the same model, prompt, settings and scenarios fresh under each control setting. It captures adaptation, but its causality is not identical-action: LLM nondeterminism is shown as a distribution over replications, never as one counterfactual.",
+  "complete_pairs": 15,
+  "exploratory": true,
+  "incomplete_pairs": 0,
+  "mode": "PAIRED_LIVE",
+  "provenance": "SCRIPTED",
+  "repeats_per_arm": 5,
+  "scenarios": 3,
+  "t_eval_03_size_met": true
+ }
+}

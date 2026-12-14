@@ -1,0 +1,7 @@
+{
+ "ok": false,
+ "reason": "BAD_SIGNATURE",
+ "index": 1,
+ "receipts": 13,
+ "claim": "Tamper-evident up to the last externally anchored checkpoint (ADR-018). No checkpoint was checked, so receipts dropped from the end of the chain, or a privileged rewrite that rehashes the whole suffix, are not detectable by this check."
+}

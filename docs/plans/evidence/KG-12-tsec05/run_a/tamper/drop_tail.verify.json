@@ -1,0 +1,15 @@
+{
+ "ok": true,
+ "verified": "checkpointed",
+ "checkpointed_receipts": 10,
+ "anchored": true,
+ "limitations": [
+  "decision_log_tail_unbound"
+ ],
+ "signatures": "verified",
+ "denials": "cross_checked",
+ "decision_entries": 13,
+ "receipts": 10,
+ "head_receipt_hash": "sha256:ff29bbf743191d06f8d2eb3dad7c84a5eb674512e362658f7c9670e5466aa2bc",
+ "claim": "Tamper-evident up to the last checkpoint (10 receipts): an edit, removal, reorder or dropped tail before it is detected, unless the attacker also holds the signing key. Every checkpoint is byte-identical to the anchor file the ledger wrote at commit time. That rules out a later re-signing by a key holder only if those anchor files were committed to git before the attacker could change them (ADR-018 A4); this tool can't check when they were committed. Every gateway DENY in the supplied export (13 entries, seq 1..13) that should have a receipt has one with the same action digest, and every DENY receipt has a logged DENY there (ADR-018 Addendum A). A JSONL export carries no paging cursor, so a DENY cut from its tail is not detectable by this check."
+}

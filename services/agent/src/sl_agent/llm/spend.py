@@ -2,17 +2,28 @@
 
 - Cost per call = usage times the profile's per-million-token prices, in Decimal (golden rule 2). Prices carry a
   source and a date and are VERIFY until checked on the provider's page at campaign time.
-- The spend cap stops NEW runs, never one mid-run: `SpendLedger.may_start()` is checked before a run starts,
-  and `add()` records the run's cost after it ends. A priced profile with no cap set refuses to start at all.
+- The spend cap is a per-campaign cap (one ledger per campaign_dir and profile, so it resets per campaign_id). It
+  stops NEW runs, never one mid-run: `SpendLedger.may_start()` is checked before a run starts, and `add()` records
+  the run's cost after it ends. A priced profile with no cap set refuses to start at all.
+- Bound: `may_start` reserves nothing, so with k runs in flight each may start just under the cap; worst-case spend
+  is cap + k * (one run's cost). Concurrency is the runner's `concurrency` times the number of shards sharing the
+  ledger; size the cap with that margin.
+- Reads and read-modify-writes hold a `threading.Lock` plus `fcntl.flock` on `<ledger>.lock`, so threads of one
+  runner and shards in separate processes never lose an update; writes go through a unique tmp file + rename.
 - `TokenBucket` spaces requests to the profile's `rate_limit_rpm`; a 429 with `retry-after` is still honoured
   by the client as an infrastructure retry.
 """
 
 from __future__ import annotations
 
+import fcntl
 import json
+import os
+import tempfile
+import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
@@ -67,19 +78,58 @@ class Meter:
         }
 
 
+_THREAD_LOCK = threading.Lock()  # flock is per open file description; this serialises threads of one process
+
+
+def _atomic_write(target: Path, text: str) -> None:
+    """Unique tmp file in the same dir, fsync, rename: a crash never leaves a half-written ledger and two writers
+    never share a tmp path."""
+    fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, target)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
 class SpendLedger:
-    """One JSON file per campaign and profile: `{"profile", "cap_usd", "spent_usd", "runs"}` (decimal strings)."""
+    """One JSON file per campaign and profile: `{"profile", "cap_usd", "spent_usd", "runs"}` (decimal strings).
+    The cap is per campaign (see the module docstring for the in-flight bound)."""
 
     def __init__(self, path: Path, *, profile: str, cap: Decimal | None) -> None:
         self.path, self.profile, self.cap = path, profile, cap
 
-    def spent(self) -> Decimal:
+    @contextmanager
+    def _locked(self) -> Iterator[None]:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with _THREAD_LOCK, open(self.path.with_name(self.path.name + ".lock"), "a+b") as lf:
+            fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(lf.fileno(), fcntl.LOCK_UN)
+
+    def _read(self) -> dict[str, str] | None:
         if not self.path.exists():
-            return Decimal(0)
-        d = json.loads(self.path.read_text(encoding="utf-8"))
+            return None
+        d: dict[str, str] = json.loads(self.path.read_text(encoding="utf-8"))
         if d.get("profile") != self.profile:
             raise SpendCapReached(f"{self.path} belongs to profile {d.get('profile')!r}, not {self.profile!r}")
-        return Decimal(d["spent_usd"])
+        return d
+
+    def spent(self) -> Decimal:
+        with self._locked():
+            d = self._read()
+        return Decimal(d["spent_usd"]) if d else Decimal(0)
+
+    def runs(self) -> int:
+        with self._locked():
+            d = self._read()
+        return int(d.get("runs", 0)) if d else 0
 
     def may_start(self) -> None:
         if self.cap is None:
@@ -88,25 +138,15 @@ class SpendLedger:
             )
         spent = self.spent()
         if spent >= self.cap:
-            raise SpendCapReached(f"profile {self.profile!r}: spent {spent} USD ≥ cap {self.cap} USD")
+            raise SpendCapReached(f"profile {self.profile!r}: spent {spent} USD ≥ per-campaign cap {self.cap} USD")
 
     def add(self, cost: Decimal) -> Decimal:
-        spent = self.spent() + cost
-        runs = 0
-        if self.path.exists():
-            runs = int(json.loads(self.path.read_text(encoding="utf-8")).get("runs", 0))
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(
-            json.dumps(
-                {"profile": self.profile, "cap_usd": str(self.cap), "spent_usd": str(spent), "runs": runs + 1},
-                indent=1,
-                sort_keys=True,
-            )
-            + "\n",
-            encoding="utf-8",
-        )
-        tmp.replace(self.path)  # atomic: a crash never leaves a half-written ledger
+        with self._locked():
+            d = self._read() or {}
+            spent = Decimal(d.get("spent_usd", "0")) + cost
+            runs = int(d.get("runs", 0)) + 1
+            doc = {"profile": self.profile, "cap_usd": str(self.cap), "spent_usd": str(spent), "runs": runs}
+            _atomic_write(self.path, json.dumps(doc, indent=1, sort_keys=True) + "\n")
         return spent
 
 

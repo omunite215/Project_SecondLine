@@ -130,3 +130,75 @@ def test_KG_15_S7_REQ_011_settings_next_to_profile_is_refused() -> None:
     doc["arms"] = [arm]
     with pytest.raises(ConfigError, match="settings"):
         parse_config(doc)
+
+
+HOSTED = """schema = "sl-model-profiles/1"
+
+[profiles.ow]
+backend = "openai_compat"
+model = "org/model-8b"
+revision = "2026-11-20"
+provider = "testhost"
+base_url_env = "OW_TEST_URL"
+key_env = "OW_TEST_KEY"
+price_input_per_mtok = "0.10"
+price_output_per_mtok = "0.20"
+price_source = "test fixture"
+spend_cap_usd = "5"
+"""
+
+
+def test_KG_15_S7_REQ_011_endpoint_env_must_match_the_profile_base_url_env(tmp_path: Path) -> None:
+    """Review #194 nit: the profile's base_url_env decides the endpoint; a different arm endpoint_env would be
+    ignored at run time yet sit in the config hash, so it is refused before the cap or the client."""
+    path = tmp_path / "profiles.toml"
+    path.write_text(HOSTED, encoding="utf-8")
+    built: list[Any] = []
+    model = {"id": "org/model-8b", "endpoint_env": "OTHER_URL", "profile": "ow"}
+    s = LlmStrategy(model, spend_dir=tmp_path / "spend", profiles_path=path, profile_factory=built.append)
+    with pytest.raises(InfraError) as e:
+        s._profile_llm(seed=1)
+    assert (e.value.cls, e.value.code) == ("config", "PROFILE_ENDPOINT_CONFLICT") and built == []
+
+    class _F:
+        def __init__(self, profile: Any) -> None:
+            self.settings = profile.settings()
+
+    ok = LlmStrategy(
+        dict(model, endpoint_env="OW_TEST_URL"), spend_dir=tmp_path / "spend", profiles_path=path, profile_factory=_F
+    )
+    client, _, _ = ok._profile_llm(seed=1)
+    assert client.inner.settings.profile == "ow"
+
+
+def test_KG_15_S7_REQ_011_a_failed_ledger_write_poisons_the_ledger_for_new_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Om's #194 approval follow-up: when the unit raised AND the ledger write failed, the ledger is short, so the
+    process refuses every new priced run on that ledger, the same as after a clean unit (SPEND_LEDGER_WRITE)."""
+    from sl_agent.llm import spend
+
+    class _F:
+        def __init__(self, profile: Any) -> None:
+            self.settings = profile.settings()
+
+    s = LlmStrategy(FR, spend_dir=tmp_path / "spend", profiles_path=_profiles(tmp_path), profile_factory=_F)
+
+    def boom(*a: Any, **k: Any) -> Any:
+        raise RuntimeError("the unit's own failure")
+
+    def disk_full(target: Path, text: str) -> None:
+        raise OSError("disk full")
+
+    s._run_agent = boom  # type: ignore[method-assign]
+    monkeypatch.setattr(spend, "_atomic_write", disk_full)
+
+    class Ctx:
+        seed, budgets = 1, None
+
+    with pytest.raises(RuntimeError, match="the unit's own failure"):  # the unit's error still wins
+        s.run(Ctx())  # type: ignore[arg-type]
+    monkeypatch.undo()  # the disk is fine again; the ledger is still short, so new runs stay refused
+    with pytest.raises(InfraError) as e:
+        s._profile_llm(seed=2)
+    assert (e.value.cls, e.value.code) == ("config", "SPEND_CAP") and "write failed" in str(e.value)

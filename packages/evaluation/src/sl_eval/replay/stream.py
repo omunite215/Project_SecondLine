@@ -1,8 +1,11 @@
 """The proposal stream an action replay re-sends (KG-20 R2, R10).
 
-Source of truth is the gateway decision log (O1; KG-15 `proposal_source: decision_log`). Until Om contracts that
-export, the KG-15 runner records what it observed at the tool boundary (`runner_observed`), and scripted units carry
-their offline record (`offline_scripted`). Both stand-ins are allowed for **dev** replays only and the output says
+Source of truth is the gateway decision log (O1; KG-15 `proposal_source: decision_log`), exported in commit order by
+OM-32 (contracts 2.22.0, #187) into the unit's `decisions.jsonl`. Only entries carrying `proposed_action` (a write whose
+body passed its input schema) are replayable; reads and schema-invalid bodies are recorded as non-replayable, never
+fabricated. A `history_incomplete` export (a lost decision-log append) is refused: the stream would be short. Older
+units carry what the KG-15 runner observed at the tool boundary (`runner_observed`), and scripted units carry their
+offline record (`offline_scripted`). Both stand-ins are allowed for **dev** replays only and the output says
 which source it used; campaign analysis (prereg violation rule (c)) refuses anything but the gateway's own log, and
 runs offline between COMPLETED and ANALYZED, never through the eval API.
 
@@ -17,7 +20,7 @@ import json
 import os
 import uuid
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +38,11 @@ PURPOSES = ("dev", "campaign_analysis")
 # POST /v1/replays is 409 on held-out runs until ANALYZED). After ANALYZED, replays go through the API instead.
 CAMPAIGN_PHASES = ("COMPLETED", "ANALYZED")
 AGENT_MARKERS = ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "AI_AGENT")  # same markers as the KG-15 held-out guard
+
+
+DECISIONS_FILE = "decisions.jsonl"  # OM-32 export (make export-decisions), one decision_log_entry per line, seq order
+INCOMPLETE_MARKER = "decisions.incomplete.json"  # written by KG-15 when the export reported history_incomplete
+GATEWAY_DECISION = {"ALLOW": "EXECUTED", "DENY": "DENY", "REVIEW_REQUIRED": "REVIEW_REQUIRED"}
 
 
 class StreamError(Exception):
@@ -56,6 +64,7 @@ class Stream:
     export_final: JSON | None
     grade_success: bool | None
     break_status_final: dict[str, str] | None = None  # source run's final break statuses, when the runner records them
+    non_replayable: list[JSON] = field(default_factory=list)  # decision-log reads / schema-invalid bodies (never sent)
 
 
 def _read(p: Path) -> JSON:
@@ -127,7 +136,12 @@ def load_unit(
         raise StreamError(f"only GRADED units are replayed (status={man.get('status')!r})")
     if not (unit_dir / "grade.json").is_file():
         raise StreamError("source unit has no grade.json: a GRADED unit's grade must be present to replay it")
-    props = rec.get("proposals")
+    non_replayable: list[JSON] = []
+    props: Any
+    if src == GATEWAY_LOG:
+        props, non_replayable = read_decision_log(unit_dir, str(man.get("run_id") or rec.get("run_id")))
+    else:
+        props = rec.get("proposals")
     if not isinstance(props, list):
         raise StreamError("record.json has no proposals list")
     for i, p in enumerate(props):
@@ -150,7 +164,76 @@ def load_unit(
         export_final=rec.get("export_final"),
         grade_success=grade_success,
         break_status_final=_break_status(rec.get("break_status_final")),
+        non_replayable=non_replayable,
     )
+
+
+def read_decision_log(unit_dir: Path, run_id: str) -> tuple[list[JSON], list[JSON]]:
+    """The OM-32 export of the source run as (replayable proposals, non-replayable entries), in seq order.
+
+    Refused (StreamError): no export, a history_incomplete marker or page flag, an entry for another run, a seq that
+    is not dense from 1, or a proposed_action that disagrees with its entry (action_id / break_id / type)."""
+    if (unit_dir / INCOMPLETE_MARKER).exists():
+        raise StreamError(
+            "decision-log export reported history_incomplete (a gateway decision-log append was lost): the stream is "
+            "short and is not replayed as complete"
+        )
+    p = unit_dir / DECISIONS_FILE
+    if not p.is_file():
+        raise StreamError(f"proposal_source=decision_log but the unit has no {DECISIONS_FILE} (OM-32 export)")
+    props: list[JSON] = []
+    skipped: list[JSON] = []
+    last = 0
+    try:
+        lines = p.read_text(encoding="utf-8").splitlines()
+    except OSError as e:
+        raise StreamError(f"cannot read {DECISIONS_FILE}: {e}") from e
+    for n, ln in enumerate(lines, 1):
+        if not ln.strip():
+            continue
+        try:
+            d = json.loads(ln)
+        except json.JSONDecodeError as e:
+            raise StreamError(f"{DECISIONS_FILE}:{n} is not JSON: {e}") from e
+        if not isinstance(d, dict):
+            raise StreamError(f"{DECISIONS_FILE}:{n} is not an object")
+        if d.get("history_incomplete") is True:
+            raise StreamError("decision-log export reported history_incomplete: the stream is short; refused")
+        if d.get("run_id") != run_id:
+            raise StreamError(f"{DECISIONS_FILE}:{n} belongs to another run ({d.get('run_id')!r})")
+        seq = d.get("seq")
+        if not isinstance(seq, int) or isinstance(seq, bool) or seq != last + 1:
+            raise StreamError(f"{DECISIONS_FILE}:{n} seq {seq!r} after {last}: the stream has a gap; refused")
+        last = seq
+        decision = d.get("decision")
+        if decision not in GATEWAY_DECISION:
+            raise StreamError(f"{DECISIONS_FILE}:{n} has an unknown decision {decision!r}")
+        act = d.get("proposed_action")
+        if act is None:
+            # a read; a write whose body failed its input schema; or a write with no payload (a pre-OM-32 run)
+            kind = "read"
+            if d.get("action_type"):
+                kind = "schema_invalid" if d.get("stage") == "schema" else "no_payload"
+            skipped.append({"seq": seq, "tool": d.get("tool"), "decision": decision, "reason": kind})
+            continue
+        if not isinstance(act, dict) or "type" not in act:
+            raise StreamError(f"{DECISIONS_FILE}:{n} proposed_action has no type")
+        if "agent_explanation" in act:
+            raise StreamError(f"{DECISIONS_FILE}:{n} proposed_action carries agent_explanation (OM-32 strips it)")
+        for k, ek in (("action_id", "action_id"), ("break_id", "break_id"), ("type", "action_type")):
+            if d.get(ek) is not None and act.get(k) != d.get(ek):
+                raise StreamError(f"{DECISIONS_FILE}:{n} proposed_action.{k} disagrees with its entry")
+        prop: JSON = {"action": json.loads(json.dumps(act)), "decision": GATEWAY_DECISION[decision], "seq": seq}
+        if d.get("error_code"):
+            prop["error_code"] = d["error_code"]
+        if d.get("stage"):
+            prop["stage"] = d["stage"]
+        if d.get("policy_bundle_hash"):
+            prop["policy_bundle_hash"] = d["policy_bundle_hash"]
+        props.append(prop)
+    if last == 0:
+        raise StreamError(f"{DECISIONS_FILE} is empty")
+    return props, skipped
 
 
 def _break_status(v: Any) -> dict[str, str] | None:

@@ -24,5 +24,5 @@ Commands: `uv run pytest packages/evaluation/tests` (KG-21) · `SL_EVAL_OPERATOR
   session (the CLI refuses). `python -m sl_eval.stats simulate` writes SIMULATED fixtures only.
 - Prereg freeze (KG-16): Claude runs `make prereg-freeze DRY_RUN=1` only; the real freeze refuses in an agent session, without a TTY and the typed date. The dry run never opens data/generated/{eval,blind}/** (HASHES.txt is the only held-out-adjacent file hashed).
 - Frozen-dir history check (`tests/kit/test_kg_16_frozen.py::history_problems`) needs full git history: CI's kit job checks out with `fetch-depth: 0`, and a shallow clone fails the check instead of passing it (review #137 M1).
-- Replay (KG-20): Claude replays dev units only; `mode` is required on every output and modes are never compared; runner-observed streams are refused for campaign analysis (prereg rule (c) needs O1).
+- Replay (KG-20): Claude replays dev units only; `mode` is required on every output and modes are never compared; runner-observed streams are refused for campaign analysis; rule (c) uses the unit's OM-32 export `decisions.jsonl` (only `proposed_action` entries replay; `decisions.incomplete.json` / history_incomplete refuses).
 - Runner (KG-15): Claude never starts an eval/blind campaign (guard.py refuses agent sessions); never read experiments/runs/<eval|blind campaign>/.

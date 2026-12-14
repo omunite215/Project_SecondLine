@@ -32,8 +32,13 @@ def make_llm(
     *,
     env: Mapping[str, str] | None = None,
     digest_fetch: Callable[[str, str], str] = served_digest,
+    seed: int | None = None,
 ) -> LlmClient:
+    """`seed`: the runner's per-unit seed (review #194 (3)); it overrides the profile's seed for openai_compat only
+    (Anthropic takes none). The profile's sha256 is unchanged: the seed is a run input, recorded in the manifest."""
     settings = resolved_settings(profile, digest_fetch=digest_fetch)
+    if seed is not None and profile.backend == "openai_compat":
+        settings = dataclasses.replace(settings, seed=seed)
     env = os.environ if env is None else env
     if profile.backend == "anthropic":
         return AnthropicLlm(

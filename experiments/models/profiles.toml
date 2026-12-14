@@ -76,5 +76,5 @@ timeout_s = 600.0
 price_input_per_mtok = "4.00"
 price_output_per_mtok = "20.00"
 price_source = "Anthropic list price for claude-opus-5-5 (claude-api skill table cached 2026-11-03). VERIFY on the pricing page at campaign time."
-spend_cap_usd = ""  # UNSET on purpose: frontier runs refuse to start until Kunal sets the cap here (S7)
+spend_cap_usd = ""  # per-campaign cap (resets per campaign_id), UNSET on purpose: frontier runs refuse until Kunal sets it (S7)
 rate_limit_rpm = 50  # VERIFY against the account's rate-limit tier

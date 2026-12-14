@@ -122,8 +122,8 @@ def test_KG_15_frontier_spend_is_recorded_even_when_the_run_raises(tmp_path: Pat
 
     orig = s._profile_llm
 
-    def capture() -> Any:
-        client, ledger, meter = orig()
+    def capture(*a: Any, **k: Any) -> Any:
+        client, ledger, meter = orig(*a, **k)
         s._last_meter = meter  # type: ignore[attr-defined]
         return client, ledger, meter
 
@@ -153,7 +153,7 @@ def test_KG_15_frontier_profile_outage_is_failed_infra(tmp_path: Path, monkeypat
     arm["model"] = dict(arm["model"], profile="fr")
     seen: list[str] = []
 
-    def fake_profile_llm(self: LlmStrategy) -> Any:
+    def fake_profile_llm(self: LlmStrategy, name: Any = None, **k: Any) -> Any:
         seen.append(str(self.model["profile"]))
         return FakeLlm([]), None, None  # every call: ModelUnavailable
 

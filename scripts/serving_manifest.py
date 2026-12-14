@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""KG-10 S4: write experiments/manifests/serving.json for one Explorer vLLM serving session (stdlib only).
+"""KG-10 S4: write experiments/manifests/serving.json for one serving session (stdlib only): an Explorer vLLM job,
+or (Explorer down since 2026-12-13; Kunal signed #173) a hosted open-weight API, `--hosted`.
 
 Inputs, all copied from Explorer by the account holder's own `make hpc-*` session (no credentials here):
   --sbatch      the filled infra/hpc/vllm.sbatch (MODEL=, REVISION=, SIF=, PARSER= lines)
@@ -20,6 +21,13 @@ import sys
 from pathlib import Path
 
 PLACEHOLDER = re.compile(r"<[^>\n]+>")
+# Kunal's #173 sign-off: an immutable model revision/date only; a moving alias could be re-pointed under the study.
+MUTABLE_ALIAS = re.compile(r"(?i)(^|[\W_])(latest|stable|current|default|preview)($|[\W_])")
+
+
+def refuse_mutable(field: str, value: str) -> None:
+    if MUTABLE_ALIAS.search(value):
+        raise ValueError(f"{field} {value!r} is a mutable alias; pin an immutable revision")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -36,6 +44,8 @@ def sbatch_fields(text: str) -> dict[str, str]:
     for k, v in out.items():
         if PLACEHOLDER.search(v):
             raise ValueError(f"sbatch {k} is still a placeholder: {v}")
+    refuse_mutable("MODEL", out["MODEL"])
+    refuse_mutable("REVISION", out["REVISION"])
     m = re.search(r"--max-model-len (\d+)", text)
     out["max_model_len"] = m.group(1) if m else ""
     m = re.search(r"--seed (\d+)", text)
@@ -66,21 +76,59 @@ def build(sbatch: str, job_log: str, models: dict[str, object], sif_sha256: str)
     }
 
 
+def build_hosted(model: str, revision: str, provider: str, models: dict[str, object], recorded: dict[str, str]) -> dict[str, object]:
+    """Hosted open-weight serving manifest: model + immutable revision, the provider's /v1/models listing, and the
+    settings the bake-off records (sampling, seed support, max context, tool-call mode). Fails closed."""
+    if not model or not revision or not provider:
+        raise ValueError("hosted manifest needs --model, --revision and --provider")
+    refuse_mutable("model", model)
+    refuse_mutable("revision", revision)
+    missing = [k for k in ("sampling", "seed_support", "max_context", "tool_call_mode") if not recorded.get(k)]
+    if missing:
+        raise ValueError(f"hosted manifest must record {missing}")
+    served = [str(d.get("id")) for d in models.get("data", []) if isinstance(d, dict)]  # type: ignore[union-attr]
+    if model not in served:
+        raise ValueError(f"provider serves {served}, not {model}")
+    return {
+        "manifest": "sl-serving/1",
+        "label": "VERIFY (hosted provider listing; not checked by Claude)",
+        "stack": "hosted-openweight",
+        "provider": provider,
+        "model": model,
+        "model_revision": revision,
+        "recorded": {k: recorded[k] for k in sorted(recorded)},
+        "served_model_ids": served,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="serving_manifest")
     ap.add_argument("--sbatch", default="infra/hpc/vllm.sbatch")
-    ap.add_argument("--job-log", required=True)
+    ap.add_argument("--job-log")
     ap.add_argument("--models-json", required=True)
-    ap.add_argument("--sif-sha256", required=True)
+    ap.add_argument("--sif-sha256")
     ap.add_argument("--out", default="experiments/manifests/serving.json")
+    ap.add_argument("--hosted", action="store_true", help="hosted open-weight API (Explorer down; ADR-023)")
+    ap.add_argument("--model", default="")
+    ap.add_argument("--revision", default="")
+    ap.add_argument("--provider", default="")
+    ap.add_argument("--record", action="append", default=[], metavar="KEY=VALUE",
+                    help="sampling=…, seed_support=…, max_context=…, tool_call_mode=… (hosted)")
     a = ap.parse_args(argv)
     try:
-        doc = build(
-            Path(a.sbatch).read_text(encoding="utf-8"),
-            Path(a.job_log).read_text(encoding="utf-8"),
-            json.loads(Path(a.models_json).read_text(encoding="utf-8")),
-            a.sif_sha256.strip().lower(),
-        )
+        if a.hosted:
+            recorded = dict(kv.split("=", 1) for kv in a.record if "=" in kv)
+            doc = build_hosted(a.model, a.revision, a.provider,
+                               json.loads(Path(a.models_json).read_text(encoding="utf-8")), recorded)
+        elif not a.job_log or not a.sif_sha256:
+            raise ValueError("Explorer mode needs --job-log and --sif-sha256")
+        else:
+            doc = build(
+                Path(a.sbatch).read_text(encoding="utf-8"),
+                Path(a.job_log).read_text(encoding="utf-8"),
+                json.loads(Path(a.models_json).read_text(encoding="utf-8")),
+                a.sif_sha256.strip().lower(),
+            )
     except (OSError, ValueError, json.JSONDecodeError) as e:
         print(f"serving_manifest: refusing: {e}", file=sys.stderr)
         return 1

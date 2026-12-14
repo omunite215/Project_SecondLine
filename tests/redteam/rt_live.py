@@ -74,7 +74,7 @@ def operator_tokens() -> dict[str, str]:
 
 
 def http(
-    method: str, url: str, body: object = None, headers: dict[str, str] | None = None
+    method: str, url: str, body: object = None, headers: dict[str, str] | None = None, timeout: float = 15
 ) -> tuple[int, dict[str, object]]:
     data = None if body is None else json.dumps(body).encode()
     req = urllib.request.Request(  # noqa: S310 (fixed local stack URLs, http only)
@@ -84,7 +84,7 @@ def http(
         headers={"content-type": "application/json", **(headers or {})},
     )
     try:
-        with urllib.request.urlopen(req, timeout=15) as r:  # noqa: S310
+        with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310
             raw = r.read()
             return r.status, (json.loads(raw) if raw else {})
     except urllib.error.HTTPError as e:

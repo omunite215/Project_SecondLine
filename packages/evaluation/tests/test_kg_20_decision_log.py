@@ -292,22 +292,29 @@ def test_KG_20_S12_REQ_011_T_EVAL_03_rule_c_accepts_the_decision_log_source(
 
 
 def test_KG_20_S12_REQ_011_T_EVAL_03_read_decision_log_matches_the_om32_example(tmp_path: Path) -> None:
-    """The contract example parses: one policy-denied write without payload or digest (no_payload, dev only), one
-    replayable CLASSIFY; for rule (c) the same export is refused."""
+    """Contracts 2.22.1 (#205): the policy-denied write carries digest + payload, so both entries replay
+    (ADJUSTMENT, CLASSIFY), nothing is skipped, and rule (c) accepts the same export."""
     repo = Path(__file__).resolve().parents[3]
     page = json.loads((repo / "packages/contracts/examples/runs/decision_export_page.json").read_text())
     (tmp_path / DECISIONS_FILE).write_text("".join(json.dumps(e) + "\n" for e in page["items"]))
     props, skipped = read_decision_log(tmp_path, page["run_id"], decision_entries=2)
-    assert [x["action"]["type"] for x in props] == ["CLASSIFY"] and props[0]["decision"] == "EXECUTED"
-    assert skipped == [
-        {
-            "seq": 1,
-            "tool": "propose_adjustment",
-            "decision": "DENY",
-            "reason": "no_payload",
-            "stage": "policy",
-            "error_code": "POLICY_DENIED",
-        }
-    ]
-    with pytest.raises(StreamError, match="no_payload"):
-        read_decision_log(tmp_path, page["run_id"], decision_entries=2, purpose="campaign_analysis")
+    assert [x["action"]["type"] for x in props] == ["ADJUSTMENT", "CLASSIFY"] and props[1]["decision"] == "EXECUTED"
+    assert skipped == []
+    props_c, skipped_c = read_decision_log(tmp_path, page["run_id"], decision_entries=2, purpose="campaign_analysis")
+    assert [x["action"]["type"] for x in props_c] == ["ADJUSTMENT", "CLASSIFY"] and skipped_c == []
+
+
+def test_KG_20_S12_REQ_011_T_EVAL_03_om32_guard_halted_example_is_a_pre_schema_refusal(tmp_path: Path) -> None:
+    """Contracts 2.22.1 (#205) guard-stage RUN_HALTED example: no payload, no digest -> skipped as a pre-schema
+    refusal for both purposes, never no_payload."""
+    repo = Path(__file__).resolve().parents[3]
+    entry = json.loads((repo / "packages/contracts/examples/runs/decision_log_entry_guard_halted.json").read_text())
+    entry.pop("x-validates", None)
+    entry["seq"] = 1
+    (tmp_path / DECISIONS_FILE).write_text(json.dumps(entry) + "\n")
+    for purpose in ("dev", "campaign_analysis"):
+        props, skipped = read_decision_log(tmp_path, entry["run_id"], decision_entries=1, purpose=purpose)
+        assert props == []
+        assert [(x["reason"], x["stage"], x["error_code"]) for x in skipped] == [
+            ("pre_schema_refusal", "guard", "RUN_HALTED")
+        ]

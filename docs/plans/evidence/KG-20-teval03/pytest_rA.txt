@@ -1,0 +1,38 @@
+.                                                                        [100%]
+==================================== PASSES ====================================
+___ test_KG_20_S12_REQ_011_T_EVAL_03_live_both_modes_on_three_dev_scenarios ____
+----------------------------- Captured stdout call -----------------------------
+[cmp_kg20_live 1of1] 0/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 1/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 2/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 3/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 4/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 5/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 6/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 7/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 8/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 9/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 10/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 11/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 12/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 13/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 14/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 15/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 16/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 17/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 18/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 19/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 20/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 21/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 22/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 23/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 24/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 25/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 26/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 27/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 28/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 29/30 units done; failed_infra=0 failed_error=0 not_graded=0
+[cmp_kg20_live 1of1] 30/30 units done; failed_infra=0 failed_error=0 not_graded=0
+=========================== short test summary info ============================
+PASSED packages/evaluation/tests/test_kg_20_live.py::test_KG_20_S12_REQ_011_T_EVAL_03_live_both_modes_on_three_dev_scenarios
+1 passed in 111.54s (0:01:51)

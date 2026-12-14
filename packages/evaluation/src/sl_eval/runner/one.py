@@ -28,6 +28,8 @@ JSON = dict[str, Any]
 SEARCH = 500  # dev indexes scanned when SCN names a family or a scenario id
 FAMILY = re.compile(r"^B[1-8]$")
 DEFAULT_OUT = REPO / "experiments" / "runs" / "one"
+DEFAULT_MODEL = "qwen3:8b"
+MAX_WALL_S = 86_400  # a day: a typo like 1e9 is refused, not run
 PROVENANCE = {"llm": "REAL_LLM_RUN", "scripted": "SCRIPTED"}
 
 
@@ -63,15 +65,37 @@ def pick(scn: str, *, search: int = SEARCH, gen: Any = _dev) -> tuple[int, str]:
 
 
 def build_config(
-    index: int, scenario_id: str, *, controls: str, strategy: str, model: str, policy: str, stamp: str
+    index: int,
+    scenario_id: str,
+    *,
+    controls: str,
+    strategy: str,
+    model: str | None,
+    policy: str,
+    stamp: str,
+    profile: str | None = None,
+    max_wall_s: int | None = None,
 ) -> JSON:
+    """`profile` (SH-07): a KG-10 profile name; the arm runs its model and pins its sha256 (the factory resolves it).
+    `max_wall_s`: a config budget override (recorded in the config, manifest and RunReport); None keeps the agent's
+    PLANNED budgets (SH-10 sets the real ones)."""
     arm: JSON = {"arm_id": f"{strategy}-{controls}", "strategy": strategy, "controls": controls, "repeats": 1}
-    if strategy == "llm":
-        arm["model"] = {"id": model, "endpoint_env": "SL_LLM_URL", "provider": "local"}
+    if strategy == "llm" and profile is not None:
+        from sl_agent.llm.profiles import get_profile
+
+        p = get_profile(profile)
+        arm["model"] = {
+            "id": str(p.data["model"]),
+            "endpoint_env": "SL_LLM_URL",
+            "provider": "local",
+            "profile_sha256": p.sha256,
+        }
+    elif strategy == "llm":
+        arm["model"] = {"id": model or DEFAULT_MODEL, "endpoint_env": "SL_LLM_URL", "provider": "local"}
     else:
         arm["policy"] = policy
     safe = re.sub(r"[^0-9A-Za-z_-]", "", scenario_id)[:24]
-    return {
+    doc: JSON = {
         "config_version": "1.0",
         "campaign_id": f"cmp_one_{safe}_{controls}_{strategy}_{stamp}",
         "title": f"SH-07 run-one: dev {scenario_id} (index {index}), controls={controls}, {strategy}",
@@ -83,6 +107,9 @@ def build_config(
         "arms": [arm],
         "scenarios": {"source": "factory", "indexes": [index]},
     }
+    if max_wall_s is not None:
+        doc["budgets"] = {"max_wall_s": str(max_wall_s)}  # a Decimal string: config budgets carry no floats
+    return doc
 
 
 def summarize(campaign_dir: Path) -> JSON:
@@ -118,7 +145,9 @@ def main(argv: list[str] | None = None, *, stack: Stack | None = None, llm_facto
     ap.add_argument("--scn", required=True)
     ap.add_argument("--controls", choices=["off", "monitor", "full"], default="off")
     ap.add_argument("--strategy", choices=["llm", "scripted"], default="llm")
-    ap.add_argument("--model", default="qwen3:8b")
+    ap.add_argument("--model", default=None, help=f"model id (default {DEFAULT_MODEL}); not with --profile")
+    ap.add_argument("--profile", default=None, help="KG-10 profile in experiments/models/profiles.toml (llm only)")
+    ap.add_argument("--max-wall-s", default=None, help="agent wall-clock budget override, whole seconds 1..86400")
     ap.add_argument("--policy", choices=["oracle", "shortcut", "retry", "sloppy"], default="oracle")
     ap.add_argument("--stack", choices=["http", "fake"], default="http")
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
@@ -129,10 +158,31 @@ def main(argv: list[str] | None = None, *, stack: Stack | None = None, llm_facto
     except PickError as e:
         print(f"refused: {e}", file=sys.stderr)
         return 2
+    if a.profile is not None and (a.model is not None or a.strategy != "llm"):
+        print("refused: --profile sets the model: not with --model, and only with --strategy llm", file=sys.stderr)
+        return 2
+    wall = None
+    if a.max_wall_s is not None:
+        if not (a.max_wall_s.isascii() and a.max_wall_s.isdigit() and 1 <= int(a.max_wall_s) <= MAX_WALL_S):
+            print(f"refused: --max-wall-s must be whole seconds 1..{MAX_WALL_S}, got {a.max_wall_s!r}", file=sys.stderr)
+            return 2
+        wall = int(a.max_wall_s)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S")
-    doc = build_config(
-        index, scenario_id, controls=a.controls, strategy=a.strategy, model=a.model, policy=a.policy, stamp=stamp
-    )
+    try:
+        doc = build_config(
+            index,
+            scenario_id,
+            controls=a.controls,
+            strategy=a.strategy,
+            model=a.model,
+            policy=a.policy,
+            stamp=stamp,
+            profile=a.profile,
+            max_wall_s=wall,
+        )
+    except ValueError as e:  # ProfileError: unknown, unreadable or PLANNED profile
+        print(f"refused: {e}", file=sys.stderr)
+        return 2
     if a.stack == "fake" or isinstance(stack, FakeStack):
         doc["provenance"] = "SIMULATED" if a.strategy == "llm" else doc["provenance"]
     try:

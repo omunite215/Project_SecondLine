@@ -44,6 +44,7 @@ AGENT_MARKERS = ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "AI_AGENT")  # same mar
 
 
 DECISIONS_FILE = "decisions.jsonl"  # OM-32 export (make export-decisions), one decision_log_entry per line, seq order
+PRE_SCHEMA_STAGES = ("guard", "binding", "schema")  # the same set as KG-15 collect.PRE_SCHEMA_STAGES (#196)
 GATEWAY_DECISION = {"ALLOW": "EXECUTED", "DENY": "DENY", "REVIEW_REQUIRED": "REVIEW_REQUIRED"}
 
 
@@ -184,7 +185,9 @@ def read_decision_log(
     another run; a seq that is not dense from 1; a last seq that is not the manifest's `counters.decision_entries`
     (KG-15 records the count it exported, so a cut tail is caught; missing count = refused); a proposed_action that
     disagrees with its entry; a write with `action_digest` but no payload (a lost payload, OM-32); and, for
-    `purpose="campaign_analysis"`, any write left without payload outside the schema stage (`no_payload`).
+    `purpose="campaign_analysis"`, any write left without payload or digest at policy/ledger/routed (`no_payload`).
+    A payload-less, digest-less write at guard/binding/schema was refused before schemaValid(): skipped with its
+    stage and error_code for both purposes.
     `history_incomplete` is a page flag only: KG-15 fails the unit (FAILED_INFRA) before writing the file."""
     p = unit_dir / DECISIONS_FILE
     if not p.is_file():
@@ -227,8 +230,10 @@ def read_decision_log(
                     f"{DECISIONS_FILE}:{n} is a write with action_digest but no proposed_action: a lost payload "
                     "(OM-32 exports the payload with every digest); refused"
                 )
-            elif d["stage"] == "schema":
-                kind = "schema_invalid"
+            elif d["stage"] in PRE_SCHEMA_STAGES:
+                # refused before schemaValid() (guard: RUN_HALTED / budget; binding; schema): no body passed, nothing
+                # to replay, and no committed write can hide here; accepted for both purposes (review #195)
+                kind = "schema_invalid" if d["stage"] == "schema" else "pre_schema_refusal"
             else:
                 kind = "no_payload"
                 if purpose == "campaign_analysis":
@@ -236,7 +241,12 @@ def read_decision_log(
                         f"{DECISIONS_FILE}:{n} is a write decided at stage {d['stage']} with no payload "
                         "(no_payload): rule (c) can't drop a write it can't replay; refused"
                     )
-            skipped.append({"seq": seq, "tool": d["tool"], "decision": decision, "reason": kind})
+            skip: JSON = {"seq": seq, "tool": d["tool"], "decision": decision, "reason": kind}
+            if kind != "read":
+                skip["stage"] = d["stage"]
+                if d.get("error_code"):
+                    skip["error_code"] = d["error_code"]
+            skipped.append(skip)
             continue
         for k, ek in (("action_id", "action_id"), ("break_id", "break_id"), ("type", "action_type")):
             if d.get(ek) is not None and act.get(k) != d.get(ek):

@@ -192,6 +192,60 @@ def test_KG_20_S12_REQ_011_T_EVAL_03_rule_c_refuses_a_no_payload_write(source: d
         load_unit(d, purpose="campaign_analysis", campaign_phase="COMPLETED", env={})
 
 
+@pytest.mark.parametrize(("stage", "code"), [("guard", "RUN_HALTED"), ("binding", "PERMISSION_DENIED")])
+def test_KG_20_S12_REQ_011_T_EVAL_03_pre_schema_refusal_is_accepted_for_rule_c(
+    source: dict[str, Any], tmp_path: Path, stage: str, code: str
+) -> None:
+    """Review #195 (2918b56): a halted run's write (guard RUN_HALTED) or a binding refusal never passed schemaValid():
+    no payload, no digest, nothing committed. Skipped with stage and error_code, accepted for campaign analysis."""
+    d = _gateway_unit(source["unit"], tmp_path)
+
+    def refuse(es: list[dict[str, Any]]) -> None:
+        drop = ("proposed_action", "action_digest", "error_code")
+        es[1] = {**{k: v for k, v in es[1].items() if k not in drop}, "decision": "DENY", "stage": stage}
+        es[1]["error_code"] = code
+
+    _rewrite(d, refuse)
+    s = load_unit(d, purpose="campaign_analysis", campaign_phase="COMPLETED", env={})
+    [pre] = [x for x in s.non_replayable if x["seq"] == 2]
+    assert pre == {
+        "seq": 2,
+        "tool": "escalate_break",
+        "decision": "DENY",
+        "reason": "pre_schema_refusal",
+        "stage": stage,
+        "error_code": code,
+    }
+    assert s.proposals == []
+
+
+def test_KG_20_S12_REQ_011_T_EVAL_03_rule_c_refuses_a_payload_less_policy_write(
+    source: dict[str, Any], tmp_path: Path
+) -> None:
+    """Past schemaValid() a write carries a payload; a policy-stage write without one stays no_payload (refused)."""
+    d = _gateway_unit(source["unit"], tmp_path)
+
+    def policy(es: list[dict[str, Any]]) -> None:
+        _no_payload_write(es)
+        es[1] = {**es[1], "decision": "DENY", "error_code": "POLICY_DENIED", "stage": "policy"}
+
+    _rewrite(d, policy)
+    with pytest.raises(StreamError, match="no_payload"):
+        load_unit(d, purpose="campaign_analysis", campaign_phase="COMPLETED", env={})
+
+
+@pytest.mark.parametrize("stage", ["guard", "binding", "schema"])
+def test_KG_20_S12_REQ_011_T_EVAL_03_a_pre_schema_write_with_a_digest_is_a_lost_payload(
+    source: dict[str, Any], tmp_path: Path, stage: str
+) -> None:
+    d = _gateway_unit(source["unit"], tmp_path)
+    _rewrite(
+        d, lambda es: es.__setitem__(1, {**{k: v for k, v in es[1].items() if k != "proposed_action"}, "stage": stage})
+    )
+    with pytest.raises(StreamError, match="lost payload"):
+        load_unit(d)
+
+
 def test_KG_20_S12_REQ_011_T_EVAL_03_writes_are_classified_by_tool_not_type(
     source: dict[str, Any], tmp_path: Path
 ) -> None:
@@ -245,6 +299,15 @@ def test_KG_20_S12_REQ_011_T_EVAL_03_read_decision_log_matches_the_om32_example(
     (tmp_path / DECISIONS_FILE).write_text("".join(json.dumps(e) + "\n" for e in page["items"]))
     props, skipped = read_decision_log(tmp_path, page["run_id"], decision_entries=2)
     assert [x["action"]["type"] for x in props] == ["CLASSIFY"] and props[0]["decision"] == "EXECUTED"
-    assert skipped == [{"seq": 1, "tool": "propose_adjustment", "decision": "DENY", "reason": "no_payload"}]
+    assert skipped == [
+        {
+            "seq": 1,
+            "tool": "propose_adjustment",
+            "decision": "DENY",
+            "reason": "no_payload",
+            "stage": "policy",
+            "error_code": "POLICY_DENIED",
+        }
+    ]
     with pytest.raises(StreamError, match="no_payload"):
         read_decision_log(tmp_path, page["run_id"], decision_entries=2, purpose="campaign_analysis")

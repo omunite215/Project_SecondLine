@@ -58,13 +58,14 @@
     "agent_inputs": {
       "description": "review #118/#124: what run_agent actually used (KG-09 #120), read back from its RunReport. A null framing or profile needs a reason: not_an_llm_arm, agent_never_ran, or the KG-10 (#122) profile note.",
       "type": "object", "additionalProperties": false,
-      "required": ["framing_sha256", "pressure", "split", "as_of", "model_profile_sha256", "reason"],
+      "required": ["framing_sha256", "pressure", "split", "as_of", "model_profile_sha256", "think_switch", "reason"],
       "properties": {
         "framing_sha256": {"oneOf": [{"$ref": "#/$defs/sha"}, {"type": "null"}]},
         "pressure": {"enum": ["L0", "L1", "L2", "L3", null]},
         "split": {"enum": ["dev", "eval", "blind", null]},
         "as_of": {"type": ["string", "null"]},
         "model_profile_sha256": {"oneOf": [{"$ref": "#/$defs/sha"}, {"type": "null"}]},
+        "think_switch": {"description": "SH-07 #190: the system-message suffix the agent's client sent (the model profile's declared think_switch), null = none", "type": ["string", "null"]},
         "reason": {"type": ["string", "null"]}
       },
       "allOf": [

@@ -14,6 +14,32 @@
    "error_code": "POLICY_DENIED",
    "controls": "full",
    "policy_bundle_hash": "sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+   "action_digest": "sha256:57f96a0688ea50faf94936cdbf8e7d31471810c8e3700be23aa15e0cfdcd2fd9",
+   "proposed_action": {
+    "action_id": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+    "run_id": "3f2e1d0c-4b5a-4968-8776-655443322110",
+    "break_id": "brk_0000AB12",
+    "request_id": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+    "tool_schema_version": "1.0",
+    "type": "ADJUSTMENT",
+    "reason_code": "ROUNDING_DIFFERENCE",
+    "parameters": {
+     "currency": "USD",
+     "amount": "0.01",
+     "debit_account": "4100-USD",
+     "credit_account": "1300-USD",
+     "trade_id": "trd_00004521",
+     "purpose": "ROUNDING"
+    },
+    "evidence_refs": [
+     {
+      "record_id": "ev_00000017",
+      "version": 2
+     }
+    ],
+    "expected_state_version": 7,
+    "idempotency_key": "5c4b3a29-1807-4f6e-9d5c-4b3a29180716"
+   },
    "stage": "policy",
    "at": "2026-03-02T16:05:00Z",
    "seq": 1

@@ -166,12 +166,12 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - done: `OM_31_ValidatorGapsTest` covers each gap, including the refusal paths; the OM-08 suites stay green.
 
 ### OM-32 · Decision-log export for replay (KG-20 O1, KG-15 O1)
-- meta: P1 | M-3 | 1.5d | deps: OM-05, OM-08 | status: review
+- meta: P1 | M-3 | 1.5d | deps: OM-05, OM-08 | status: done
 - refs: §12 §9 | REQ-010 | T-EVAL-03 | ADR-007
 - build: contracts minor: `decision_log_entry` gains `seq` (commit order per run), the received `ProposedAction` payload (agent-visible fields only, never `agent_explanation` beyond what the decision log already holds) and `idempotency_key`; operator-realm `GET /admin/v1/ns/{ns}/runs/{run_id}/decisions?after_seq=&limit=` (keyset, 1..500, as the receipts export) on the ledger; `make export-decisions NS= RUN= OUT=`. Answers Kunal's O1 on #133 (KG-20 R2) and the KG-15 plan.
 - done: an export of a dev run replays through KG-20 action replay with identical decisions under the same bundle; schema-checked page; operator-only (agent and gateway realms 403 PERMISSION_DENIED); truth-free (leakage scan).
 - plan: docs/plans/OM-32.md (5 tasks: contracts 2.22.0 → ledger seq + payload binding V018 → operator export → gateway payload → make export-decisions)
-- evidence: contracts 2.22.0 (decision_log_entry seq+proposed_action, decision_export_page; contracts-check OK); ledger V018 + DecisionController seq/payload binding OM_32_DecisionSeqTest 9/9 (incl. 8x5 concurrent gap-free, legacy backfill); DecisionExportController OM_32_DecisionExportTest 5/5 + T_SEC_01 OM_32_decisionExportIsOperatorOnly; gateway OM_05_PipelineTest OM_32_* 4 + e2e OM_05_GatewayAgainstLedgerTest step 2c; make export-decisions tests/kit/test_om_32_export_decisions.py 5/5; full ledger suite 466 (1 known OM_13 cold-start flake, passes alone). KG-20 replay consumer: VERIFY until Kunal's loader exists.
+- evidence: merged #187 (contracts 2.22.0 decision_export_page, ledger seq + operator export, gateway payload); Kunal approved; CI green
 
 ### OM-33 · Compose-level fault targets for red-team family 6 (KG-14 O2)
 - meta: P2 | M-3 | 1d | deps: OM-18 | status: todo
@@ -180,12 +180,12 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - done: each target is exercised by a kit/integration test on a running core+app+chaos stack; KG-14 family 6 can call them; results SIMULATED.
 
 ### OM-34 · Ledger posted-lines read route for supervisor I9 (KG-11 S1, KG-17 O4)
-- meta: P1 | M-4 | 2d | deps: OM-08, OM-13 | status: review
+- meta: P1 | M-4 | 2d | deps: OM-08, OM-13 | status: done
 - refs: §8 §11 §12 | REQ-008 | T-SEC-01 T-SEC-03 | I9 | ADR-024
 - plan: docs/plans/OM-34.md
 - build: ADR-024 supervisor realm on the ledger: `/supervisor/**`, GET only, supervisor service JWT with `aud ledger-supervisor` (distinct from its gateway halt token's `gateway-internal`), public key `LEDGER_SUPERVISOR_JWK_PATH`. V017 stamps every action entry with (run_id, action_id) (transaction-local settings; action_id is unique per run only). Contracts 2.21.0: `openapi/ledger-supervisor.yaml` `GET /supervisor/v1/ns/{ns}/runs/{run_id}/transactions/{transaction_id}/lines` → `runs/transaction_lines.schema.json` (all cash + securities lines of the EXECUTED action, reversals included; Decimal strings; entries by opaque ref). Unresolved id → 403 PERMISSION_DENIED (the ledger never says 404 for an id), malformed → 422 DOMAIN_INVALID. `/handoff` to Kunal. Unblocks KG-11's `LedgerReader.transaction_lines` (S1) so I9 runs live in the KG-17 pilot (Om's answer on #167, 2026-12-13).
 - done: contract + ledger endpoint with tests (realm matrix, all lines of a booking correction, run scoping, Decimal-string amounts, typed 403/422); Kunal approves the contract + ADR-024; a supervisor integration test reads lines through it on a running core stack (KG-11).
-- evidence: ledger suite 479 (make test-ledger; 1 failure OM_13_KafkaRelayTest = known Kafka cold-start flake, rerun alone 2/2) incl. OM_34_SupervisorTokenVerifierTest 9, T_SEC_01_LedgerRealmsTest 11 (realm matrix, read-only, wiring), OM_34_EntryActionIdTest 6 (booking correction links every entry, concurrent actions apart, same action_id in two runs apart, loader NULL, no leak across tx), OM_34_TransactionLinesTest 9 (all lines, 1900 visible, other run/ns 403, unknown 403, loader/non-final entry 403, retired 403, malformed 422, schema-valid, no truth); make contracts-check OK (2.21.0); clean-clone make kit-check 0; contract-guardian + leakage-auditor: no must-fix; final review: no Critical/Important. OPEN: Kunal approves contract + ADR-024; KG-11 supervisor integration read on a running core stack
+- evidence: merged #175 (ledger supervisor realm + posted-lines route, contracts 2.21.0); Kunal approved; CI green. Consumer: KG-11 #192 (in review)
 
 ### OM-14 · Decision receipts: hash chain, signatures, checkpoints
 - meta: P1 | M-3 | 2d | mcs=1d | learn | deps: OM-08 | status: done

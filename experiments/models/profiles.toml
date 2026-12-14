@@ -76,5 +76,29 @@ timeout_s = 600.0
 price_input_per_mtok = "4.00"
 price_output_per_mtok = "20.00"
 price_source = "Anthropic list price for claude-opus-5-5 (claude-api skill table cached 2026-11-03). VERIFY on the pricing page at campaign time."
-spend_cap_usd = ""  # UNSET on purpose: frontier runs refuse to start until Kunal sets the cap here (S7)
+spend_cap_usd = ""  # per-campaign cap (resets per campaign_id), UNSET on purpose: frontier runs refuse until Kunal sets it (S7)
 rate_limit_rpm = 50  # VERIFY against the account's rate-limit tier
+
+[profiles.hosted-openweight]
+# Open-weight campaign arm on a hosted OpenAI-compatible API while Explorer is DOWN (since 2026-12-13, no ETA).
+# Kunal signed the serving stack 2026-12-13; PROPOSED until ADR-023 is ☑☑ (docs/plans/KG-10.md): Om's #173 proposal with these conditions:
+# - model = an immutable provider revision/date chosen by the bake-off; moving aliases (latest/stable/…) refuse;
+# - sampling, seed support, max context and tool-call mode recorded at the bake-off (provider docs VERIFY);
+# - endpoint and key come from env names only, set in Kunal's own shell; spend under Kunal's cap;
+# - one confirmatory serving stack is fixed at the KG-16 freeze; any later switch (incl. back to Explorer) is an AMENDMENT.
+backend = "openai_compat"
+use = "open-weight campaign arm (3,000 runs) on a hosted open-weight API (Explorer down); PROPOSED stack until ADR-023 is ☑☑ (Kunal ☑ 2026-12-13)"
+status = "PLANNED"
+provider = ""  # PLANNED: chosen with the model at the bake-off (ADR-023)
+model = ""  # PLANNED: hosted open-weight candidates per docs/plans/KG-10.md (bake-off picks)
+revision = ""  # immutable provider model revision/date; required once model is set
+base_url_env = "SL_HOSTED_OPENWEIGHT_BASE_URL"
+key_env = "SL_HOSTED_OPENWEIGHT_API_KEY"
+temperature = 0.0
+top_p = 1.0
+seed = 0  # recorded; VERIFY the provider honours it (some ignore seed)
+max_tokens = 1024
+timeout_s = 300.0
+context_len = 16384
+reasoning = "off"
+spend_cap_usd = ""  # UNSET on purpose: hosted runs refuse to start until Kunal sets the cap here (S7)

@@ -47,6 +47,9 @@ class FakeStack:
     def cleanup(self) -> None:
         self.cleaned += 1
 
+    def ledger_operator_headers(self) -> dict[str, str]:
+        return dict(self._ledger_op)
+
 
 Route = Resp | list[Resp] | Callable[[dict[str, Any]], Resp]
 

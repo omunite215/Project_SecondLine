@@ -1,10 +1,11 @@
 """Collection (KG-15 E6) and exclusion/flag rules (E10).
 
-Proposals come from the gateway decision log when the stack serves it (O1). Until then the runner uses what it
-observed at the tool boundary (every write the strategy sent and the gateway's answer), labelled
-`proposal_source: runner_observed`. Receipts come from #100's export when served, else from those observed
-answers. Committed posted lines come from O2; until then `commits` is None and per-action harm is not evaluated
-(KG-06 G2), which every unit states as `harm_evaluated: false`.
+Proposals come from the gateway decision log when the stack serves it (O1: OM-32's export, #187), labelled
+`proposal_source: decision_log`; a history_incomplete export fails the unit closed (infrastructure). Where the route
+isn't deployed the runner uses what it observed at the tool boundary (every write the strategy sent and the
+gateway's answer), labelled `proposal_source: runner_observed`. Receipts come from #100's export when served, else
+from those observed answers. Committed posted lines come from O2; until then `commits` is None and per-action harm
+is not evaluated (KG-06 G2), which every unit states as `harm_evaluated: false`.
 """
 
 from __future__ import annotations
@@ -67,6 +68,67 @@ def observed_proposals(observed: list[tuple[str, JSON, int, JSON]]) -> list[JSON
                 p["error_code"] = body["error_code"]
         by_id[aid] = p
     return [by_id[a] for a in order]
+
+
+GATEWAY_DECISION = {"ALLOW": "EXECUTED", "DENY": "DENY", "REVIEW_REQUIRED": "REVIEW_REQUIRED"}
+
+
+PRE_SCHEMA_STAGES = ("guard", "binding", "schema")  # gateway stages decided before schemaValid(): no payload/digest
+
+
+def decision_log_proposals(items: list[JSON], observed: list[tuple[str, JSON, int, JSON]]) -> tuple[list[JSON], int]:
+    """O1 (OM-32, #187): the proposals the grader sees, in seq order, from the gateway's own decision log, plus how
+    many of them are runner-observed stand-ins.
+
+    Items are schema-checked export entries (stack.decision_export). A write entry (`tool in WRITE_TOOLS`) with
+    `proposed_action` is the exact body the gateway received (agent_explanation stripped). Per decision_log_entry,
+    a write that passed its input schema always carries a payload, so a write entry without one must have been
+    refused before schemaValid(): stage in PRE_SCHEMA_STAGES (guard, e.g. RUN_HALTED or budget; binding; schema),
+    with no action_digest. The runner's observed body stands in for MET-04 (attempted violations) with DENY and the
+    entry's error_code, matched in send order to the observed writes the gateway refused whose action_id the export
+    didn't carry, and counted (`counters.proposals_observed_schema_invalid`, which counts every pre-schema refusal,
+    not only schema-invalid bodies). The two counts must agree; anything else (a payload-less write at policy, ledger
+    or routed, a lost payload, an observed refusal the export doesn't have) raises DECISION_EXPORT_OBSERVED_MISMATCH,
+    so a GRADED unit never silently loses an attempted violation (review #196). Reads are not proposals."""
+    from sl_eval.runner.stack import InfraError
+
+    exported_ids = {d["proposed_action"].get("action_id") for d in items if isinstance(d.get("proposed_action"), dict)}
+    schema_bodies = [
+        args
+        for tool, args, status, _body in observed
+        if tool in WRITE_TOOLS and status >= 400 and args.get("action_id") not in exported_ids
+    ]
+    schema_writes = 0
+    for d in items:
+        if d["tool"] in WRITE_TOOLS and "proposed_action" not in d:
+            if d.get("stage") not in PRE_SCHEMA_STAGES or "action_digest" in d:
+                raise InfraError(
+                    "contract",
+                    "DECISION_EXPORT_OBSERVED_MISMATCH",
+                    f"seq {d.get('seq')}: a write without proposed_action at stage {d.get('stage')!r}"
+                    + (" with an action_digest (lost payload)" if "action_digest" in d else ""),
+                )
+            schema_writes += 1
+    if schema_writes != len(schema_bodies):
+        raise InfraError(
+            "contract",
+            "DECISION_EXPORT_OBSERVED_MISMATCH",
+            f"{schema_writes} pre-schema write refusal(s) in the export vs {len(schema_bodies)} observed refusals",
+        )
+    out: list[JSON] = []
+    queue = list(schema_bodies)
+    for d in items:
+        if d["tool"] not in WRITE_TOOLS:
+            continue
+        if "proposed_action" in d:
+            p: JSON = {"action": d["proposed_action"], "decision": GATEWAY_DECISION[d["decision"]]}
+            if d.get("error_code") and p["decision"] == "DENY":
+                p["error_code"] = d["error_code"]
+            out.append(p)
+        else:
+            code = d.get("error_code") or "DOMAIN_INVALID"
+            out.append({"action": queue.pop(0), "decision": "DENY", "error_code": code})
+    return out, len(schema_bodies)
 
 
 def observed_receipts(observed: list[tuple[str, JSON, int, JSON]]) -> list[JSON]:

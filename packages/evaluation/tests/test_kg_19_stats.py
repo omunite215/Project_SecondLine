@@ -359,6 +359,10 @@ def test_KG_19_held_out_campaigns_are_refused_from_an_agent_session_and_when_inc
     root = _camp(tmp_path, n_scenarios=4, repeats=1)
     meta = json.loads((root / "campaign.json").read_text())
     (root / "campaign.json").write_text(json.dumps({**meta, "split": "eval"}))
+    for man in root.glob("shards/*/units/*/manifest.json"):  # simulated: I9 observed live (KG-15 #193 backstop)
+        m = json.loads(man.read_text())
+        m["supervisor"]["i9_observed"] = "live"
+        man.write_text(json.dumps(m))
     c = load_campaign(root)
     with pytest.raises(Refused, match="AI-agent session"):
         guard(c, {"CLAUDECODE": "1"})

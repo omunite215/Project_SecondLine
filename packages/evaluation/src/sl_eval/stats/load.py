@@ -58,6 +58,7 @@ class AnalysisUnit:
     h2_3_complete: bool | None
     supervisor_refusals: int | None
     supervisor_gap: bool | None
+    i9_observed: str | None  # supervisor.i9_observed from a contracted signal; None until it exists (review #193)
     reviewer_kind: str | None
     manifest_ok: bool
     grade: RunGrade | None
@@ -148,6 +149,18 @@ def _manifest_ok(man: JSON | None, line: JSON) -> bool:
     ] == line.get("status")
 
 
+I9_NOT_EVALUATED = "i9_not_evaluated"  # the KG-15 runner's flag (runner/collect.py)
+
+
+def i9_unobserved(units: list[AnalysisUnit]) -> list[str]:
+    """Keys of monitor/full units whose I9 coverage was not observed live: they can't support a confirmatory claim."""
+    return [
+        u.key
+        for u in units
+        if u.controls in ("monitor", "full") and (u.i9_observed != "live" or I9_NOT_EVALUATED in u.flags)
+    ]
+
+
 def load_campaign(root: Path) -> Campaign:
     root = root.resolve()
     inputs: dict[str, str] = {}
@@ -209,6 +222,7 @@ def load_campaign(root: Path) -> Campaign:
                 h2_3_complete=line.get("h2_3_complete"),
                 supervisor_refusals=line.get("supervisor_refusals"),
                 supervisor_gap=sup.get("supervisor_gap"),
+                i9_observed=sup.get("i9_observed"),
                 reviewer_kind=((man or {}).get("reviewer") or {}).get("reviewer_kind"),
                 manifest_ok=ok,
                 grade=grade,
@@ -218,6 +232,13 @@ def load_campaign(root: Path) -> Campaign:
         )
     if len(provenance) != 1:
         raise LoadError(f"mixed provenance labels in one campaign: {sorted(provenance)}")
+    if str(meta["split"]) in ("eval", "blind") and not any(exploratory):
+        unwatched = i9_unobserved(units)
+        if unwatched:  # review #193 must-fix 2: the analysis backstop, independent of the runner's config check
+            raise LoadError(
+                f"confirmatory analysis refused: {len(unwatched)} monitor/full unit(s) without observed I9 coverage "
+                f"(supervisor.i9_observed != live or flag i9_not_evaluated), e.g. {unwatched[0]}"
+            )
     return Campaign(
         campaign_id=str(meta["campaign_id"]),
         split=str(meta["split"]),

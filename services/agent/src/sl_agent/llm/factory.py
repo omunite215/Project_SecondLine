@@ -45,4 +45,11 @@ def make_llm(
             settings, key_env=str(profile.data["key_env"]), rate_limit_rpm=profile.data.get("rate_limit_rpm"), env=env
         )
     key_env = profile.data.get("key_env")
+    if profile.hosted:
+        url_env = str(profile.data["base_url_env"])
+        if not env.get(url_env):
+            raise ProfileError(f"profile {profile.name!r}: set {url_env} (the hosted endpoint) in your own shell")
+        if not env.get(str(key_env)):
+            raise ProfileError(f"profile {profile.name!r}: set {key_env} in your own shell (never in a file)")
+        settings = dataclasses.replace(settings, base_url=str(env[url_env]))
     return OpenAICompatLlm(settings, api_key=env.get(str(key_env)) if key_env else None)

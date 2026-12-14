@@ -152,6 +152,11 @@ class Runner:
         except InfraError as e:
             raise CampaignAbort(f"{e.code}: {e}") from e
         llm_arms = [a for a in self.cfg.arms if a["strategy"] == "llm"]
+        for a in llm_arms:
+            mid = str(a.get("model", {}).get("id", ""))
+            if mid.strip().upper().startswith("PLANNED"):
+                # ADR-023 / review #191: a template placeholder never reaches a provider (hosted or local).
+                raise CampaignAbort(f"PLANNED_MODEL: arm {a['arm_id']} model.id {mid!r} is a placeholder (ADR-023)")
         if llm_arms and self.opts.llm_factory is None:
             for a in llm_arms:
                 if a["model"].get("profile"):

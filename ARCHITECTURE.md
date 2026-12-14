@@ -95,7 +95,7 @@ committed rows are immutable: corrections append reversals.
 | ledger: realms, verifier + one-tx write path, idempotency, approvals, outbox relay, signed receipts, review API | built, in PRs #61 → #102 (stacked; waiting on review) | per-card board evidence; `make test-ledger` |
 | gateway: tokens, pipeline, OPA client, budgets/halts, observability | built, in PRs #61 → #101 | `make test-gateway` |
 | OPA decision bundle + system.authz | built (OM-10, PR #82) | `make test-policy`; `tests/infra/test_om_10_policy_e2e.py` |
-| outbox → Kafka | built (OM-13, PR #99); relay on only when `LEDGER_KAFKA_BOOTSTRAP` is set | `OM_13_*`, `OM_18_BrokerOutageChaosTest` |
+| outbox → Kafka | built (OM-13, PR #99); relay on only when `LEDGER_KAFKA_BOOTSTRAP` is set (`make up` sets it with the events profile, SH-16) | `OM_13_*`, `OM_18_BrokerOutageChaosTest` |
 | chaos matrix | built (OM-18, PR #103); SIMULATED | `make test-chaos` → `docs/chaos-results.md` |
 | load harness | built and measured on Om's laptop (OM-19, PR #106); SIMULATED, Kunal's laptop VERIFY | `make test-load` → `docs/load-results.md` |
 | MCP adapter | built, in PR #80 (OM-06), not on this branch | PR #80 |

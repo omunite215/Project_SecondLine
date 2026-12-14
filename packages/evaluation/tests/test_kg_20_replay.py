@@ -89,7 +89,10 @@ class ControlsFake(FakeStack):
 def source(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     """A real KG-15 dev unit (fake LLM escalates break 0 under `off`), plus a second unit dir whose stream also
     holds a resend of that escalation with fresh keys (a source DENY STATE_CONFLICT), for richer streams."""
-    tmp = tmp_path_factory.mktemp("kg20src")
+    return build_source(tmp_path_factory.mktemp("kg20src"))
+
+
+def build_source(tmp: Path) -> dict[str, Any]:
     cfg = config(scenarios={"source": "factory", "count": 1}, arms=[LLM_ARM], provenance="SIMULATED")
     scn = scenarios(cfg)[0]
     r = runner(cfg, tmp, llm_factory=lambda model, seed: _escalate_llm(scn.bundle))
@@ -672,6 +675,9 @@ def _held_out_gateway_unit(src: Path, tmp: Path, split: str = "eval") -> Path:
     man["scenario"]["split"] = split
     man["campaign"]["split"] = split
     (d / "manifest.json").write_text(json.dumps(man))
+    from test_kg_20_decision_log import write_decisions
+
+    write_decisions(d)
     return d
 
 

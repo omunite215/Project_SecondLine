@@ -119,6 +119,7 @@ def action_replay(
             "controls": stream.controls,
             "stream_source": stream.source,
             "proposals": len(stream.proposals),
+            "non_replayable": len(stream.non_replayable),
         },
         "target": {
             "controls": controls,

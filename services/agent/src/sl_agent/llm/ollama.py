@@ -18,13 +18,21 @@ def api_root(base_url: str) -> str:
     return root[: -len("/v1")] if root.endswith("/v1") else root
 
 
+def _with_tag(name: str | None) -> str | None:
+    """Ollama treats an untagged name as :latest. Only the last path segment carries a tag (not a registry port)."""
+    if not name:
+        return None
+    return name if ":" in name.rsplit("/", 1)[-1] else name + ":latest"
+
+
 def served_digest(model: str, base_url: str, *, http_client: httpx2.Client | None = None) -> str:
     client = http_client or httpx2.Client(timeout=10.0)
     resp = client.get(api_root(base_url) + "/api/tags")
     resp.raise_for_status()
     models: list[dict[str, Any]] = resp.json().get("models", [])
+    want = _with_tag(model)
     for m in models:
-        if model in (m.get("name"), m.get("model")):
+        if want in (_with_tag(m.get("name")), _with_tag(m.get("model"))):
             return str(m["digest"])
     raise DigestMismatch(f"{model!r} is not pulled on {api_root(base_url)} (ollama pull / ollama create first)")
 

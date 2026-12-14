@@ -93,6 +93,38 @@ class Serving(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "job log"):
             mod.build(FILLED, "no node line", ok_models, "a" * 64)
 
+    def test_KG_10_serving_manifest_refuses_mutable_aliases(self):
+        """Kunal's #173 sign-off: immutable model revisions only, in both the Explorer and the hosted manifest."""
+        mod = _manifest_mod()
+        ok_models = {"data": [{"id": "org/model-8b-instruct"}]}
+        latest = FILLED.replace("REVISION=0123456789abcdef0123456789abcdef01234567", "REVISION=latest")
+        with self.assertRaisesRegex(ValueError, "mutable alias"):
+            mod.build(latest, "node=a job=1", ok_models, "a" * 64)
+        rec = {"sampling": "temperature=0,top_p=1", "seed_support": "VERIFY", "max_context": "16384",
+               "tool_call_mode": "json_schema"}
+        doc = mod.build_hosted("org/model-8b-instruct", "2026-11-20", "prov", ok_models, rec)
+        self.assertEqual((doc["stack"], doc["model_revision"]), ("hosted-openweight", "2026-11-20"))
+        self.assertTrue(doc["label"].startswith("VERIFY "))
+        for model, rev in (("org/model:latest", "2026-11-20"), ("org/model-8b-instruct", "stable")):
+            with self.assertRaisesRegex(ValueError, "mutable alias"):
+                mod.build_hosted(model, rev, "prov", {"data": [{"id": model}]}, rec)
+        with self.assertRaisesRegex(ValueError, "must record"):
+            mod.build_hosted("org/model-8b-instruct", "2026-11-20", "prov", ok_models, {"sampling": "x"})
+        with self.assertRaisesRegex(ValueError, "serves"):
+            mod.build_hosted("org/model-8b-instruct", "2026-11-20", "prov", {"data": [{"id": "x"}]}, rec)
+
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class MutableAliases(unittest.TestCase):
+    def test_KG_10_S10_REQ_004_one_mutable_alias_rule_in_manifest_and_profiles(self):
+        """Review #191 nit: serving_manifest.py and the profile loader refuse exactly the same aliases."""
+        pat = re.compile(r'MUTABLE_ALIAS = re\.compile\((r"[^"]+")\)')
+        a = pat.findall((ROOT / "scripts/serving_manifest.py").read_text(encoding="utf-8"))
+        b = pat.findall((ROOT / "services/agent/src/sl_agent/llm/profiles.py").read_text(encoding="utf-8"))
+        self.assertEqual(len(a), 1)
+        self.assertEqual(len(b), 1)
+        self.assertEqual(a, b)

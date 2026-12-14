@@ -236,6 +236,7 @@ class Ctx:
                 attempts=reply.attempts,
                 finish_reason=reply.meta.get("finish_reason"),
                 model_reported=reply.meta.get("model_reported"),  # KG-10 S2: what the provider says it ran
+                think_switch=reply.meta.get("think_switch"),  # SH-07: the soft switch the client added, if any
                 refusal_category=reply.meta.get("refusal_category"),
                 repair=repair,
                 output=parsed.model_dump() if parsed is not None else None,

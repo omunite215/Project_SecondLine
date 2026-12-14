@@ -10,7 +10,9 @@
 
 Links are the chaos profile's Toxiproxy proxies (infra/toxiproxy/toxiproxy.json), routed by infra/compose/chaos.yml.
 Local stack only: the Toxiproxy API must be on loopback (TOXIPROXY_URL, default http://127.0.0.1:8474). Stdlib only.
-Exit 0 = done, 1 = the stack refused or is not up, 2 = bad arguments (nothing was sent).
+Exit 0 = done, 1 = the stack refused or is not up, 2 = bad arguments or the stack is not routed through Toxiproxy
+(nothing was sent). Review #188: before any link command, the consumer container's live env must name its toxiproxy
+listener, so a cut on a plain `make up` stack can never be a silent no-op.
 """
 from __future__ import annotations
 
@@ -31,6 +33,13 @@ PROFILES = ("core", "app", "events", "obs", "ui", "chaos")
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
 LATENCY_TOXIC = "sl_latency"
 MAX_MS = 60_000
+# link -> (consuming service, env var it connects with, the toxiproxy listener that var must name when routed)
+ROUTES = {
+    "ledger-postgres": ("ledger", "SPRING_DATASOURCE_URL", "toxiproxy:15432"),
+    "gateway-redis": ("gateway", "GATEWAY_REDIS_URI", "toxiproxy:16379"),
+    "ledger-kafka": ("ledger", "LEDGER_KAFKA_BOOTSTRAP", "toxiproxy:19092"),
+    "gateway-ledger": ("gateway", "GATEWAY_LEDGER_URL", "toxiproxy:18081"),
+}
 UP_HINT = 'start the stack with make up PROFILES="core app chaos" (add events for ledger-kafka)'
 
 
@@ -108,11 +117,31 @@ def latency(name: str, raw_ms: str) -> str:
     return f"{name} +{ms} ms"
 
 
-def compose(verb: str, name: str) -> str:
-    service(name)
-    cmd = shlex.split(os.environ["_SL_TEST_COMPOSE"]) if os.environ.get("_SL_TEST_COMPOSE") else [
+def compose_cmd() -> list[str]:
+    return shlex.split(os.environ["_SL_TEST_COMPOSE"]) if os.environ.get("_SL_TEST_COMPOSE") else [
         "docker", "compose", "-f", str(ROOT / "infra/compose/docker-compose.yml"),
         "--env-file", os.environ.get("ENV_FILE", str(ROOT / ".env"))] + [a for p in PROFILES for a in ("--profile", p)]
+
+
+def routed(name: str) -> None:
+    """Refuse (exit 2) unless the consumer of `name` was created with the chaos.yml routing: its live env names the
+    toxiproxy listener. A stopped or missing consumer is exit 1. Nothing is sent to toxiproxy before this passes."""
+    svc, var, want = ROUTES[link(name)]
+    try:
+        r = subprocess.run(compose_cmd() + ["exec", "-T", svc, "printenv", var], capture_output=True, text=True,
+                           timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise Refused(f"cannot read {svc}'s environment ({e}); {UP_HINT}") from None
+    if r.returncode != 0 and r.stdout == "" and r.stderr.strip():
+        raise Refused(f"cannot read {svc}'s environment: {r.stderr.strip()[:200]}; {UP_HINT}")
+    if want not in r.stdout:
+        raise Usage(f"REFUSED, not routed through toxiproxy: {svc} {var} does not name {want} "
+                    f"({UP_HINT}, then recreate {svc})")
+
+
+def compose(verb: str, name: str) -> str:
+    service(name)
+    cmd = compose_cmd()
     r = subprocess.run(cmd + [verb, name], capture_output=True, text=True)
     if r.returncode != 0:
         raise Refused(f"docker compose {verb} {name} failed: {r.stderr.strip()[:300]}")
@@ -132,6 +161,7 @@ def main(argv: list[str]) -> int:
             if argv[0] == "latency":
                 millis(argv[2])
             api_base()
+            routed(argv[1])
         print(f"chaos: {COMMANDS[argv[0]][0](*argv[1:])} (SIMULATED fault)")
         return 0
     except Usage as e:

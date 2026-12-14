@@ -80,7 +80,25 @@ class ChaosScript(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.compose_log = self.tmp / "compose.args"
         fake = self.tmp / "fake-compose"
-        fake.write_text(f"#!/bin/sh\necho \"$@\" >> {self.compose_log}\n")
+        # `exec -T <svc> printenv <VAR>` answers from FAKE_ROUTE (routed / direct / down); anything else is logged.
+        fake.write_text(
+            "#!/bin/sh\n"
+            'case "$*" in *printenv*)\n'
+            '  [ "$FAKE_ROUTE" = down ] && { echo "service is not running" >&2; exit 1; }\n'
+            '  for last; do :; done\n'
+            '  case "$FAKE_ROUTE:$last" in\n'
+            '    routed:SPRING_DATASOURCE_URL) echo "jdbc:postgresql://toxiproxy:15432/sl?currentSchema=ledger";;\n'
+            '    routed:LEDGER_KAFKA_BOOTSTRAP) echo "toxiproxy:19092";;\n'
+            '    routed:GATEWAY_REDIS_URI) echo "redis://toxiproxy:16379";;\n'
+            '    routed:GATEWAY_LEDGER_URL) echo "http://toxiproxy:18081";;\n'
+            '    *:SPRING_DATASOURCE_URL) echo "jdbc:postgresql://postgres:5432/sl?currentSchema=ledger";;\n'
+            '    *:GATEWAY_REDIS_URI) echo "redis://redis:6379";;\n'
+            '    *:GATEWAY_LEDGER_URL) echo "http://ledger:8081";;\n'
+            '    *) echo "kafka:29092";;\n'
+            "  esac; exit 0;;\n"
+            "esac\n"
+            f'echo "$@" >> {self.compose_log}\n'
+        )
         fake.chmod(0o755)
         self.fake_compose = str(fake)
 
@@ -88,8 +106,9 @@ class ChaosScript(unittest.TestCase):
         self.srv.shutdown()
         shutil.rmtree(self.tmp)
 
-    def chaos(self, *args, url=None) -> subprocess.CompletedProcess:
-        e = dict(os.environ, TOXIPROXY_URL=url or f"http://127.0.0.1:{self.srv.server_port}", _SL_TEST_COMPOSE=self.fake_compose)
+    def chaos(self, *args, url=None, route="routed") -> subprocess.CompletedProcess:
+        e = dict(os.environ, TOXIPROXY_URL=url or f"http://127.0.0.1:{self.srv.server_port}", _SL_TEST_COMPOSE=self.fake_compose,
+                 FAKE_ROUTE=route)
         return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True, env=e, timeout=30)
 
     def writes(self):
@@ -144,6 +163,23 @@ class ChaosScript(unittest.TestCase):
         for svc in ("toxiproxy", "postgres;id", "grafana", ""):
             self.assertEqual(self.chaos("stop", svc).returncode, 2, svc)
         self.assertFalse(self.compose_log.exists())
+
+    def test_OM_33_unrouted_stack_refuses_every_link_command_before_any_request(self):
+        """Review #188 M1: after a plain `make up` the proxies exist only if toxiproxy runs, and the services talk
+        to postgres/redis/kafka/ledger directly, so a cut would be a no-op that exits 0 and a family-6 case could
+        score HELD on a fault that never happened. Each link command checks the consumer's live env first."""
+        for args in (("cut", "ledger-postgres"), ("restore", "gateway-redis"), ("latency", "gateway-ledger", "2500"),
+                     ("cut", "ledger-kafka")):
+            r = self.chaos(*args, route="direct")
+            self.assertEqual(r.returncode, 2, (args, r.stderr))
+            self.assertIn("REFUSED, not routed through toxiproxy", r.stderr)
+        self.assertEqual(Toxiproxy.calls, [])
+
+    def test_OM_33_a_stopped_consumer_refuses_with_exit_1(self):
+        r = self.chaos("cut", "gateway-ledger", route="down")
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn("gateway", r.stderr)
+        self.assertEqual(Toxiproxy.calls, [])
 
     def test_OM_33_no_toxiproxy_says_how_to_start_it(self):
         self.srv.shutdown()

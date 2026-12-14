@@ -1,0 +1,16 @@
+{
+ "key_list_version": "1.0",
+ "keys": [
+  {
+   "key_id": "sl-receipt-local-v1",
+   "public_key": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "kid": "sl-receipt-local-v1",
+    "x": "BhznKPARqN0TNTepyd4NulKPxU056U5rzXPRJw0wsP4"
+   },
+   "not_before": "2026-12-14T00:23:05Z",
+   "not_after": null
+  }
+ ]
+}

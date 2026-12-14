@@ -26,7 +26,7 @@ JOBS: dict[str, tuple[str, ...]] = {
     # stack builds the Java images and mounts infra configs, so it also runs for everything java does.
     "stack": ("infra/*", "services/ledger/*", "services/gateway/*", "libs/contracts-java/*", "build.gradle.kts",
               "settings.gradle.kts", "gradle.properties", "gradle/*", "gradlew*", ".dockerignore", ".env.example",
-              "Makefile", "scripts/bootstrap_env.py", "tests/infra/*"),
+              "Makefile", "scripts/bootstrap_env.py", "tests/infra/*", "tests/chaos/*", "scripts/chaos.py"),
     # KG-01 (review #14): the Python workspace; moved here from an inline filter in kit-checks.yml.
     "python": ("packages/*", "services/agent/*", "services/supervisor/*", "services/mcp-adapter/*",
                "tests/workspace/*", "tests/redteam/*", "scripts/codegen_py.py", "pyproject.toml", "uv.lock",

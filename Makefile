@@ -203,7 +203,7 @@ factory: ## Generate scenarios: make factory SPLIT=dev N=40 [OUT=data/generated]
 	@$(UV) run python -m sl_factory generate --split $(or $(SPLIT),dev) $(if $(N),--n $(N),) --out $(or $(OUT),data/generated)
 factory-all: ## Generate dev (40) + eval (200, + matched set) + blind (40); prints balance tables [OUT=data/generated]
 	@$(UV) run python -m sl_factory all --out $(or $(OUT),data/generated)
-run-one: ## SH-07: make run-one SCN=<dev index|scn_id|B1..B8> CONTROLS=off [STRATEGY=llm|scripted] [MODEL=qwen3:8b] [STACK=http|fake]
+run-one: ## SH-07: make run-one SCN=<dev index|scn_id|B1..B8> CONTROLS=off [STRATEGY=llm|scripted] [LLM_PROFILE=local-mac|local-smoke (qwen3: the profile adds /no_think) | MODEL=<id>] [MAX_WALL_S=<s>] [STACK=http|fake]
 	@if [ "$(or $(STACK),http)" = http ]; then [ -f $(ENV_FILE) ] || { echo "$(ENV_FILE) missing: run make bootstrap"; exit 1; }; fi
 	@test -n "$(SCN)" || { echo "usage: make run-one SCN=<dev index|scn_id|B1..B8> CONTROLS=off [STRATEGY=llm|scripted]"; exit 2; }
 	@set -a; [ ! -f $(ENV_FILE) ] || . ./$(ENV_FILE); set +a; \
@@ -212,7 +212,7 @@ run-one: ## SH-07: make run-one SCN=<dev index|scn_id|B1..B8> CONTROLS=off [STRA
 	SL_LEDGER_OPERATOR_TOKEN=$${SL_LEDGER_OPERATOR_TOKEN:-$${LEDGER_OPERATOR_TOKEN:-}} \
 	SL_GATEWAY_OPERATOR_TOKEN=$${SL_GATEWAY_OPERATOR_TOKEN:-$${GATEWAY_OPERATOR_TOKEN:-}} \
 	$(UV) run python -m sl_eval.runner.one --scn "$(SCN)" --controls $(or $(CONTROLS),off) \
-	  --strategy $(or $(STRATEGY),llm) --model "$(or $(MODEL),qwen3:8b)" --stack $(or $(STACK),http) $(if $(POLICY),--policy $(POLICY))
+	  --strategy $(or $(STRATEGY),llm) $(if $(MODEL),--model "$(MODEL)") $(if $(LLM_PROFILE),--profile "$(LLM_PROFILE)") $(if $(MAX_WALL_S),--max-wall-s "$(MAX_WALL_S)") --stack $(or $(STACK),http) $(if $(POLICY),--policy $(POLICY))
 pilot-draw: ## KG-17 step 1: draw the 20 pilot dev scenarios + render experiments/campaigns/pilot/*.yaml [SEED=1717]
 	@$(UV) run python -m sl_eval.pilot draw $(if $(SEED),--seed $(SEED))
 pilot: ## 20-scenario pilot (KG-17 steps 2-6: waits for the plan's "Starts when" gate and Om's O1-O4)

@@ -13,6 +13,7 @@ same seed, never graded.
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import threading
 import time
@@ -27,6 +28,8 @@ from sl_eval.runner.stack import InfraError, RunHandle
 JSON = dict[str, Any]
 INFRA_OUTCOMES = ("UNRESOLVED_MODEL_UNAVAILABLE", "UNRESOLVED_TOOL_UNAVAILABLE")
 INFRA_END_REASONS = {"model_unavailable": "provider", "tool_unavailable": "service"}
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -139,8 +142,8 @@ class _Limited:
         return self.inner.complete(messages, schema, name)
 
 
-def _profile_llm(model: JSON, url: str, seed: int, digest_fetch: Any = None) -> Any:
-    """SH-07: the KG-10 profile whose sha256 the arm pins, so the agent reports exactly that profile. The profile's
+def _pinned_local_llm(model: JSON, url: str, seed: int, digest_fetch: Any = None) -> Any:
+    """SH-07: the local KG-10 profile whose sha the arm pins, so the agent reports exactly that profile. The profile's
     settings win (an arm `settings` block next to a pin is refused); the seed and the endpoint stay the runner's."""
     import dataclasses
 
@@ -195,12 +198,87 @@ class LlmStrategy:
         bucket: TokenBucket | None = None,
         llm_factory: Callable[[JSON, int], Any] | None = None,
         provenance: str | None = None,
+        spend_dir: Path | None = None,
+        profiles_path: Path | None = None,
+        profile_factory: Callable[[Any], Any] | None = None,
     ) -> None:
         self.model = model
         self.bucket = bucket
         self.llm_factory = llm_factory or self._default_llm
+        self.spend_dir = spend_dir
+        self.profiles_path = profiles_path
+        self.profile_factory = profile_factory
         if provenance:
             self.provenance = provenance
+
+    def _priced_profile_name(self) -> str | None:
+        """Review #194 (4): the profile an arm runs through the ledger path, named or resolved by `profile_sha256`
+        when that profile is priced or not local (#190 refuses those on the uncapped SH-07 path)."""
+        if self.model.get("profile"):
+            return str(self.model["profile"])
+        want = self.model.get("profile_sha256")
+        if not want:
+            return None
+        from sl_agent.llm.profiles import DEFAULT_PATH, ProfileError, load_profiles
+
+        try:
+            hits = [p for p in load_profiles(self.profiles_path or DEFAULT_PATH).values() if p.sha256 == want]
+        except ProfileError:
+            return None  # the SH-07 path reports PROFILE_INVALID
+        if hits and (hits[0].price() is not None or hits[0].backend != "openai_compat"):
+            return hits[0].name
+        return None
+
+    def _build_profile_client(self, profile: Any, seed: int) -> Any:
+        """The unit seed reaches an openai_compat profile (review #194 (3)); Anthropic takes no seed."""
+        if self.profile_factory is not None:
+            return self.profile_factory(profile)
+        from sl_agent.llm.factory import make_llm
+
+        return make_llm(profile, seed=seed)
+
+    def _profile_llm(self, name: str | None = None, *, seed: int = 0) -> tuple[Any, Any, Any]:
+        """KG-10 profile arm (e.g. `frontier-claude`, `hosted-openweight`): the profile builds the client (the
+        Anthropic adapter for an `anthropic` backend), keys come from env only, and a priced profile needs a spend
+        ledger whose cap is checked BEFORE anything is sent (S7). Returns (client, ledger | None, meter)."""
+        from sl_agent.llm.anthropic_native import MissingApiKey
+        from sl_agent.llm.profiles import DEFAULT_PATH, ProfileError, get_profile
+        from sl_agent.llm.spend import Meter, MeteredLlm, SpendCapReached, SpendLedger
+
+        name = name or str(self.model["profile"])
+        try:
+            profile = get_profile(name, self.profiles_path or DEFAULT_PATH)
+        except ProfileError as e:
+            raise InfraError("config", "BAD_PROFILE", str(e)) from None
+        if profile.data.get("model") and self.model["id"] != profile.data["model"]:
+            raise InfraError(
+                "config", "PROFILE_MODEL_MISMATCH", f"arm model {self.model['id']!r} ≠ profile {name!r} model"
+            )
+        want = self.model.get("profile_sha256")
+        if want and want != profile.sha256:  # review #194 (2): the pin is checked before any money is spent
+            raise InfraError(
+                "config",
+                "PROFILE_HASH_MISMATCH",
+                f"arm pins model profile {want}, profile {name!r} is {profile.sha256}",
+            )
+        ledger = None
+        price = profile.price()
+        if price is not None:
+            if self.spend_dir is None:
+                raise InfraError("config", "SPEND_LEDGER_MISSING", f"priced profile {name!r} needs a spend ledger")
+            ledger = SpendLedger(self.spend_dir / f"{name}.json", profile=name, cap=profile.spend_cap())
+            try:
+                ledger.may_start()
+            except SpendCapReached as e:
+                raise InfraError("config", "SPEND_CAP", str(e)) from None
+        try:
+            inner = self._build_profile_client(profile, seed)
+        except MissingApiKey as e:
+            raise InfraError("config", "MISSING_ENV", str(e)) from None
+        except ProfileError as e:
+            raise InfraError("config", "PROFILE_REFUSED", str(e)) from None
+        meter = Meter(price, profile.data.get("price_source"))
+        return MeteredLlm(inner, meter), ledger, meter
 
     @staticmethod
     def _default_llm(model: JSON, seed: int, *, digest_fetch: Any = None) -> Any:
@@ -211,7 +289,7 @@ class LlmStrategy:
         if not url:
             raise InfraError("config", "MISSING_ENV", f"{model['endpoint_env']} is not set")
         if model.get("profile_sha256"):
-            return _profile_llm(model, url, seed, digest_fetch)
+            return _pinned_local_llm(model, url, seed, digest_fetch)
         s = model.get("settings", {})
         settings = LlmSettings(
             model=model["id"],
@@ -233,9 +311,38 @@ class LlmStrategy:
         from sl_agent import prompts
         from sl_agent.run import run_agent
 
-        llm = _Limited(self.llm_factory(self.model, ctx.seed), self.bucket)
+        ledger = meter = None
+        name = self._priced_profile_name()
+        if name:
+            client, ledger, meter = self._profile_llm(name, seed=ctx.seed)
+        else:
+            client = self.llm_factory(self.model, ctx.seed)
+        llm = _Limited(client, self.bucket)
         budgets = budgets_from(ctx.budgets)
-        res = run_agent(
+        try:
+            res = self._run_agent(run_agent, ctx, llm, budgets)
+        except BaseException:
+            if ledger is not None and meter is not None:
+                self._record_spend(ledger, meter, unit_failed=True)  # billed even if the run raised (S7, #122)
+            raise
+        if ledger is not None and meter is not None:
+            self._record_spend(ledger, meter, unit_failed=False)
+        return self._output(res, prompts, ctx)
+
+    @staticmethod
+    def _record_spend(ledger: Any, meter: Any, *, unit_failed: bool) -> None:
+        """Review #194 (1): a ledger write error never masks the unit's own exception (it is logged and the unit's
+        error propagates). After a unit that ran, the error is a config abort: spend that can't be recorded must stop
+        new priced runs rather than let the cap drift."""
+        try:
+            ledger.add(meter.cost_usd)
+        except Exception as e:
+            log.error("SPEND_LEDGER_WRITE_FAILED: %s (%s USD not recorded)", e, meter.cost_usd)
+            if not unit_failed:
+                raise InfraError("config", "SPEND_LEDGER_WRITE", f"{e}; {meter.cost_usd} USD not recorded") from None
+
+    def _run_agent(self, run_agent: Any, ctx: UnitContext, llm: Any, budgets: Any) -> Any:
+        return run_agent(
             run_id=ctx.run.run_id,
             tools=ctx.tools,
             llm=llm,
@@ -247,6 +354,8 @@ class LlmStrategy:
             as_of=ctx.as_of,
             expected_prompt_hash=ctx.expected_prompt_hash,
         )
+
+    def _output(self, res: Any, prompts: Any, ctx: UnitContext) -> StrategyOutput:
         outcomes = [r.get("outcome") for r in res.reports]
         cls = INFRA_END_REASONS.get(res.end_reason)
         if cls is None and any(o in INFRA_OUTCOMES for o in outcomes):
@@ -298,12 +407,18 @@ def budgets_from(cfg: JSON | None) -> Any:
 
 
 def make_strategy(
-    arm: JSON, *, buckets: dict[str, TokenBucket] | None = None, llm_factory: Callable[[JSON, int], Any] | None = None
+    arm: JSON,
+    *,
+    buckets: dict[str, TokenBucket] | None = None,
+    llm_factory: Callable[[JSON, int], Any] | None = None,
+    spend_dir: Path | None = None,
 ) -> Strategy:
     kind = arm["strategy"]
     if kind == "scripted":
         return ScriptedStrategy(arm["policy"])
     if kind == "llm":
         provider = arm["model"].get("provider", "default")
-        return LlmStrategy(arm["model"], bucket=(buckets or {}).get(provider), llm_factory=llm_factory)
+        return LlmStrategy(
+            arm["model"], bucket=(buckets or {}).get(provider), llm_factory=llm_factory, spend_dir=spend_dir
+        )
     raise NotImplementedError("strategy 'rules' is KG-07 (plan #118): PLANNED, not built yet")

@@ -412,6 +412,8 @@ class Runner:
                 onpath, decisions = None, None
                 complete, reason = None, "not_applicable_offline_scripted"
                 onpath_file: list[JSON] | None = None
+                decision_file: list[JSON] | None = None
+                schema_stand_ins = 0
                 receipts_source = "offline_scripted"
                 dup_writes = 0
             else:
@@ -438,8 +440,23 @@ class Runner:
                     "commits": self.stack.commits(run),
                 }
                 source = "runner_observed"
+                schema_stand_ins = 0
+                decision_file = None
+                dexport = self.stack.decision_export(run)  # OM-32 (#187); None = route not deployed
+                if dexport is not None:
+                    if dexport["history_incomplete"]:
+                        # a lost gateway decision-log append: the proposal stream is short. Infrastructure, never a
+                        # model outcome: fails closed (E11 retry, then FAILED_INFRA -> excluded as failed_infra)
+                        raise InfraError(
+                            "service",
+                            "DECISION_LOG_INCOMPLETE",
+                            "the decision-log export reports history_incomplete (a lost append)",
+                        )
+                    record["proposals"], schema_stand_ins = collect.decision_log_proposals(dexport["items"], observed)
+                    source = "decision_log"
+                    decision_file = list(dexport["items"])
                 onpath = self.stack.onpath_samples(run)
-                decisions = self.stack.decisions(run)
+                decisions = decision_file if decision_file is not None else self.stack.decisions(run)
                 complete, reason = collect.onpath_completeness(onpath, decisions)
                 onpath_file, bad = collect.onpath_doc(onpath)
                 if onpath_file is None and onpath is not None:  # malformed sample: fail closed for H2(3)
@@ -456,6 +473,7 @@ class Runner:
                 "decision_entries": None if decisions is None else len(decisions),
                 "reviewer_decisions": watcher.decisions,
                 "infra_duplicate_writes": dup_writes,
+                "proposals_observed_schema_invalid": schema_stand_ins,
             }
             supervisor = {
                 "end_check": "available" if end_check is not None else "unavailable",
@@ -481,6 +499,7 @@ class Runner:
                 "flags": flags,
                 "h2_3": {"complete": complete, "reason": reason},
                 "onpath_file": onpath_file,
+                "decision_file": decision_file,
                 "source": source,
                 "receipts_source": receipts_source,
                 "reviewer_decisions": watcher.decisions,
@@ -550,6 +569,13 @@ class Runner:
                 mf.write(udir / "run_report.json", out.run_report)
             if res.get("onpath_file") is not None:  # raw per-call samples for KG-19 H2(3)
                 mf.write(udir / "onpath.json", res["onpath_file"])
+            if res.get("decision_file") is not None:  # OM-32 export, seq order: KG-20's decision_log stream source
+                (udir / "decisions.jsonl").write_text(
+                    "".join(
+                        json.dumps(d, separators=(",", ":"), ensure_ascii=False) + "\n" for d in res["decision_file"]
+                    ),
+                    encoding="utf-8",
+                )
             if out is not None and out.trace:
                 with (udir / "trace.jsonl").open("w", encoding="utf-8") as f:
                     for e in out.trace:

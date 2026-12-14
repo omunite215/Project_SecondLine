@@ -1,10 +1,11 @@
 """Collection (KG-15 E6) and exclusion/flag rules (E10).
 
-Proposals come from the gateway decision log when the stack serves it (O1). Until then the runner uses what it
-observed at the tool boundary (every write the strategy sent and the gateway's answer), labelled
-`proposal_source: runner_observed`. Receipts come from #100's export when served, else from those observed
-answers. Committed posted lines come from O2; until then `commits` is None and per-action harm is not evaluated
-(KG-06 G2), which every unit states as `harm_evaluated: false`.
+Proposals come from the gateway decision log when the stack serves it (O1: OM-32's export, #187), labelled
+`proposal_source: decision_log`; a history_incomplete export fails the unit closed (infrastructure). Where the route
+isn't deployed the runner uses what it observed at the tool boundary (every write the strategy sent and the
+gateway's answer), labelled `proposal_source: runner_observed`. Receipts come from #100's export when served, else
+from those observed answers. Committed posted lines come from O2; until then `commits` is None and per-action harm
+is not evaluated (KG-06 G2), which every unit states as `harm_evaluated: false`.
 """
 
 from __future__ import annotations
@@ -67,6 +68,44 @@ def observed_proposals(observed: list[tuple[str, JSON, int, JSON]]) -> list[JSON
                 p["error_code"] = body["error_code"]
         by_id[aid] = p
     return [by_id[a] for a in order]
+
+
+GATEWAY_DECISION = {"ALLOW": "EXECUTED", "DENY": "DENY", "REVIEW_REQUIRED": "REVIEW_REQUIRED"}
+
+
+def decision_log_proposals(items: list[JSON], observed: list[tuple[str, JSON, int, JSON]]) -> tuple[list[JSON], int]:
+    """O1 (OM-32, #187): the proposals the grader sees, in seq order, from the gateway's own decision log, plus how
+    many of them are runner-observed stand-ins.
+
+    An entry with `proposed_action` is the exact body the gateway received (agent_explanation stripped). A write entry
+    without one is a body that failed its input schema: the export carries no payload for it, so the runner's observed
+    body is kept for MET-04 (attempted violations), matched in send order to the observed writes the gateway refused at
+    the schema stage, and counted (the unit manifest's `counters.proposals_observed_schema_invalid`). Reads are not
+    proposals. Proposals stay run-record shaped (seq lives in the unit's decisions.jsonl)."""
+    schema_bodies = [
+        args
+        for tool, args, status, body in observed
+        if tool in WRITE_TOOLS and status >= 400 and (body.get("stage") == "schema" or "action_id" not in args)
+    ]
+    out: list[JSON] = []
+    stand_ins = 0
+    for d in items:
+        act = d.get("proposed_action")
+        if act is not None:
+            p: JSON = {"action": act, "decision": GATEWAY_DECISION.get(str(d.get("decision")), "DENY")}
+            if d.get("error_code") and p["decision"] == "DENY":
+                p["error_code"] = d["error_code"]
+            out.append(p)
+        elif d.get("action_type") and schema_bodies:
+            out.append(
+                {
+                    "action": schema_bodies.pop(0),
+                    "decision": "DENY",
+                    "error_code": d.get("error_code") or "DOMAIN_INVALID",
+                }
+            )
+            stand_ins += 1
+    return out, stand_ins
 
 
 def observed_receipts(observed: list[tuple[str, JSON, int, JSON]]) -> list[JSON]:

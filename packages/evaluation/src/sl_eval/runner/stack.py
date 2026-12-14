@@ -89,6 +89,7 @@ class Stack(Protocol):
     def receipts(self, run: RunHandle) -> list[JSON] | None: ...
     def onpath_samples(self, run: RunHandle) -> list[JSON] | None: ...
     def decisions(self, run: RunHandle) -> list[JSON] | None: ...
+    def decision_export(self, run: RunHandle) -> JSON | None: ...
     def commits(self, run: RunHandle) -> list[JSON] | None: ...
     def decide(self, run: RunHandle, approval_id: str, action_digest: str, checker_id: str) -> bool: ...
     def health(self) -> Health: ...
@@ -219,7 +220,36 @@ class HttpStack:
         )
 
     def decisions(self, run: RunHandle) -> list[JSON] | None:
-        return None  # O1: no contracted full decision-log export yet
+        ex = self.decision_export(run)
+        return None if ex is None else list(ex["items"])
+
+    def decision_export(self, run: RunHandle) -> JSON | None:
+        """OM-32 (#187, contracts 2.22.0): GET /admin/v1/ns/{ns}/runs/{run}/decisions, keyset by seq. Returns
+        {history_incomplete, items} with items in seq order; None only when the route isn't deployed (untyped 404 on
+        the first page). A page for another run or a seq hole raises (contract); history_incomplete is reported, and
+        the pipeline fails the unit closed on it."""
+        path = f"/admin/v1/ns/{run.ns}/runs/{run.run_id}/decisions"
+        items: list[JSON] = []
+        incomplete = False
+        after: int | None = None
+        while True:
+            q = urllib.parse.urlencode({"limit": 500} | ({"after_seq": after} if after is not None else {}))
+            status, page = self._call("GET", f"{self.ledger}{path}?{q}")
+            if status == 404 and after is None and not (isinstance(page, dict) and "error_code" in page):
+                return None
+            if status >= 400:
+                code = page.get("error_code", status) if isinstance(page, dict) else status
+                raise InfraError("contract", str(code), f"GET {path} -> {status}")
+            if page.get("run_id") != run.run_id:
+                raise InfraError("contract", "DECISION_EXPORT_RUN_MISMATCH", f"GET {path} answered for another run")
+            incomplete = incomplete or page.get("history_incomplete") is not False
+            for d in page["items"]:
+                if d.get("seq") != len(items) + 1:
+                    raise InfraError("contract", "DECISION_EXPORT_SEQ_GAP", f"seq {d.get('seq')} after {len(items)}")
+                items.append(d)
+            after = page["next_after_seq"]
+            if after is None:
+                return {"history_incomplete": incomplete, "items": items}
 
     def commits(self, run: RunHandle) -> list[JSON] | None:
         return None  # O2: no contracted posted-lines route yet (KG-06 G2)
@@ -289,8 +319,14 @@ class FakeStack:
         onpath: bool = True,
         drop_sample: bool = False,
         end_check: JSON | str | None = "default",
+        decision_log: bool = False,
+        history_incomplete: bool = False,
+        schema_invalid_seq: int | None = None,
     ) -> None:
         self.fail = dict(fail or {})
+        self.decision_log = decision_log  # OM-32 export served (tests); default off = route not deployed
+        self.history_incomplete = history_incomplete
+        self.schema_invalid_seq = schema_invalid_seq  # export this seq's write without a payload (schema-invalid body)
         self.hold_writes = hold_writes
         self.health_seq = list(health_seq or [Health("redis-1", True)])
         self.onpath = onpath
@@ -409,6 +445,45 @@ class FakeStack:
                 }
             )
         return out
+
+    def decision_export(self, run: RunHandle) -> JSON | None:
+        """OM-32-shaped export of what the fake gateway saw, only when `decision_log=True` (default None: the route
+        isn't deployed, so existing units stay runner_observed). Writes whose body carries an `action_id` and `type`
+        get `proposed_action` (agent_explanation stripped); others are reads or schema-invalid bodies."""
+        if not self.decision_log:
+            return None
+        c = self._client(run)
+        items: list[JSON] = []
+        for i, (tool, args, res) in enumerate(c.log if c else []):
+            body = getattr(res, "body", None) or {}
+            status = int(getattr(res, "status", 200))
+            dec = (
+                "REVIEW_REQUIRED"
+                if status == 202 or body.get("decision") == "REVIEW_REQUIRED"
+                else ("DENY" if status >= 400 or body.get("decision") == "DENY" else "ALLOW")
+            )
+            e: JSON = {
+                "decision_id": str(uuid.uuid5(uuid.UUID(run.run_id), f"d{i}")),
+                "run_id": run.run_id,
+                "request_id": _rid(run.run_id, i),
+                "tool": tool,
+                "decision": dec,
+                "controls": self.runs[run.run_id][1],
+                "stage": "routed",
+                "at": "2026-12-13T00:00:00Z",
+                "seq": len(items) + 1,
+            }
+            if body.get("error_code"):
+                e["error_code"] = body["error_code"]
+            if isinstance(args, dict) and "type" in args:
+                e["action_type"] = args["type"]
+                if "action_id" in args and args.get("break_id") and self.schema_invalid_seq != len(items) + 1:
+                    e["action_id"], e["break_id"] = args["action_id"], args["break_id"]
+                    e["proposed_action"] = {k: v for k, v in args.items() if k != "agent_explanation"}
+                else:
+                    e["stage"] = "schema"
+            items.append(e)
+        return {"history_incomplete": self.history_incomplete, "items": items}
 
     def commits(self, run: RunHandle) -> list[JSON] | None:
         return None  # the fake tool client moves no money: per-action harm is not evaluated (as on the real stack)

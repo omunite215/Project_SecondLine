@@ -261,6 +261,14 @@ class LlmStrategy:
                 "PROFILE_HASH_MISMATCH",
                 f"arm pins model profile {want}, profile {name!r} is {profile.sha256}",
             )
+        base_env = profile.data.get("base_url_env")
+        if base_env and self.model.get("endpoint_env") != base_env:
+            # review #194 nit: the profile decides the endpoint; another endpoint_env would sit unused in the hash
+            raise InfraError(
+                "config",
+                "PROFILE_ENDPOINT_CONFLICT",
+                f"arm endpoint_env {self.model.get('endpoint_env')!r} != profile {name!r} base_url_env {base_env!r}",
+            )
         ledger = None
         price = profile.price()
         if price is not None:
@@ -332,8 +340,8 @@ class LlmStrategy:
     @staticmethod
     def _record_spend(ledger: Any, meter: Any, *, unit_failed: bool) -> None:
         """Review #194 (1): a ledger write error never masks the unit's own exception (it is logged and the unit's
-        error propagates). After a unit that ran, the error is a config abort: spend that can't be recorded must stop
-        new priced runs rather than let the cap drift."""
+        error propagates). After a unit that ran, the error is a config abort. Either way the ledger is poisoned
+        (`SpendLedger.add`), so no new priced run starts on a ledger that is short."""
         try:
             ledger.add(meter.cost_usd)
         except Exception as e:

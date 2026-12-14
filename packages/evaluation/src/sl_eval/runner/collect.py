@@ -122,7 +122,13 @@ def onpath_completeness(samples: list[JSON] | None, decisions: list[JSON] | None
     return False, f"onpath_incomplete: {len(d - s)} missing sample(s), {len(s - d)} orphan sample(s)"
 
 
-def exclusions(controls: str, samples: list[Health], end_check: JSON | None = None) -> tuple[list[str], list[str]]:
+def exclusions(
+    controls: str,
+    samples: list[Health],
+    end_check: JSON | None = None,
+    i9: str = "n/a",
+    i9_observed: str | None = None,
+) -> tuple[list[str], list[str]]:
     """Addendum B rules 1-2 (E10) plus OM-30's end-of-run drain check (Addendum D, #126). Returns (exclusions,
     flags). An exclusion takes the unit out of confirmatory analyses (counted and listed); a flag is recorded for
     every analysis to see. A signal we cannot read fails closed (excluded).
@@ -130,7 +136,13 @@ def exclusions(controls: str, samples: list[Health], end_check: JSON | None = No
     Supervisor rule (monitor/full only): `supervisor_gap: true` from :end-check excludes (`supervisor_gap`). When the
     end-check answered `false` it is the liveness evidence, so an unavailable heartbeat signal (O3) no longer
     excludes; a heartbeat that was seen down still does. Without an end-check answer the heartbeat rule stands alone.
-    `supervisor_refusals` never excludes (nothing committed unwatched); the pipeline reports it per arm."""
+    `supervisor_refusals` never excludes (nothing committed unwatched); the pipeline reports it per arm.
+
+    I9 (KG-11 after #183): while the supervisor runs with SL_SUPERVISOR_I9=not_evaluated, a monitor/full unit is
+    flagged `i9_not_evaluated`: it stays in the data but is EXPLORATORY for I9 (no confirmatory claim about suspense
+    containment). Confirmatory monitor/full campaigns are refused at config time instead (config.check_supervisor).
+    `i9` is the config's declaration; until `i9_observed` comes from a contracted signal every monitor/full unit is
+    flagged (review #193 must-fix 1)."""
     excl: list[str] = []
     flags: list[str] = []
     redis = [h.redis_run_id for h in samples]
@@ -147,9 +159,12 @@ def exclusions(controls: str, samples: list[Health], end_check: JSON | None = No
             excl.append("supervisor_not_live")
         elif end_check is None and (not samples or any(v is None for v in live)):
             excl.append("supervisor_liveness_unknown")
+        if i9 != "live" or i9_observed is None:  # a declaration alone never counts as watched (review #193)
+            flags.append(I9_NOT_EVALUATED)
     return excl, flags
 
 
+I9_NOT_EVALUATED = "i9_not_evaluated"
 DUPLICATE_WRITE = "infra_duplicate_write"
 
 

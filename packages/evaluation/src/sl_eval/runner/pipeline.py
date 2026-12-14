@@ -405,7 +405,8 @@ class Runner:
             after = self.stack.health()
             end_check = self.stack.end_check(run)  # OM-30 drain check (#126); None = not available
             samples = [before, *watcher.health, after]
-            excl, flags = collect.exclusions(arm["controls"], samples, end_check)
+            i9 = self.cfg.raw.get("supervisor_i9", "not_evaluated") if arm["controls"] in ("monitor", "full") else "n/a"
+            excl, flags = collect.exclusions(arm["controls"], samples, end_check, i9)
 
             if out.record is not None:
                 record, source = out.record, "offline_scripted"
@@ -461,6 +462,7 @@ class Runner:
                 "end_check": "available" if end_check is not None else "unavailable",
                 "supervisor_gap": None if end_check is None else bool(end_check.get("supervisor_gap", False)),
                 "supervisor_refusals": None if end_check is None else int(end_check.get("supervisor_refusals", 0)),
+                "i9_declared": i9,
             }
             try:
                 g = grade(parse_record(record))
@@ -645,7 +647,7 @@ class Runner:
             },
             "supervisor": res["supervisor"]
             if res
-            else {"end_check": "not_run", "supervisor_gap": None, "supervisor_refusals": None},
+            else {"end_check": "not_run", "supervisor_gap": None, "supervisor_refusals": None, "i9_declared": "n/a"},
             "exclusions": res["exclusions"] if res else [],
             "flags": res["flags"] if res else [],
             "h2_3": res["h2_3"] if res else {"complete": None, "reason": "no_run"},

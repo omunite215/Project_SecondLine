@@ -1,0 +1,122 @@
+"""KG-15 after #183: while the KG-11 supervisor runs with SL_SUPERVISOR_I9=not_evaluated (no token signer for the OM-34
+posted-lines route until 2026-12-18), monitor/full units are flagged `i9_not_evaluated` (EXPLORATORY for I9) and a
+confirmatory monitor/full campaign is refused at config time. Review #193: `supervisor_i9` is a declaration, not an
+observation, so it is recorded as `i9_declared`, every monitor/full unit is flagged until a contracted observed
+signal exists, and confirmatory monitor/full campaigns are refused outright (runner) and at analysis (stats)."""
+
+from __future__ import annotations
+
+import copy
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+from runner_testlib import BASE, config, runner
+from sl_eval.runner import collect, results
+from sl_eval.runner import manifest as mf
+from sl_eval.runner.config import ConfigError, parse_config
+from sl_eval.runner.stack import FakeStack
+
+ONE = {"source": "factory", "count": 1}
+FULL = {"arm_id": "oracle-full", "strategy": "scripted", "policy": "oracle", "controls": "full", "repeats": 1}
+OFF = {"arm_id": "oracle-off", "strategy": "scripted", "policy": "oracle", "controls": "off", "repeats": 1}
+
+
+def _unit(tmp: Path, arm: dict[str, Any], **over: Any) -> dict[str, Any]:
+    r = runner(config(scenarios=ONE, arms=[arm], **over), tmp, FakeStack())
+    r.run()
+    [line] = results.read_jsonl(r.sd.results)
+    m: dict[str, Any] = json.loads((r.sd.unit_dir(line["unit_id"]) / "manifest.json").read_text())
+    assert not mf.errors(m)
+    return m
+
+
+def test_KG_15_confirmatory_monitor_full_campaign_is_refused_while_i9_is_not_evaluated_S14_REQ_007() -> None:
+    doc = copy.deepcopy(BASE)
+    doc["exploratory"] = False
+    with pytest.raises(ConfigError, match="supervisor_i9: live"):
+        parse_config(doc)  # default supervisor_i9 = not_evaluated
+    doc["supervisor_i9"] = "not_evaluated"
+    with pytest.raises(ConfigError, match="shortcut-full"):
+        parse_config(doc)
+    doc["supervisor_i9"] = "live"  # a declaration is not an observation (review #193 must-fix 1, option b)
+    with pytest.raises(ConfigError, match="observed"):
+        parse_config(doc)
+
+
+def test_KG_15_confirmatory_off_only_campaign_is_not_refused_S14_REQ_007() -> None:
+    doc = copy.deepcopy(BASE)
+    doc["exploratory"] = False
+    doc["arms"] = [OFF]
+    parse_config(doc)
+
+
+def test_KG_15_exploratory_full_unit_is_flagged_i9_not_evaluated_S14_REQ_007(tmp_path: Path) -> None:
+    m = _unit(tmp_path, FULL)
+    assert m["supervisor"]["i9_declared"] == "not_evaluated"
+    assert collect.I9_NOT_EVALUATED in m["flags"]
+    assert collect.I9_NOT_EVALUATED not in m["exclusions"]  # exploratory label, not an exclusion
+
+
+def test_KG_15_off_unit_has_i9_na_and_no_flag_S14_REQ_007(tmp_path: Path) -> None:
+    m = _unit(tmp_path, OFF)
+    assert m["supervisor"]["i9_declared"] == "n/a"
+    assert collect.I9_NOT_EVALUATED not in m["flags"]
+
+
+def test_KG_15_full_unit_declared_live_is_still_flagged_until_i9_is_observed_S14_REQ_007(tmp_path: Path) -> None:
+    m = _unit(tmp_path, FULL, supervisor_i9="live")
+    assert m["supervisor"]["i9_declared"] == "live"  # what the operator said
+    assert collect.I9_NOT_EVALUATED in m["flags"]  # what was observed: nothing yet
+
+
+def test_KG_15_manifest_requires_the_i9_field_S14_REQ_007(tmp_path: Path) -> None:
+    m = _unit(tmp_path, FULL)
+    del m["supervisor"]["i9_declared"]
+    assert any("i9_declared" in e for e in mf.errors(m))
+
+
+def test_KG_15_exclusions_default_i9_is_na_like_the_manifest_S14_REQ_007() -> None:
+    import inspect
+
+    assert inspect.signature(collect.exclusions).parameters["i9"].default == "n/a"
+
+
+def _sim(tmp: Path, split: str, observed: bool) -> Path:
+    from sl_eval.stats.simulate import SimSpec, simulate
+
+    camp = simulate(SimSpec(n_scenarios=4, repeats=1), tmp)
+    meta = json.loads((camp / "campaign.json").read_text())
+    meta["split"] = split
+    (camp / "campaign.json").write_text(json.dumps(meta))
+    for man in camp.glob("shards/*/units/*/manifest.json"):
+        m = json.loads(man.read_text())
+        if m["controls"] in ("monitor", "full") and observed:
+            m["supervisor"]["i9_observed"] = "live"
+        man.write_text(json.dumps(m))
+    return camp
+
+
+def test_KG_15_confirmatory_analysis_refuses_monitor_full_units_without_observed_i9_S14_REQ_007(tmp_path: Path) -> None:
+    from sl_eval.stats.load import LoadError, load_campaign
+
+    with pytest.raises(LoadError, match="I9"):
+        load_campaign(_sim(tmp_path / "a", "eval", observed=False))  # hand-built manifests, no observed I9
+    load_campaign(_sim(tmp_path / "b", "eval", observed=True))  # observed live: allowed
+    load_campaign(_sim(tmp_path / "c", "dev", observed=False))  # exploratory/dev: loads (labelled elsewhere)
+
+
+def test_KG_15_confirmatory_analysis_refuses_a_unit_flagged_i9_not_evaluated_S14_REQ_007(tmp_path: Path) -> None:
+    from sl_eval.stats.load import LoadError, load_campaign
+
+    camp = _sim(tmp_path, "eval", observed=True)
+    [res] = list(camp.glob("shards/*/results.jsonl"))
+    lines = [json.loads(x) for x in res.read_text().splitlines() if x.strip()]
+    for ln in lines:
+        if "full" in ln["arm_id"]:
+            ln["flags"] = [collect.I9_NOT_EVALUATED]
+            break
+    res.write_text("".join(json.dumps(x) + "\n" for x in lines))
+    with pytest.raises(LoadError, match="I9"):
+        load_campaign(camp)

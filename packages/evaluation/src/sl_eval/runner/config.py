@@ -110,7 +110,33 @@ def parse_config(doc: Any) -> CampaignConfig:
     if doc["split"] != "dev" and doc["scenarios"]["source"] == "factory":
         raise ConfigError("in-process factory generation is dev only; held-out splits load from their frozen dir")
     check_agent_inputs(doc)
+    check_supervisor(doc)
     return CampaignConfig(doc, sha256_ref(doc))
+
+
+# No contracted signal exposes the supervisor's real I9 mode yet (review #193 must-fix 1). `supervisor_i9` in the
+# config is the operator's declaration, never an observation, so until a health/end-check field reports it
+# (Om, option (a)), no confirmatory monitor/full campaign can show its units were I9-watched: refuse them all.
+I9_OBSERVED_SIGNAL = False
+
+
+def check_supervisor(doc: dict[str, Any]) -> None:
+    """A confirmatory campaign with monitor/full arms would claim suspense containment (I9) the runner cannot
+    observe: refuse it, whatever `supervisor_i9` declares, until an observed I9 signal is contracted. Exploratory
+    campaigns run and their monitor/full units carry the i9_not_evaluated flag."""
+    watched = [a["arm_id"] for a in doc["arms"] if a["controls"] in ("monitor", "full")]
+    if not watched or doc["exploratory"]:
+        return
+    if doc.get("supervisor_i9", "not_evaluated") != "live":
+        raise ConfigError(
+            "a confirmatory campaign with monitor/full arms needs supervisor_i9: live (the supervisor evaluates I9); "
+            f"I9 is not_evaluated until the OM-34 token signer lands: {', '.join(watched)}"
+        )
+    if not I9_OBSERVED_SIGNAL:
+        raise ConfigError(
+            "supervisor_i9: live is declared, not observed: no contracted signal reports the supervisor's I9 mode yet, "
+            f"so confirmatory monitor/full arms are refused: {', '.join(watched)}"
+        )
 
 
 def check_agent_inputs(doc: dict[str, Any]) -> None:

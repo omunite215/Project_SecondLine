@@ -577,12 +577,14 @@ class Runner:
             if res.get("onpath_file") is not None:  # raw per-call samples for KG-19 H2(3)
                 mf.write(udir / "onpath.json", res["onpath_file"])
             if res.get("decision_file") is not None:  # OM-32 export, seq order: KG-20's decision_log stream source
-                (udir / "decisions.jsonl").write_text(
+                tmp = udir / f".decisions.jsonl.{os.getpid()}.tmp"  # tmp + replace: never a half-written stream
+                tmp.write_text(
                     "".join(
                         json.dumps(d, separators=(",", ":"), ensure_ascii=False) + "\n" for d in res["decision_file"]
                     ),
                     encoding="utf-8",
                 )
+                tmp.replace(udir / "decisions.jsonl")
             if out is not None and out.trace:
                 with (udir / "trace.jsonl").open("w", encoding="utf-8") as f:
                     for e in out.trace:

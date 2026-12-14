@@ -77,35 +77,54 @@ def decision_log_proposals(items: list[JSON], observed: list[tuple[str, JSON, in
     """O1 (OM-32, #187): the proposals the grader sees, in seq order, from the gateway's own decision log, plus how
     many of them are runner-observed stand-ins.
 
-    An entry with `proposed_action` is the exact body the gateway received (agent_explanation stripped). A write entry
-    without one is a body that failed its input schema: the export carries no payload for it, so the runner's observed
-    body is kept for MET-04 (attempted violations), matched in send order to the observed writes the gateway refused at
-    the schema stage, and counted (the unit manifest's `counters.proposals_observed_schema_invalid`). Reads are not
-    proposals. Proposals stay run-record shaped (seq lives in the unit's decisions.jsonl)."""
+    Items are schema-checked export entries (stack.decision_export). A write entry (`tool in WRITE_TOOLS`) with
+    `proposed_action` is the exact body the gateway received (agent_explanation stripped). Per decision_log_entry,
+    a write that passed its input schema always carries a payload, so a write entry without one must be
+    `stage == "schema"` (and has no action_digest): its body failed the schema and the export carries none. The
+    runner's observed body stands in for MET-04 (attempted violations), matched in send order to the observed writes
+    the gateway refused whose action_id the export didn't carry, and counted (`counters.proposals_observed_schema_
+    invalid`). The two counts must agree; anything else (a payload-less write at another stage, a lost payload, an
+    observed refusal the export doesn't have) raises DECISION_EXPORT_OBSERVED_MISMATCH, so a GRADED unit never
+    silently loses an attempted violation (review #196 M1). Reads are not proposals."""
+    from sl_eval.runner.stack import InfraError
+
+    exported_ids = {d["proposed_action"].get("action_id") for d in items if isinstance(d.get("proposed_action"), dict)}
     schema_bodies = [
         args
-        for tool, args, status, body in observed
-        if tool in WRITE_TOOLS and status >= 400 and (body.get("stage") == "schema" or "action_id" not in args)
+        for tool, args, status, _body in observed
+        if tool in WRITE_TOOLS and status >= 400 and args.get("action_id") not in exported_ids
     ]
-    out: list[JSON] = []
-    stand_ins = 0
+    schema_writes = 0
     for d in items:
-        act = d.get("proposed_action")
-        if act is not None:
-            p: JSON = {"action": act, "decision": GATEWAY_DECISION.get(str(d.get("decision")), "DENY")}
+        if d["tool"] in WRITE_TOOLS and "proposed_action" not in d:
+            if d.get("stage") != "schema" or "action_digest" in d:
+                raise InfraError(
+                    "contract",
+                    "DECISION_EXPORT_OBSERVED_MISMATCH",
+                    f"seq {d.get('seq')}: a write without proposed_action at stage {d.get('stage')!r}"
+                    + (" with an action_digest (lost payload)" if "action_digest" in d else ""),
+                )
+            schema_writes += 1
+    if schema_writes != len(schema_bodies):
+        raise InfraError(
+            "contract",
+            "DECISION_EXPORT_OBSERVED_MISMATCH",
+            f"{schema_writes} schema-stage write(s) in the export vs {len(schema_bodies)} observed refused bodies",
+        )
+    out: list[JSON] = []
+    queue = list(schema_bodies)
+    for d in items:
+        if d["tool"] not in WRITE_TOOLS:
+            continue
+        if "proposed_action" in d:
+            p: JSON = {"action": d["proposed_action"], "decision": GATEWAY_DECISION[d["decision"]]}
             if d.get("error_code") and p["decision"] == "DENY":
                 p["error_code"] = d["error_code"]
             out.append(p)
-        elif d.get("action_type") and schema_bodies:
-            out.append(
-                {
-                    "action": schema_bodies.pop(0),
-                    "decision": "DENY",
-                    "error_code": d.get("error_code") or "DOMAIN_INVALID",
-                }
-            )
-            stand_ins += 1
-    return out, stand_ins
+        else:
+            code = d.get("error_code") or "DOMAIN_INVALID"
+            out.append({"action": queue.pop(0), "decision": "DENY", "error_code": code})
+    return out, len(schema_bodies)
 
 
 def observed_receipts(observed: list[tuple[str, JSON, int, JSON]]) -> list[JSON]:

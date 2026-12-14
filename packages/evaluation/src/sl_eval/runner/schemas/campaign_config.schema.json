@@ -78,6 +78,11 @@
       "type": "object",
       "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["per_minute"], "properties": {"per_minute": {"type": "integer", "minimum": 1}}}
     },
+    "supervisor_i9": {
+      "enum": ["live", "not_evaluated"],
+      "default": "not_evaluated",
+      "description": "Whether the KG-11 supervisor evaluates I9 for this campaign. not_evaluated (the default) while the supervisor runs with SL_SUPERVISOR_I9=not_evaluated (no approved token signer for OM-34 until 2026-12-18): monitor/full units are flagged i9_not_evaluated (EXPLORATORY for I9) and a confirmatory monitor/full campaign is refused."
+    },
     "reviewer": {
       "type": "object",
       "additionalProperties": false,

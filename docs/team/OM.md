@@ -20,6 +20,7 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - refs: §19 §21 §23 | NFR-07 NFR-11 | T-DOC-01 | ADR-010 | RSK-01 RSK-14
 - build: on omunite215/Project_SecondLine per docs/setup/GITHUB.md: Kunal as collaborator (Write); squash-only merges + auto-delete branches; ruleset on main (PR + 1 approval + code-owner review + conversation resolution + required checks; no force-push/deletion; no bypass on `main` — Om's own PRs need Kunal's approval; ruleset `merge-gate` lets only Om merge; immutable `m*` gate tags; settings as code in .github/settings.json + `make gh-check`); `ai-review` label + .github/workflows/claude-review.yml with secret CLAUDE_CODE_OAUTH_TOKEN; required checks grow as services land (java, python, policy, console, leakage, contracts drift); CI caches (Gradle, uv, pnpm); Dependabot entries per ecosystem; tag each milestone gate (m0…m5); review every PR within 24 h with /review-pr.
 - done: a test PR from Kunal cannot merge until CI is green and Om approves; Om's own PR cannot merge without Kunal's approval + green CI and Kunal cannot merge any PR; claude-review posts on a labeled PR; GITHUB.md matches the real settings.
+- evidence: 2026-12-14 `make gh-check` OK after `scripts/gh_settings.py apply --yes` (the live `main` ruleset had drifted to 5 required checks; now all 9: kit changes lint java stack python policy leakage console, strict), matching .github/settings.json and docs/setup/GITHUB.md. Merge rules observed in use: Om's PRs merge only after Kunal's approval + green CI (#187, #189), Kunal's only after Om's (#172), and only via Om's `--admin` past merge-gate. REMAINING: re-verify claude-review posts on an `ai-review`-labeled PR.
 
 ### OM-26 · Kit hardening: hpc.sh input, leakage hook, skills gate
 - meta: P1 | M-0 | 0.5d | deps: SH-01 | status: done
@@ -166,19 +167,19 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - done: `OM_31_ValidatorGapsTest` covers each gap, including the refusal paths; the OM-08 suites stay green.
 
 ### OM-32 · Decision-log export for replay (KG-20 O1, KG-15 O1)
-- meta: P1 | M-3 | 1.5d | deps: OM-05, OM-08 | status: review
+- meta: P1 | M-3 | 1.5d | deps: OM-05, OM-08 | status: done
 - refs: §12 §9 | REQ-010 | T-EVAL-03 | ADR-007
 - build: contracts minor: `decision_log_entry` gains `seq` (commit order per run), the received `ProposedAction` payload (agent-visible fields only, never `agent_explanation` beyond what the decision log already holds) and `idempotency_key`; operator-realm `GET /admin/v1/ns/{ns}/runs/{run_id}/decisions?after_seq=&limit=` (keyset, 1..500, as the receipts export) on the ledger; `make export-decisions NS= RUN= OUT=`. Answers Kunal's O1 on #133 (KG-20 R2) and the KG-15 plan.
 - done: an export of a dev run replays through KG-20 action replay with identical decisions under the same bundle; schema-checked page; operator-only (agent and gateway realms 403 PERMISSION_DENIED); truth-free (leakage scan).
 - plan: docs/plans/OM-32.md (5 tasks: contracts 2.22.0 → ledger seq + payload binding V018 → operator export → gateway payload → make export-decisions)
-- evidence: contracts 2.22.0 (decision_log_entry seq+proposed_action, decision_export_page; contracts-check OK); ledger V018 + DecisionController seq/payload binding OM_32_DecisionSeqTest 9/9 (incl. 8x5 concurrent gap-free, legacy backfill); DecisionExportController OM_32_DecisionExportTest 5/5 + T_SEC_01 OM_32_decisionExportIsOperatorOnly; gateway OM_05_PipelineTest OM_32_* 4 + e2e OM_05_GatewayAgainstLedgerTest step 2c; make export-decisions tests/kit/test_om_32_export_decisions.py 5/5; full ledger suite 466 (1 known OM_13 cold-start flake, passes alone). KG-20 replay consumer: VERIFY until Kunal's loader exists.
+- evidence: merged #187 (contracts 2.22.0 decision_export_page, ledger seq + operator export, gateway payload); Kunal approved; CI green
 
 ### OM-33 · Compose-level fault targets for red-team family 6 (KG-14 O2)
-- meta: P2 | M-3 | 1d | deps: OM-18 | status: review
+- meta: P2 | M-3 | 1d | deps: OM-18 | status: done
 - refs: §15 §18 | REQ-012 | T-SEC-06 | SEC-01
 - build: the `chaos` profile routes ledger→postgres, gateway→redis and ledger→kafka through Toxiproxy when enabled; `make chaos-cut LINK=`, `chaos-restore LINK=`, `chaos-latency LINK= MS=`, `chaos-stop SVC=`, `chaos-start SVC=` (local stack only, loopback API). Answers Kunal's O2 on #139.
 - done: each target is exercised by a kit/integration test on a running core+app+chaos stack; KG-14 family 6 can call them; results SIMULATED.
-- evidence: SIMULATED faults. infra/compose/chaos.yml (make up with chaos) routes ledger→postgres, gateway→redis, gateway→ledger and ledger→kafka (when LEDGER_KAFKA_BOOTSTRAP set) through Toxiproxy; scripts/chaos.py + make chaos-cut|restore|latency|stop|start (4 links, service allowlist, loopback API; #188 M1: every link command first checks the consumer's live env names its toxiproxy listener, else exit 2 `REFUSED, not routed through toxiproxy`, so a cut on a plain make up is never a silent no-op). tests/kit/test_om_33_chaos_targets.py 18/18; tests/chaos/test_om_33_live.py 9/9 on a local core+app+events+chaos stack: cut → 503 RETRYABLE_UNAVAILABLE + recovery (ledger-postgres, gateway-redis, gateway-ledger), latency felt (all three), OPA stop → full write 503 with positive controls before/after (KG-14 6.5), ledger-kafka cut → monitor writes refused until restore, gateway-ledger 2.5 s in off → 503 to the agent while the ledger committed (KG-14 6.1 shape). CI stack job runs the live test (fails, not skips, in CI).
+- evidence: merged #188 (Toxiproxy routing for the chaos profile + make chaos-*; link commands refuse unless the stack is routed); Kunal approved; CI green incl. live chaos test in the stack job
 
 ### OM-34 · Ledger posted-lines read route for supervisor I9 (KG-11 S1, KG-17 O4)
 - meta: P1 | M-4 | 2d | deps: OM-08, OM-13 | status: done
@@ -186,7 +187,14 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - plan: docs/plans/OM-34.md
 - build: ADR-024 supervisor realm on the ledger: `/supervisor/**`, GET only, supervisor service JWT with `aud ledger-supervisor` (distinct from its gateway halt token's `gateway-internal`), public key `LEDGER_SUPERVISOR_JWK_PATH`. V017 stamps every action entry with (run_id, action_id) (transaction-local settings; action_id is unique per run only). Contracts 2.21.0: `openapi/ledger-supervisor.yaml` `GET /supervisor/v1/ns/{ns}/runs/{run_id}/transactions/{transaction_id}/lines` → `runs/transaction_lines.schema.json` (all cash + securities lines of the EXECUTED action, reversals included; Decimal strings; entries by opaque ref). Unresolved id → 403 PERMISSION_DENIED (the ledger never says 404 for an id), malformed → 422 DOMAIN_INVALID. `/handoff` to Kunal. Unblocks KG-11's `LedgerReader.transaction_lines` (S1) so I9 runs live in the KG-17 pilot (Om's answer on #167, 2026-12-13).
 - done: contract + ledger endpoint with tests (realm matrix, all lines of a booking correction, run scoping, Decimal-string amounts, typed 403/422); Kunal approves the contract + ADR-024; a supervisor integration test reads lines through it on a running core stack (KG-11).
-- evidence: merged #175 (2904b844): ledger supervisor realm + posted-lines route, contracts 2.21.0; handoff docs/team/handoffs/2026-12-13-om-to-kunal-contracts-2.21.0-transaction-lines.md
+- evidence: merged #175 (2904b844): ledger supervisor realm + posted-lines route, contracts 2.21.0; handoff docs/team/handoffs/2026-12-13-om-to-kunal-contracts-2.21.0-transaction-lines.md; Kunal approved; CI green. Consumer: KG-11 #192 (in review)
+
+### OM-35 · Observed I9 mode: supervisor heartbeat → run_status.supervisor_i9 (KG-15 #193 option a)
+- meta: P1 | M-4 | 1.5d | deps: OM-34, OM-30 | status: todo
+- refs: §8 §11 §12 §14 | REQ-007 REQ-008 | T-SEC-03 | I9 | ADR-014 ADR-024
+- plan: docs/plans/OM-35.md
+- build: ADR-024 Addendum A (one write in the supervisor realm: POST /supervisor/v1/heartbeat, no financial state) + ADR-014 Addendum E; contracts 2.23.0 (heartbeat schema, run_status.supervisor_i9 optional, absent = not_evaluated); ledger cached I9 reading (stale-after 15 s), V019 one-way agent_runs.i9_unobserved set on monitor/full commits without live I9, :end-check publishes supervisor_i9. Kunal: supervisor heartbeat task + runner writes supervisor.i9_observed and flips I9_OBSERVED_SIGNAL (after the signer lands, ≥ 2026-12-18).
+- done: ADRs ☑☑; contracts 2.23.0 + handoff merged; OM_35_* ledger tests green in CI; runner records i9_observed from run_status; live check on core+app+events (supervisor up → live, chaos-stop sl-supervisor mid-run → not_evaluated), labelled SIMULATED faults.
 
 ### OM-14 · Decision receipts: hash chain, signatures, checkpoints
 - meta: P1 | M-3 | 2d | mcs=1d | learn | deps: OM-08 | status: done

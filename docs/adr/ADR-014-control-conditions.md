@@ -192,3 +192,24 @@ H2 isolates enforcement; H1 opportunities are comparable across levels; "off" is
     the run; off runs are not checked; the route returns the status and refuses an unknown run.
   - `OM_30_KafkaSupervisorWatchTest` runs against a real broker: no member, caught up, lag beyond the bound,
     broker unreachable, a stale reading, a wedged member that never drains and a committing member that does.
+
+## Addendum E (OM-35, PROPOSED 2026-12-14 — om ☑ kunal ☐; plan docs/plans/OM-35.md): observed I9 mode per run
+- **Problem (#193).** `supervisor.i9_declared` is the operator's say-so, so #193 refuses every confirmatory monitor/full
+  campaign until an observed signal exists.
+- **Decision** (mirrors Addendum D).
+  - **Cached reading.** The ledger keeps the last supervisor heartbeat (ADR-024 Addendum A). It reads `I9_LIVE` only
+    when that heartbeat says `live` and is at most `ledger.supervisor.stale-after-ms` old (15 s, Addendum D's value).
+    Anything else reads `I9_NOT_LIVE`: stale, never received, `not_evaluated`, or no Kafka.
+  - **Flag, not refuse.** A monitor/full commit while `I9_NOT_LIVE` sets `agent_runs.i9_unobserved` (one-way false →
+    true, trigger, V019) inside the commit transaction. The commit path reads only the cache (H2's span is unchanged).
+    I9 is detective, so a supervisor config gap must not become an agent-visible outcome.
+  - **End of run.** `:end-check` also evaluates the reading, so a supervisor that dies after the last commit still
+    flags. It publishes `run_status.supervisor_i9`: `live` only for a monitor/full run with `i9_unobserved = false`
+    and a fresh `live` reading, otherwise `not_evaluated`. It is absent for off runs. Absent = not_evaluated
+    (contracts < 2.23).
+  - **Analysis.** Addendum B rule 2 is extended: a confirmatory monitor/full analysis includes only units whose
+    `supervisor.i9_observed` is `live`. The runner records it from `run_status` (KG-15), and #193's `stats/load.py`
+    backstop enforces it.
+- **Verification (planned):** `OM_35_monitor_full_commit_without_live_i9_sets_i9_unobserved_S14_REQ_007`,
+  `OM_35_end_check_publishes_supervisor_i9_S14_REQ_007`, `OM_35_commit_path_reads_only_the_cache_S8_REQ_008`, and a live
+  check: `make chaos-stop SVC=sl-supervisor` mid-run → `not_evaluated`.

@@ -21,7 +21,7 @@ def _arm(model_id: str) -> dict[str, Any]:
     }
 
 
-@pytest.mark.parametrize("model_id", ["PLANNED-adr-023", "PLANNED", "planned-adr-023"])
+@pytest.mark.parametrize("model_id", ["PLANNED-adr-023", "PLANNED", "planned-adr-023", " PLANNED-adr-023", "\tPLANNED"])
 def test_KG_10_S10_REQ_004_preflight_refuses_a_planned_model_id(
     model_id: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

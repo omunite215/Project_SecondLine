@@ -47,10 +47,14 @@ and reviewer tokens are for humans.
   `aud ledger-supervisor`, and body `runs/supervisor_heartbeat.schema.json` (`i9_mode: live | not_evaluated`).
   - It updates only the ledger's in-memory I9 reading: no table row of financial state, no receipt, no outbox event.
   - Every other supervisor route stays GET-only. The realm stays read-only for ledger data.
+  - The supervisor sends `live` only while I9 is actually evaluated: reader available, `SL_SUPERVISOR_I9` not the
+    `not_evaluated` label, and no I9 fetch failed or timed out since the previous heartbeat (review #201). Idle is `live`.
   - 204 on success; a typed 403 for any other realm or no token; a typed 422 for an off-schema body.
 - **Trust.** This is self-report by an authenticated, honest-but-fallible detective. It catches a mis-configured,
   stalled or crashed supervisor, not a malicious one: a malicious supervisor could skip I9 anyway. A compromised key can
   now also claim `live`; the damage is bounded by ADR-014 Addendum E, whose flag is one-way, so a forged `live` can't
-  clear an earlier gap.
+  clear an earlier gap. It can, however, *hide* any gap during which it keeps sending `live`, including one that starts
+  after the last flag-free commit: the end-check reads the same cached heartbeat, so it does not catch that either.
+  Accepted, because it is the malicious-supervisor case this trust model already excludes.
 - **Verification (planned):** `OM_35_heartbeat_realm_matrix_S8_REQ_008` (realm isolation, nothing written to
   financial tables).

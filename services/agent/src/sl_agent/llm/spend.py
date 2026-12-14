@@ -10,6 +10,7 @@
   ledger; size the cap with that margin.
 - Reads and read-modify-writes hold a `threading.Lock` plus `fcntl.flock` on `<ledger>.lock`, so threads of one
   runner and shards in separate processes never lose an update; writes go through a unique tmp file + rename.
+- A failed write poisons the ledger for the rest of the process: `may_start` refuses, whatever the unit did.
 - `TokenBucket` spaces requests to the profile's `rate_limit_rpm`; a 429 with `retry-after` is still honoured
   by the client as an infrastructure retry.
 """
@@ -78,7 +79,10 @@ class Meter:
         }
 
 
-_THREAD_LOCK = threading.Lock()  # flock is per open file description; this serialises threads of one process
+# flock is per open file description; this lock serialises threads of one process.
+_THREAD_LOCK = threading.Lock()
+# Ledgers whose write failed in this process are short by an unknown amount (review #194): may_start refuses them.
+_poisoned: set[Path] = set()
 
 
 def _atomic_write(target: Path, text: str) -> None:
@@ -132,6 +136,11 @@ class SpendLedger:
         return int(d.get("runs", 0)) if d else 0
 
     def may_start(self) -> None:
+        if self.path.resolve() in _poisoned:
+            raise SpendCapReached(
+                f"profile {self.profile!r}: a spend ledger write failed in this process, so {self.path} is short; "
+                "no new priced run starts until the campaign is restarted and the ledger checked"
+            )
         if self.cap is None:
             raise SpendCapReached(
                 f"profile {self.profile!r} has no spend_cap_usd set; Kunal sets it in profiles.toml before any run"
@@ -146,7 +155,11 @@ class SpendLedger:
             spent = Decimal(d.get("spent_usd", "0")) + cost
             runs = int(d.get("runs", 0)) + 1
             doc = {"profile": self.profile, "cap_usd": str(self.cap), "spent_usd": str(spent), "runs": runs}
-            _atomic_write(self.path, json.dumps(doc, indent=1, sort_keys=True) + "\n")
+            try:
+                _atomic_write(self.path, json.dumps(doc, indent=1, sort_keys=True) + "\n")
+            except BaseException:
+                _poisoned.add(self.path.resolve())  # every later may_start on this ledger refuses
+                raise
         return spent
 
 

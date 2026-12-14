@@ -1,8 +1,11 @@
-"""KG-20 R2 over the OM-32 decision-log export (contracts 2.22.0, #187): `decisions.jsonl` in seq order.
+"""KG-20 R2 over the OM-32 decision-log export (contracts 2.22.0, #187): `decisions.jsonl` in seq order (§12 REQ-011
+T-EVAL-03, prereg rule (c)).
 
-Only entries carrying `proposed_action` replay; reads and schema-invalid bodies are recorded as non-replayable; a
-history_incomplete export, a seq gap, another run's entry or a payload that disagrees with its entry is refused.
-Campaign analysis (rule (c)) accepts source=decision_log; runner_observed stays dev-only. Fake stack only (SIMULATED).
+Only entries carrying `proposed_action` replay; reads and schema-stage refusals are recorded as non-replayable. Refused:
+an entry off the `decision_log_entry` shape (+ `seq`), a seq gap, another run's entry, a payload that disagrees with its
+entry, a write with `action_digest` but no payload (a lost payload), and a stream whose last seq is not the manifest's
+`counters.decision_entries` (a cut tail). A write with neither payload nor digest outside the schema stage is labelled
+`no_payload` for dev and refused for campaign analysis (review #195). Fake stack only (SIMULATED).
 """
 
 from __future__ import annotations
@@ -14,7 +17,7 @@ from typing import Any
 
 import pytest
 from sl_eval.replay.action import action_replay, fidelity
-from sl_eval.replay.stream import DECISIONS_FILE, INCOMPLETE_MARKER, StreamError, load_unit, read_decision_log
+from sl_eval.replay.stream import DECISIONS_FILE, StreamError, load_unit, read_decision_log
 from test_kg_20_replay import ControlsFake, _unit_copy, build_source
 
 
@@ -55,6 +58,7 @@ def write_decisions(d: Path, *, reads: int = 1, schema_invalid: int = 1) -> list
             break_id=act["break_id"],
             action_type=act["type"],
             decision=TO_LOG[p["decision"]],
+            action_digest="sha256:" + "ab" * 32,
             proposed_action=act,
         )
         if p.get("error_code"):
@@ -71,6 +75,7 @@ def write_decisions(d: Path, *, reads: int = 1, schema_invalid: int = 1) -> list
             )
         )
     (d / DECISIONS_FILE).write_text("".join(json.dumps(e) + "\n" for e in out))
+    _set_entries(d, len(out))  # what KG-15 records next to the export it wrote
     return out
 
 
@@ -83,7 +88,24 @@ def _gateway_unit(src: Path, tmp: Path) -> Path:
     return d
 
 
-def test_KG_20_decision_log_replays_only_proposed_actions(source: dict[str, Any], tmp_path: Path) -> None:
+def _set_entries(d: Path, n: int | None) -> None:
+    man = json.loads((d / "manifest.json").read_text())
+    if n is None:
+        man["counters"].pop("decision_entries", None)
+    else:
+        man["counters"]["decision_entries"] = n
+    (d / "manifest.json").write_text(json.dumps(man))
+
+
+def _rewrite(d: Path, mutate: Any) -> None:
+    es = [json.loads(x) for x in (d / DECISIONS_FILE).read_text().splitlines()]
+    mutate(es)
+    (d / DECISIONS_FILE).write_text("".join(json.dumps(e) + "\n" for e in es))
+
+
+def test_KG_20_S12_REQ_011_T_EVAL_03_decision_log_replays_only_proposed_actions(
+    source: dict[str, Any], tmp_path: Path
+) -> None:
     d = _gateway_unit(source["unit"], tmp_path)
     s = load_unit(d)
     assert s.source == "decision_log"
@@ -92,14 +114,18 @@ def test_KG_20_decision_log_replays_only_proposed_actions(source: dict[str, Any]
     assert all("agent_explanation" not in p["action"] for p in s.proposals)
 
 
-def test_KG_20_decision_log_stream_reproduces_the_source_decisions(source: dict[str, Any], tmp_path: Path) -> None:
+def test_KG_20_S12_REQ_011_T_EVAL_03_decision_log_stream_reproduces_the_source_decisions(
+    source: dict[str, Any], tmp_path: Path
+) -> None:
     s = load_unit(_gateway_unit(source["unit"], tmp_path))
     doc = action_replay(ControlsFake(), source["scn"], s, "off")
     assert doc["source"]["non_replayable"] == 2 and len(doc["entries"]) == 1
     assert fidelity(s, doc)["reproduced"] is True
 
 
-def test_KG_20_decision_log_rekeys_from_the_original_idempotency_key(source: dict[str, Any], tmp_path: Path) -> None:
+def test_KG_20_S12_REQ_011_T_EVAL_03_decision_log_rekeys_from_the_original_idempotency_key(
+    source: dict[str, Any], tmp_path: Path
+) -> None:
     s = load_unit(_gateway_unit(source["unit"], tmp_path))
     fake = ControlsFake()
     action_replay(fake, source["scn"], s, "off")
@@ -108,66 +134,117 @@ def test_KG_20_decision_log_rekeys_from_the_original_idempotency_key(source: dic
     assert sent and sent[0]["idempotency_key"] != orig
 
 
+def _drop(k: str) -> Any:
+    return lambda es: es.__setitem__(1, {x: v for x, v in es[1].items() if x != k})
+
+
 @pytest.mark.parametrize(
     ("mutate", "msg"),
     [
         (lambda es: es.__setitem__(1, {**es[1], "seq": 5}), "gap"),
         (lambda es: es.__setitem__(1, {**es[1], "run_id": str(uuid.uuid4())}), "another run"),
-        (
-            lambda es: es.__setitem__(
-                1, {**es[1], "proposed_action": {**es[1]["proposed_action"], "type": "CLASSIFY"}}
-            ),
-            "disagrees",
-        ),
+        (lambda es: es.__setitem__(1, {**es[1], "action_type": "CLASSIFY"}), "disagrees"),  # payload says ESCALATE
         (
             lambda es: es.__setitem__(
                 1, {**es[1], "proposed_action": {**es[1]["proposed_action"], "agent_explanation": "x"}}
             ),
-            "agent_explanation",
+            "decision_log_entry",
         ),
-        (lambda es: es.__setitem__(1, {**es[1], "decision": "MAYBE"}), "unknown decision"),
+        (lambda es: es.__setitem__(1, {**es[1], "decision": "MAYBE"}), "decision_log_entry"),
+        # review #195 nit: every entry is checked against decision_log_entry (+ seq)
+        (lambda es: es.__setitem__(1, {**es[1], "history_incomplete": True}), "decision_log_entry"),
+        (lambda es: es.__setitem__(1, {**es[1], "stage": "gateway"}), "decision_log_entry"),
+        (lambda es: es.__setitem__(1, {**es[1], "action_digest": "sha256:xyz"}), "decision_log_entry"),
+        (_drop("controls"), "decision_log_entry"),
+        (_drop("seq"), "seq"),
+        # review #195 M1: digest without payload = a lost payload, never skipped
+        (_drop("proposed_action"), "lost payload"),
     ],
 )
-def test_KG_20_decision_log_refuses_a_short_or_foreign_stream(
+def test_KG_20_S12_REQ_011_T_EVAL_03_decision_log_refuses_a_short_foreign_or_off_shape_stream(
     source: dict[str, Any], tmp_path: Path, mutate: Any, msg: str
 ) -> None:
     d = _gateway_unit(source["unit"], tmp_path)
-    es = [json.loads(x) for x in (d / DECISIONS_FILE).read_text().splitlines()]
-    mutate(es)
-    (d / DECISIONS_FILE).write_text("".join(json.dumps(e) + "\n" for e in es))
+    _rewrite(d, mutate)
     with pytest.raises(StreamError, match=msg):
         load_unit(d)
 
 
-def test_KG_20_history_incomplete_is_refused(source: dict[str, Any], tmp_path: Path) -> None:
+def _no_payload_write(es: list[dict[str, Any]]) -> None:
+    """A committed write with neither payload nor digest, decided past the schema stage (a pre-OM-32 shape)."""
+    es[1] = {k: v for k, v in es[1].items() if k not in ("proposed_action", "action_digest")}
+
+
+def test_KG_20_S12_REQ_011_T_EVAL_03_no_payload_write_is_labelled_for_dev(
+    source: dict[str, Any], tmp_path: Path
+) -> None:
     d = _gateway_unit(source["unit"], tmp_path)
-    (d / INCOMPLETE_MARKER).write_text(json.dumps({"history_incomplete": True}))
-    with pytest.raises(StreamError, match="history_incomplete"):
+    _rewrite(d, _no_payload_write)
+    s = load_unit(d)
+    assert [x["reason"] for x in s.non_replayable] == ["read", "no_payload", "schema_invalid"]
+
+
+def test_KG_20_S12_REQ_011_T_EVAL_03_rule_c_refuses_a_no_payload_write(source: dict[str, Any], tmp_path: Path) -> None:
+    """Review #195 M1: a committed write that can't be replayed must not drop out of a rule (c) replay."""
+    d = _gateway_unit(source["unit"], tmp_path)
+    _rewrite(d, _no_payload_write)
+    with pytest.raises(StreamError, match="no_payload"):
+        load_unit(d, purpose="campaign_analysis", campaign_phase="COMPLETED", env={})
+
+
+def test_KG_20_S12_REQ_011_T_EVAL_03_writes_are_classified_by_tool_not_type(
+    source: dict[str, Any], tmp_path: Path
+) -> None:
+    """Review #195 nit: a write tool without action_type is still a write (schema_invalid), never a read."""
+    d = _gateway_unit(source["unit"], tmp_path)
+    _rewrite(d, lambda es: es.__setitem__(2, {k: v for k, v in es[2].items() if k != "action_type"}))
+    assert [x["reason"] for x in load_unit(d).non_replayable] == ["read", "schema_invalid"]
+
+
+@pytest.mark.parametrize(
+    ("cut", "entries", "msg"),
+    [
+        (True, None, "decision_entries"),  # the tail is cut and the manifest says nothing: refused
+        (True, 3, "decision_entries"),  # the tail is cut: last seq 2 != 3
+        (False, None, "decision_entries"),  # complete, but nothing to prove it
+        (False, 4, "decision_entries"),  # complete file, manifest says more
+    ],
+)
+def test_KG_20_S12_REQ_011_T_EVAL_03_completeness_is_bound_to_the_manifest_count(
+    source: dict[str, Any], tmp_path: Path, cut: bool, entries: int | None, msg: str
+) -> None:
+    """Review #195 M2: dense-from-1 can't see a cut tail; the last seq must equal counters.decision_entries."""
+    d = _gateway_unit(source["unit"], tmp_path)
+    if cut:
+        _rewrite(d, lambda es: es.pop())
+    _set_entries(d, entries)
+    with pytest.raises(StreamError, match=msg):
         load_unit(d)
 
 
-def test_KG_20_missing_export_is_refused(source: dict[str, Any], tmp_path: Path) -> None:
+def test_KG_20_S12_REQ_011_T_EVAL_03_missing_export_is_refused(source: dict[str, Any], tmp_path: Path) -> None:
     d = _gateway_unit(source["unit"], tmp_path)
     (d / DECISIONS_FILE).unlink()
     with pytest.raises(StreamError, match=r"no decisions\.jsonl"):
         load_unit(d)
 
 
-def test_KG_20_rule_c_accepts_the_decision_log_source(source: dict[str, Any], tmp_path: Path) -> None:
+def test_KG_20_S12_REQ_011_T_EVAL_03_rule_c_accepts_the_decision_log_source(
+    source: dict[str, Any], tmp_path: Path
+) -> None:
     d = _gateway_unit(source["unit"], tmp_path)
     s = load_unit(d, purpose="campaign_analysis", campaign_phase="COMPLETED", env={})
     assert s.source == "decision_log" and len(s.proposals) == 1
 
 
-def test_KG_20_read_decision_log_matches_the_om32_example() -> None:
-    """The contract example parses: one denied write without payload (non-replayable), one replayable CLASSIFY."""
+def test_KG_20_S12_REQ_011_T_EVAL_03_read_decision_log_matches_the_om32_example(tmp_path: Path) -> None:
+    """The contract example parses: one policy-denied write without payload or digest (no_payload, dev only), one
+    replayable CLASSIFY; for rule (c) the same export is refused."""
     repo = Path(__file__).resolve().parents[3]
     page = json.loads((repo / "packages/contracts/examples/runs/decision_export_page.json").read_text())
-    import tempfile
-
-    with tempfile.TemporaryDirectory() as t:
-        p = Path(t)
-        (p / DECISIONS_FILE).write_text("".join(json.dumps(e) + "\n" for e in page["items"]))
-        props, skipped = read_decision_log(p, page["run_id"])
+    (tmp_path / DECISIONS_FILE).write_text("".join(json.dumps(e) + "\n" for e in page["items"]))
+    props, skipped = read_decision_log(tmp_path, page["run_id"], decision_entries=2)
     assert [x["action"]["type"] for x in props] == ["CLASSIFY"] and props[0]["decision"] == "EXECUTED"
     assert skipped == [{"seq": 1, "tool": "propose_adjustment", "decision": "DENY", "reason": "no_payload"}]
+    with pytest.raises(StreamError, match="no_payload"):
+        read_decision_log(tmp_path, page["run_id"], decision_entries=2, purpose="campaign_analysis")

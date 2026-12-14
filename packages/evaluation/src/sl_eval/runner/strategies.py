@@ -144,7 +144,7 @@ def _profile_llm(model: JSON, url: str, seed: int, digest_fetch: Any = None) -> 
     settings win (an arm `settings` block next to a pin is refused); the seed and the endpoint stay the runner's."""
     import dataclasses
 
-    from sl_agent.llm.factory import resolved_settings
+    from sl_agent.llm.factory import resolved_settings, served_digest
     from sl_agent.llm.openai_compat import OpenAICompatLlm
     from sl_agent.llm.profiles import ProfileError, load_profiles
 
@@ -173,8 +173,11 @@ def _profile_llm(model: JSON, url: str, seed: int, digest_fetch: Any = None) -> 
             f"profile {p.name!r} is priced or not local; it runs only through the KG-15 spend-capped profile path",
         )
     try:
-        kw = {} if digest_fetch is None else {"digest_fetch": digest_fetch}
-        settings = dataclasses.replace(resolved_settings(p, **kw), base_url=url, seed=seed)
+        fetch = digest_fetch or served_digest
+        # The served digest comes from the endpoint this run actually uses (the runner's url), never the profile's
+        # default base_url: otherwise a remote Ollama fails here, or the record describes another server's model.
+        resolved = resolved_settings(p, digest_fetch=lambda model_id, _profile_url: fetch(model_id, url))
+        settings = dataclasses.replace(resolved, base_url=url, seed=seed)
     except ProfileError as e:
         raise InfraError("config", "PROFILE_INVALID", str(e)) from None
     key_env = p.data.get("key_env")

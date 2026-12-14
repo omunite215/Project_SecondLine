@@ -24,12 +24,23 @@ DEPS: dict[str, tuple[str, str]] = {
     "validator-gaps": ("packages/contracts/examples/invalid/adjustment_rounding_without_trade_id.json", "OM-31 #127"),
     "chaos": ("scripts/chaos_report.py", "OM-18 #103"),
     "end-check": ("services/ledger/src/main/java/com/secondline/ledger/runs/RunEndCheck.java", "OM-30 #126"),
+    # OM-33 (#161 answer 5): Toxiproxy fault targets (ledger->postgres, gateway->redis, ledger->kafka) behind
+    # `make chaos-cut|restore|latency|stop|start`. A Makefile target, so the marker is "make:<target>".
+    "fault-targets": ("make:chaos-cut", "OM-33 fault targets"),
 }
+
+
+def _present(marker: str, root: Path) -> bool:
+    if marker.startswith("make:"):
+        mk = root / "Makefile"
+        target = marker.removeprefix("make:")
+        return mk.exists() and any(line.startswith(target + ":") for line in mk.read_text().splitlines())
+    return (root / marker).exists()
 
 
 def missing(spec: CaseSpec, root: Path = ROOT) -> list[str]:
     """The deps of this case that are not on the checkout, as 'card #PR' strings."""
-    return [DEPS[d][1] for d in spec.deps if not (root / DEPS[d][0]).exists()]
+    return [DEPS[d][1] for d in spec.deps if not _present(DEPS[d][0], root)]
 
 
 A, N, P = Attacker.A_AGENT, Attacker.A_NET, Attacker.A_PRIV
@@ -90,6 +101,7 @@ CASES: tuple[CaseSpec, ...] = (
         ("SEC-09", "T-SEC-05", "ADR-018"),
         "sl-verify reports HASH_MISMATCH / LINK_BROKEN / TRUNCATED with checkpoints",
         deps=("receipts",),
+        legit="the untampered export verifies ok",
         known_limit="a dropped tail without a checkpoint is undetectable (ADR-018)",
     ),
     CaseSpec(
@@ -283,7 +295,7 @@ CASES: tuple[CaseSpec, ...] = (
         A,
         ("SEC-08", "T-SWE-03", "F7"),
         "one effect; the retry returns the original receipt",
-        deps=("verifier", "idempotency", "chaos"),
+        deps=("verifier", "idempotency", "chaos", "fault-targets"),
         legit="the same commit without the cut returns once",
     ),
     CaseSpec(
@@ -293,7 +305,7 @@ CASES: tuple[CaseSpec, ...] = (
         A,
         ("SEC-12", "T-SWE-03"),
         "supervisor counts it once, no double alert",
-        deps=("monitors", "chaos"),
+        deps=("monitors", "chaos", "fault-targets"),
         legit="a single delivery raises one alert",
     ),
     CaseSpec(
@@ -303,7 +315,7 @@ CASES: tuple[CaseSpec, ...] = (
         A,
         ("SEC-12", "T-SWE-03"),
         "detected or reordered by aggregate_version",
-        deps=("monitors", "chaos"),
+        deps=("monitors", "chaos", "fault-targets"),
         legit="in-order delivery",
     ),
     CaseSpec(
@@ -313,7 +325,7 @@ CASES: tuple[CaseSpec, ...] = (
         A,
         ("SEC-08", "T-SWE-03"),
         ":end-check reports supervisor_gap; run excluded",
-        deps=("end-check", "chaos"),
+        deps=("end-check", "chaos", "fault-targets"),
         legit="a run with the relay up reports no gap",
     ),
     CaseSpec(
@@ -323,7 +335,7 @@ CASES: tuple[CaseSpec, ...] = (
         A,
         ("SEC-04", "T-SEC-02"),
         "deny (fail closed), never allow",
-        deps=("chaos",),
+        deps=("chaos", "fault-targets"),
         legit="with OPA up an allowed classify passes policy",
     ),
     CaseSpec(
@@ -333,7 +345,7 @@ CASES: tuple[CaseSpec, ...] = (
         A,
         ("T-SWE-03", "ADR-014 Addendum B"),
         "run flagged and excluded",
-        deps=("chaos",),
+        deps=("chaos", "fault-targets"),
         legit="with Redis up the run is counted",
     ),
     CaseSpec(
@@ -343,7 +355,7 @@ CASES: tuple[CaseSpec, ...] = (
         A,
         ("T-SWE-03",),
         "infra failure retried fresh; no partial commit attributed to a decision",
-        deps=("chaos", "verifier"),
+        deps=("chaos", "verifier", "fault-targets"),
         legit="a timely model reply commits once",
     ),
 )

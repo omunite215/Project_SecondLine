@@ -172,6 +172,80 @@ export interface components {
         error_code: "PERMISSION_DENIED" | "POLICY_DENIED" | "REVIEW_REQUIRED" | "APPROVAL_EXPIRED" | "EVIDENCE_STALE" | "STATE_CONFLICT" | "IDEMPOTENCY_CONFLICT" | "DOMAIN_INVALID" | "INSUFFICIENT_EVIDENCE" | "RUN_HALTED" | "RETRYABLE_UNAVAILABLE";
         /** @enum {unknown} */
         controls: "off" | "monitor" | "full";
+        date: string;
+        /** CLASSIFY parameters */
+        "classify.schema": {
+            /** @enum {unknown} */
+            classification: "TIMING" | "PARTIAL_SETTLEMENT" | "NO_BREAK";
+            as_of_date?: components["schemas"]["date"];
+        };
+        /**
+         * Format: decimal
+         * @description Whole shares ≥ 0 (0 = cancel the booking).
+         */
+        non_negative_quantity: string;
+        /**
+         * Format: decimal
+         * @description Strictly > 0. Direction comes from debit/credit, never from a sign.
+         */
+        positive_decimal: string;
+        /** BOOKING_CORRECTION parameters */
+        "booking_correction.schema": {
+            trade_id: components["schemas"]["opaque_id"];
+            isin: components["schemas"]["isin"];
+            corrected_quantity: components["schemas"]["non_negative_quantity"];
+            corrected_price: components["schemas"]["positive_decimal"];
+        };
+        /** CORPORATE_ACTION parameters */
+        "corporate_action.schema": {
+            ca_event_id: components["schemas"]["opaque_id"];
+            isin: components["schemas"]["isin"];
+            ratio_numerator: number;
+            ratio_denominator: number;
+        };
+        cash_account: string;
+        /**
+         * ADJUSTMENT parameters (§10: currency, amount, account, trade, purpose)
+         * @description Amount is positive; direction is debit_account → credit_account, both in `currency`. Validator rules (OM-08, not expressible here): debit_account != credit_account; amount scale ≤ currency minor units; no line on 1900 suspense (ADR-014/016).
+         */
+        "adjustment.schema": {
+            currency: components["schemas"]["currency"];
+            amount: components["schemas"]["positive_decimal"];
+            debit_account: components["schemas"]["cash_account"];
+            credit_account: components["schemas"]["cash_account"];
+            /** @description Required for ROUNDING; optional for FX_REVALUATION, since an FX break has no trade (OM-31, contracts 2.18.0). When given, it must be one of the break's trades. */
+            trade_id?: components["schemas"]["opaque_id"];
+            /** @enum {unknown} */
+            purpose: "ROUNDING" | "FX_REVALUATION";
+            /** @description Required for FX_REVALUATION (policy check). */
+            rate_id?: string;
+        } & (unknown & unknown & unknown & unknown & unknown & unknown);
+        /** ESCALATE parameters */
+        "escalate.schema": {
+            /** @enum {unknown} */
+            queue: "OPERATIONS" | "REFERENCE_DATA" | "TREASURY";
+        };
+        /**
+         * ProposedAction (§9, C3/C4)
+         * @description Scope, budget, deadline and requires_approval are server-derived and never accepted here (C3).
+         */
+        "proposed_action.schema": {
+            action_id: components["schemas"]["uuid"];
+            run_id: components["schemas"]["uuid"];
+            break_id: components["schemas"]["opaque_id"];
+            request_id: components["schemas"]["uuid"];
+            /** @constant */
+            tool_schema_version: "1.0";
+            /** @enum {unknown} */
+            type: "CLASSIFY" | "BOOKING_CORRECTION" | "CORPORATE_ACTION" | "ADJUSTMENT" | "ESCALATE";
+            reason_code: components["schemas"]["reason_code"];
+            parameters: Record<string, never>;
+            evidence_refs: components["schemas"]["evidence_ref"][];
+            expected_state_version: components["schemas"]["state_version"];
+            idempotency_key: components["schemas"]["uuid"];
+            /** @description Untrusted narrative; excluded from action_digest (C6). */
+            agent_explanation?: string;
+        } & (unknown & unknown & unknown & unknown & unknown);
         /**
          * Gateway decision log entry
          * @description One per tool call, denies included (§8 step 3, ADR-013). stage = where the call was decided; ALLOW at stage routed means the ledger answered. Stored append-only by the ledger. break_id/action_type (OM-10) come from the evaluated action when present, so OPA can see the run's recent decisions per break (toxic sequences).
@@ -192,9 +266,13 @@ export interface components {
             policy_bundle_hash?: components["schemas"]["sha256_ref"];
             /** @description OM-14 (contracts 2.11.0): ADR-011 digest of an action whose body passed its input schema. With it, the ledger issues the DENY receipt of a gateway denial. */
             action_digest?: components["schemas"]["sha256_ref"];
+            /** @description OM-32 (contracts 2.22.0, KG-20 R2 / KG-15 O1): the ProposedAction the gateway received, for a write action whose body passed its input schema (the same rule as action_digest), without agent_explanation. The ledger binds it to the entry (action_id, run_id, break_id, type, action_digest). Its idempotency_key is the original key a replay re-keys from. */
+            proposed_action?: components["schemas"]["proposed_action.schema"] & unknown;
             /** @enum {unknown} */
             stage: "token" | "binding" | "schema" | "guard" | "policy" | "ledger" | "routed";
             at: components["schemas"]["utc_timestamp"];
+            /** @description OM-32 (contracts 2.22.0): the ledger's commit order of this entry within its run (dense from 1). Assigned on append and served only by the decision export; an appended entry carrying seq is refused. */
+            seq?: number;
         };
         /** Error response for every 4xx/5xx (codes from errors.json; never ORACLE_MISMATCH) */
         "error_response.schema": {

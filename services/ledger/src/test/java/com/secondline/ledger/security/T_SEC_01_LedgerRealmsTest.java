@@ -162,6 +162,19 @@ class T_SEC_01_LedgerRealmsTest {
         assertThat(call(HttpMethod.POST, "/admin/v1/runs", LedgerAuth.service(ns), runBody(ns)).getStatusCode().value()).isEqualTo(201);
     }
 
+    /** OM-32 T-EVAL-03: the decision export is operator-only; the gateway's own service JWT can't read the log back. */
+    @Test
+    void OM_32_decisionExportIsOperatorOnly() throws Exception {
+        UUID run = UUID.fromString(json(call(HttpMethod.POST, "/admin/v1/runs", LedgerAuth.OPERATOR, runBody(ns))).get("run_id").asText());
+        String path = "/admin/v1/ns/" + ns + "/runs/" + run + "/decisions";
+        assertDenied(call(HttpMethod.GET, path, LedgerAuth.service(ns), null), "gateway service JWT");
+        assertDenied(call(HttpMethod.GET, path, null, null), "no credential");
+        assertDenied(call(HttpMethod.GET, path, LedgerAuth.OPERATOR + "x", null), "operator + suffix");
+        ResponseEntity<String> ok = call(HttpMethod.GET, path, LedgerAuth.OPERATOR, null);
+        assertThat(ok.getStatusCode().value()).isEqualTo(200);
+        assertThat(SCHEMAS.validate("runs/decision_export_page.schema.json", json(ok))).isEmpty();
+    }
+
     @Test
     void T_SEC_01_operatorCredentialStaysInTheAdminRealm() throws Exception {
         assertDenied(call(HttpMethod.GET, "/internal/v1/ns/" + ns + "/breaks", LedgerAuth.OPERATOR, null), "operator on internal");

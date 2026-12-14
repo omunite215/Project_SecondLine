@@ -99,3 +99,16 @@ def test_SH_07_max_wall_s_refuses_non_positive_or_huge(
 ) -> None:
     assert one.main(["--scn", "B1", "--stack", "fake", "--out", str(tmp_path), "--max-wall-s", bad]) == 2
     assert "max-wall-s" in capsys.readouterr().err
+
+
+def test_SH_07_a_sha_pinned_priced_profile_is_refused_without_the_spend_cap_path(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review #194 (point 4): this SH-07 path builds a client from a pinned profile hash with no SpendLedger, so a
+    priced (frontier or hosted) profile must never run through it. It refuses before any client is built."""
+    monkeypatch.setenv("SL_LLM_URL", "http://llm.test/v1")
+    frontier = get_profile("frontier-claude")
+    model = {"id": frontier.data["model"], "endpoint_env": "SL_LLM_URL", "profile_sha256": frontier.sha256}
+    with pytest.raises(InfraError) as e:
+        LlmStrategy._default_llm(model, 1, digest_fetch=_no_digest)
+    assert (e.value.cls, e.value.code) == ("config", "PROFILE_NEEDS_SPEND_CAP")

@@ -144,7 +144,7 @@ def _profile_llm(model: JSON, url: str, seed: int, digest_fetch: Any = None) -> 
     settings win (an arm `settings` block next to a pin is refused); the seed and the endpoint stay the runner's."""
     import dataclasses
 
-    from sl_agent.llm.factory import make_llm, resolved_settings
+    from sl_agent.llm.factory import resolved_settings
     from sl_agent.llm.openai_compat import OpenAICompatLlm
     from sl_agent.llm.profiles import ProfileError, load_profiles
 
@@ -165,9 +165,14 @@ def _profile_llm(model: JSON, url: str, seed: int, digest_fetch: Any = None) -> 
             "PROFILE_MODEL_MISMATCH",
             f"arm model {model['id']!r}, profile {p.name!r} serves {p.data.get('model')!r}",
         )
+    if p.backend != "openai_compat" or p.price() is not None:
+        # Review #194 (4): no SpendLedger here, so priced or hosted-API profiles never run on this path.
+        raise InfraError(
+            "config",
+            "PROFILE_NEEDS_SPEND_CAP",
+            f"profile {p.name!r} is priced or not local; it runs only through the KG-15 spend-capped profile path",
+        )
     try:
-        if p.backend != "openai_compat":
-            return make_llm(p)
         kw = {} if digest_fetch is None else {"digest_fetch": digest_fetch}
         settings = dataclasses.replace(resolved_settings(p, **kw), base_url=url, seed=seed)
     except ProfileError as e:

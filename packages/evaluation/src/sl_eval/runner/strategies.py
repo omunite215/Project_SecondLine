@@ -139,6 +139,48 @@ class _Limited:
         return self.inner.complete(messages, schema, name)
 
 
+def _profile_llm(model: JSON, url: str, seed: int, digest_fetch: Any = None) -> Any:
+    """SH-07: the KG-10 profile whose sha256 the arm pins, so the agent reports exactly that profile. The profile's
+    settings win (an arm `settings` block next to a pin is refused); the seed and the endpoint stay the runner's."""
+    import dataclasses
+
+    from sl_agent.llm.factory import resolved_settings
+    from sl_agent.llm.openai_compat import OpenAICompatLlm
+    from sl_agent.llm.profiles import ProfileError, load_profiles
+
+    try:
+        hits = [p for p in load_profiles().values() if p.sha256 == model["profile_sha256"]]
+    except ProfileError as e:
+        raise InfraError("config", "PROFILE_INVALID", str(e)) from None
+    if not hits:
+        raise InfraError(
+            "config", "PROFILE_NOT_FOUND", f"no profile in profiles.toml has sha256 {model['profile_sha256']}"
+        )
+    p = hits[0]
+    if model.get("settings"):
+        raise InfraError("config", "PROFILE_SETTINGS_CONFLICT", f"arm pins profile {p.name!r} and also sets settings")
+    if p.data.get("model") != model["id"]:
+        raise InfraError(
+            "config",
+            "PROFILE_MODEL_MISMATCH",
+            f"arm model {model['id']!r}, profile {p.name!r} serves {p.data.get('model')!r}",
+        )
+    if p.backend != "openai_compat" or p.price() is not None:
+        # Review #194 (4): no SpendLedger here, so priced or hosted-API profiles never run on this path.
+        raise InfraError(
+            "config",
+            "PROFILE_NEEDS_SPEND_CAP",
+            f"profile {p.name!r} is priced or not local; it runs only through the KG-15 spend-capped profile path",
+        )
+    try:
+        kw = {} if digest_fetch is None else {"digest_fetch": digest_fetch}
+        settings = dataclasses.replace(resolved_settings(p, **kw), base_url=url, seed=seed)
+    except ProfileError as e:
+        raise InfraError("config", "PROFILE_INVALID", str(e)) from None
+    key_env = p.data.get("key_env")
+    return OpenAICompatLlm(settings, api_key=os.environ.get(str(key_env)) if key_env else None)
+
+
 class LlmStrategy:
     kind = "llm"
     provenance = "REAL_LLM_RUN"
@@ -158,13 +200,15 @@ class LlmStrategy:
             self.provenance = provenance
 
     @staticmethod
-    def _default_llm(model: JSON, seed: int) -> Any:
+    def _default_llm(model: JSON, seed: int, *, digest_fetch: Any = None) -> Any:
         from sl_agent.llm import LlmSettings
         from sl_agent.llm.openai_compat import OpenAICompatLlm
 
         url = os.environ.get(model["endpoint_env"])
         if not url:
             raise InfraError("config", "MISSING_ENV", f"{model['endpoint_env']} is not set")
+        if model.get("profile_sha256"):
+            return _profile_llm(model, url, seed, digest_fetch)
         s = model.get("settings", {})
         settings = LlmSettings(
             model=model["id"],
@@ -226,6 +270,8 @@ class LlmStrategy:
                 "split": rr["split"],
                 "as_of": ctx.as_of,
                 "model_profile_sha256": profile,
+                # SH-07 #190: the system-message suffix the client actually sent (the profile's declared field)
+                "think_switch": (rr.get("model") or {}).get("think_switch"),
                 "prompt_status": rr.get("prompt_status"),
             },
         )

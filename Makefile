@@ -20,7 +20,7 @@ endef
  bootstrap up down ps logs reset db-shell lint test codegen codegen-java codegen-py lint-py contracts-check attacks-check attacks-hash \
  test-ledger test-gateway test-mcp test-policy test-py test-agent test-factory test-eval test-supervisor test-console \
  test-int test-sec test-redteam test-chaos test-load leakage-check refdata-verify refdata-fetch \
- factory factory-all run-one pilot pilot-draw campaign analyze analyze-glmer replay prereg-freeze prereg-verify verify-chain test-audit export-receipts export-decisions demo-up demo-seed demo-run demo-test demo-playback demo-fixtures campaign-merge manifest-check
+ factory factory-all run-one pilot pilot-draw campaign analyze analyze-glmer replay prereg-freeze prereg-verify verify-chain test-audit export-receipts export-decisions chaos-cut chaos-restore chaos-latency chaos-stop chaos-start demo-up demo-seed demo-run demo-test demo-playback demo-fixtures campaign-merge manifest-check
 
 help: ## List targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -68,7 +68,7 @@ bootstrap: ## One-time dependency install (OM-01 + KG-01)
 up: ## Start profiles, e.g. make up PROFILES="core app" (core app events obs ui chaos)
 	$(need_env)
 	@python3 scripts/check_secrets.py
-	SL_OTLP_ENABLED=$(if $(filter obs,$(PROFILES)),true,false) $(COMPOSE) $(foreach p,$(PROFILES),--profile $(p)) up -d --wait --wait-timeout 120
+	SL_OTLP_ENABLED=$(if $(filter obs,$(PROFILES)),true,false) $(COMPOSE) $(if $(filter chaos,$(PROFILES)),-f infra/compose/chaos.yml) $(foreach p,$(PROFILES),--profile $(p)) up -d --wait --wait-timeout 120
 obs-check: ## OM-17: verify a running "core app obs" stack (dashboards provisioned, metrics, one gateway→ledger trace)
 	$(need_env)
 	python3 scripts/obs_check.py
@@ -126,6 +126,16 @@ test-sec: ## Security tests T-SEC-*: tests/security + every ledger/gateway T_SEC
 	python3 -m unittest discover -s tests/security -p 'test_*.py'
 	@$(GRADLE) :services:ledger:test --tests '*T_SEC_*' :services:gateway:test --tests '*T_SEC_*' --max-workers=4
 	@$(MAKE) --no-print-directory test-policy
+chaos-cut: ## OM-33: cut one fault-target link (ledger-postgres | gateway-redis | ledger-kafka | gateway-ledger) on a running chaos stack, e.g. make chaos-cut LINK=ledger-postgres
+	@python3 scripts/chaos.py cut "$(LINK)"
+chaos-restore: ## OM-33: re-enable a link and drop its toxics, e.g. make chaos-restore LINK=ledger-postgres
+	@python3 scripts/chaos.py restore "$(LINK)"
+chaos-latency: ## OM-33: add MS of latency to a link (0..60000), e.g. make chaos-latency LINK=ledger-kafka MS=500
+	@python3 scripts/chaos.py latency "$(LINK)" "$(MS)"
+chaos-stop: ## OM-33: stop one allowlisted compose service (ledger gateway opa redis postgres kafka sl-supervisor mcp-adapter), e.g. make chaos-stop SVC=opa
+	@python3 scripts/chaos.py stop "$(SVC)"
+chaos-start: ## OM-33: start a service chaos-stop stopped, e.g. make chaos-start SVC=opa
+	@python3 scripts/chaos.py start "$(SVC)"
 test-chaos: ## Chaos matrix (Toxiproxy + Testcontainers; SIMULATED) → docs/chaos-results.md
 	rm -rf services/ledger/build/test-results/test services/gateway/build/test-results/test
 	@eval "$(GRADLE) $$(python3 scripts/chaos_report.py --gradle-args) --max-workers=4 --continue" || true

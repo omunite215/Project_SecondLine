@@ -57,6 +57,21 @@
       "$ref": "../common.schema.json#/$defs/sha256_ref",
       "description": "OM-14 (contracts 2.11.0): ADR-011 digest of an action whose body passed its input schema. With it, the ledger issues the DENY receipt of a gateway denial."
     },
+    "proposed_action": {
+      "description": "OM-32 (contracts 2.22.0, KG-20 R2 / KG-15 O1): the ProposedAction the gateway received, for a write action whose body passed its input schema (the same rule as action_digest), without agent_explanation. The ledger binds it to the entry (action_id, run_id, break_id, type, action_digest). Its idempotency_key is the original key a replay re-keys from.",
+      "allOf": [
+        {
+          "$ref": "../actions/proposed_action.schema.json"
+        },
+        {
+          "not": {
+            "required": [
+              "agent_explanation"
+            ]
+          }
+        }
+      ]
+    },
     "stage": {
       "enum": [
         "token",
@@ -70,6 +85,11 @@
     },
     "at": {
       "$ref": "../common.schema.json#/$defs/utc_timestamp"
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "OM-32 (contracts 2.22.0): the ledger's commit order of this entry within its run (dense from 1). Assigned on append and served only by the decision export; an appended entry carrying seq is refused."
     }
   }
 }

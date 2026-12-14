@@ -13,6 +13,9 @@ com.secondline.gateway
              4xx pass-through only for contract errors; postAction sends X-Policy-Decision-Id = the call's pre-generated
              decision-log id and, in full, X-Policy-Bundle-Hash — OM-08 D6; OPA REVIEW_REQUIRED → routed with
              X-Policy-Decision: REVIEW_REQUIRED, the ledger holds it (202) — OM-11 ADR-021), PolicyClient (OPA, 200 ms), DecisionLog
+             (OM-32: a schema-valid write action's entry carries proposed_action = the received body without agent_explanation,
+             denied ones included; the ledger binds it to the entry and serves it in the operator decision export; a lost write entry
+             sets the ledger's history_incomplete in every condition, the in-memory fail-closed set stays full-only)
   guard/     RunGuard → DurableRunGuard (OM-12): budgets (calls, wall, cost units, C_msg), halts, per-run policy lock.
              RedisRunStore mirrors; LedgerDurableRuns (agent_runs) is authoritative. Redis down → durable halt still
              blocks, else RETRYABLE_UNAVAILABLE. Tests: MemoryRunStore/FakeDurableRuns/Guards, TestRedis (one container)

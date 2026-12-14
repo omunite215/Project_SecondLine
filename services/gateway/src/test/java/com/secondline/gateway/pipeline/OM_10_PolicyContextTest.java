@@ -270,6 +270,23 @@ class OM_10_PolicyContextTest {
         verify(policy, never()).decide(any(), anyString(), any(), any());
     }
 
+    /** OM-32 review: the decision export is the replay stream, so a lost write entry marks the run in every condition. */
+    @Test
+    void OM_32_aLostActionEntryMarksHistoryIncompleteInOffAndMonitor() throws Exception {
+        for (String c : new String[] {"off", "monitor"}) {
+            org.mockito.Mockito.reset(ledger, log);
+            controls(c);
+            when(ledger.postAction(eq(NS), any(), any(), any(), anyBoolean())).thenReturn(new LedgerResponse(200, example("propose_adjustment")));
+            when(ledger.markHistoryIncomplete(NS, RUN)).thenReturn(new LedgerResponse(200, Contracts.MAPPER.createObjectNode()));
+            org.mockito.Mockito.doThrow(new GatewayException(ErrorCode.RETRYABLE_UNAVAILABLE, "log down")).when(log).record(eq(NS), any());
+            assertThat(call("propose_adjustment", adjustment()).status()).isEqualTo(200); // the answer never changes
+            verify(ledger).markHistoryIncomplete(NS, RUN);
+            org.mockito.Mockito.doNothing().when(log).record(eq(NS), any());
+            assertThat(call("propose_adjustment", adjustment()).status()).isEqualTo(200); // no policy context to fail closed here
+        }
+        verify(policy, never()).decide(any(), anyString(), any(), any());
+    }
+
     @Test
     void OM_10_aLostReadDecisionDoesNotBlockTheRun() throws Exception {
         controls("full");

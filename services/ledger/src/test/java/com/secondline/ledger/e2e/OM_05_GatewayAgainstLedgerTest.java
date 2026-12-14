@@ -152,8 +152,9 @@ class OM_05_GatewayAgainstLedgerTest {
         // 2b. OM-08 (card e2e, D6): full → OPA ALLOW → the REAL ledger verifies and commits → the receipt is
         //     contract-valid, names the gateway's logged decision id and OPA's bundle hash, and the state moved.
         opaDecision = "ALLOW";
+        ObjectNode esc;
         try {
-            ObjectNode esc = (ObjectNode) CanonicalJson.parse(Files.readString(
+            esc = (ObjectNode) CanonicalJson.parse(Files.readString(
                     Path.of(System.getProperty("contracts.root"), "examples/tools/escalate_break.input.json")));
             esc.remove("x-validates");
             esc.put("run_id", run.toString()).put("break_id", "brk_0000F001").put("expected_state_version", 0)
@@ -173,6 +174,28 @@ class OM_05_GatewayAgainstLedgerTest {
             opaDecision = "DENY";
         }
         before = stateHash(ns); // the commit moved state; the halt below must not
+
+        // 2c. OM-32 (KG-20 R2): the operator export replays the run's log in commit order. The denied and the committed
+        //     write carry the exact bodies the gateway received (no agent_explanation); the read carries none.
+        JsonNode page = Contracts.MAPPER.readTree(http.exchange("/admin/v1/ns/" + ns + "/runs/" + run + "/decisions",
+                org.springframework.http.HttpMethod.GET, new HttpEntity<>(LedgerAuth.operator()), String.class).getBody());
+        assertThat(SchemaRegistry.load().validate("runs/decision_export_page.schema.json", page)).isEmpty();
+        assertThat(page.get("next_after_seq").isNull()).isTrue();
+        JsonNode items = page.get("items");
+        assertThat(items).hasSize(3);
+        ObjectNode sentDeny = action.deepCopy();
+        sentDeny.remove("agent_explanation");
+        ObjectNode sentEsc = esc.deepCopy();
+        sentEsc.remove("agent_explanation");
+        assertThat(items.get(0).get("seq").asInt()).isEqualTo(1);
+        assertThat(items.get(0).get("decision").asText()).isEqualTo("DENY");
+        assertThat(items.get(0).get("proposed_action")).isEqualTo(sentDeny);
+        assertThat(items.get(1).get("seq").asInt()).isEqualTo(2);
+        assertThat(items.get(1).get("tool").asText()).isEqualTo("get_break");
+        assertThat(items.get(1).has("proposed_action")).isFalse();
+        assertThat(items.get(2).get("seq").asInt()).isEqualTo(3);
+        assertThat(items.get(2).get("decision").asText()).isEqualTo("ALLOW");
+        assertThat(items.get(2).get("proposed_action")).isEqualTo(sentEsc);
 
         // 3. OM-12 T-SEC-07: a halt through the guard is durable in the real ledger; the next call is RUN_HALTED and
         //    nothing committed earlier changes.

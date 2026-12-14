@@ -189,6 +189,13 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - done: contract + ledger endpoint with tests (realm matrix, all lines of a booking correction, run scoping, Decimal-string amounts, typed 403/422); Kunal approves the contract + ADR-024; a supervisor integration test reads lines through it on a running core stack (KG-11).
 - evidence: merged #175 (2904b844): ledger supervisor realm + posted-lines route, contracts 2.21.0; handoff docs/team/handoffs/2026-12-13-om-to-kunal-contracts-2.21.0-transaction-lines.md; Kunal approved; CI green. Consumer: KG-11 #192 (in review)
 
+### OM-35 · Observed I9 mode: supervisor heartbeat → run_status.supervisor_i9 (KG-15 #193 option a)
+- meta: P1 | M-4 | 1.5d | deps: OM-34, OM-30 | status: todo
+- refs: §8 §11 §12 §14 | REQ-007 REQ-008 | T-SEC-03 | I9 | ADR-014 ADR-024
+- plan: docs/plans/OM-35.md
+- build: ADR-024 Addendum A (one write in the supervisor realm: POST /supervisor/v1/heartbeat, no financial state) + ADR-014 Addendum E; contracts 2.23.0 (heartbeat schema, run_status.supervisor_i9 optional, absent = not_evaluated); ledger cached I9 reading (stale-after 15 s), V019 one-way agent_runs.i9_unobserved set on monitor/full commits without live I9, :end-check publishes supervisor_i9. Kunal: supervisor heartbeat task + runner writes supervisor.i9_observed and flips I9_OBSERVED_SIGNAL (after the signer lands, ≥ 2026-12-18).
+- done: ADRs ☑☑; contracts 2.23.0 + handoff merged; OM_35_* ledger tests green in CI; runner records i9_observed from run_status; live check on core+app+events (supervisor up → live, chaos-stop sl-supervisor mid-run → not_evaluated), labelled SIMULATED faults.
+
 ### OM-14 · Decision receipts: hash chain, signatures, checkpoints
 - meta: P1 | M-3 | 2d | mcs=1d | learn | deps: OM-08 | status: done
 - refs: §9 §12 | REQ-009 | T-SEC-05 | ADR-012 | SEC-09 | F9 | NFR-05 | RSK-09

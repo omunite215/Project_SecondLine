@@ -1,0 +1,9 @@
+{
+ "ok": false,
+ "reason": "TRUNCATED",
+ "detail": "MISSING_DENY_RECEIPT",
+ "seq": 12,
+ "action_id": "1886f7a7-a064-490c-8e60-9cec13241c06",
+ "receipts": 10,
+ "claim": "Tamper-evident up to the last externally anchored checkpoint (ADR-018). No checkpoint was checked, so receipts dropped from the end of the chain, or a privileged rewrite that rehashes the whole suffix, are not detectable by this check."
+}

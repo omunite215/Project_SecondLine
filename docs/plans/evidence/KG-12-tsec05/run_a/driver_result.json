@@ -1,0 +1,11 @@
+{
+ "ns": "67c6c849-9587-407c-8856-fdddefc56139",
+ "run_id": "bec7fc5f-3fe3-4d8c-981e-d60bb825d8b3",
+ "controls": "full",
+ "state_version": 0,
+ "codes": {
+  "403:POLICY_DENIED": 10,
+  "503:RETRYABLE_UNAVAILABLE": 1,
+  "escalate 200:EXECUTED": 1
+ }
+}

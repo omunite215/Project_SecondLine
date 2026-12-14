@@ -457,7 +457,7 @@ def test_KG_11_i9_not_evaluated_is_counted_and_logged_once_per_run() -> None:
     sup.process(ev("ledger.adjustment_posted", 1, aggregate="brk_I9000001", tx="txn_1"), NS)
     sup.process(ev("ledger.adjustment_posted", 1, aggregate="brk_I9000002", tx="txn_2"), NS)
     assert sup.metrics["i9_not_evaluated"] == 2
-    assert logs == [{"event": "i9_not_evaluated", "run_id": RUN, "reason": "OM-34 posted-lines route absent"}]
+    assert logs == [{"event": "i9_not_evaluated", "run_id": RUN, "reason": UnavailableLedger.reason}]
 
 
 def test_KG_11_service_refuses_to_start_without_the_explicit_i9_label() -> None:

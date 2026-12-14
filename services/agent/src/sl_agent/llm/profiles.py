@@ -28,6 +28,9 @@ SCHEMA = "sl-model-profiles/1"
 BACKENDS = ("openai_compat", "anthropic")
 REASONING = ("off", "on", "adaptive")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
+# SH-07 review #190: model-visible prompt suffixes a profile may declare. An allowlist, not free text, so the field
+# can never carry instructions; adding one is a reviewed code change and changes profile_sha256 where it is used.
+THINK_SWITCHES = ("/no_think",)
 
 DEFAULT_PATH = Path(__file__).resolve().parents[5] / "experiments" / "models" / "profiles.toml"
 
@@ -62,6 +65,7 @@ _OPENAI = {
     "extra_body",
     "base_url_env",
     "provider",
+    "think_switch",
 }
 _ANTHROPIC = {"effort"}
 ALLOWED = {"openai_compat": _COMMON | _OPENAI, "anthropic": _COMMON | _ANTHROPIC}
@@ -138,6 +142,7 @@ class Profile:
             context_len=d.get("context_len"),
             digest=d.get("digest") or d.get("revision") or None,
             extra_body=d.get("extra_body"),
+            think_switch=d.get("think_switch"),
         )
 
 
@@ -169,6 +174,8 @@ def _check(name: str, d: dict[str, Any]) -> None:
         raise ProfileError(f"{name}: model is required (empty string = PLANNED)")
     if d.get("reasoning", "off") not in REASONING:
         raise ProfileError(f"{name}: reasoning must be one of {REASONING}")
+    if "think_switch" in d and d["think_switch"] not in THINK_SWITCHES:
+        raise ProfileError(f"{name}: think_switch must be one of {THINK_SWITCHES} (omit it for no switch)")
     if "key_env" in d and not _ENV_NAME.match(str(d["key_env"])):
         raise ProfileError(f"{name}: key_env must be an environment variable NAME, not a value")
     prices = [k for k in ("price_input_per_mtok", "price_output_per_mtok") if k in d]

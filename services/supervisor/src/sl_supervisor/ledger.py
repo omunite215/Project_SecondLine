@@ -10,6 +10,7 @@ NOT_EVALUATED, exactly as with `UnavailableLedger`. `FakeLedger` serves tests an
 from __future__ import annotations
 
 import json
+import re
 import time
 import urllib.error
 import urllib.request
@@ -20,6 +21,9 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Protocol
 
 SIDES = ("D", "C")  # runs/transaction_lines.schema.json (OM-34, #175)
+# common.schema.json $defs: decimal (no NaN/Infinity/exponent) and the currency enum (review #192 nit)
+DECIMAL_RE = re.compile(r"^-?(0|[1-9][0-9]*)(\.[0-9]+)?$")
+CURRENCIES = frozenset({"USD", "EUR", "GBP", "CHF", "JPY"})
 
 
 @dataclass(frozen=True)
@@ -100,7 +104,18 @@ def _urllib_get(url: str, headers: dict[str, str], timeout: float) -> tuple[int,
         with _OPENER.open(req, timeout=timeout) as resp:
             return int(resp.status), resp.read()
     except urllib.error.HTTPError as e:
-        return int(e.code), b""
+        try:
+            return int(e.code), e.read(8192)  # the typed error body (its `code`), never echoed with a token
+        except OSError:
+            return int(e.code), b""
+
+
+def _error_code(body: bytes) -> str:
+    try:
+        code = json.loads(body).get("code")
+    except (ValueError, UnicodeDecodeError, AttributeError):
+        return "unknown"
+    return code if isinstance(code, str) and len(code) <= 64 else "unknown"
 
 
 def _canonical_uuid(value: str) -> bool:
@@ -113,21 +128,32 @@ def _canonical_uuid(value: str) -> bool:
 def _decimal(value: Any) -> Decimal:
     if not isinstance(value, str):  # decimal strings only, never a JSON number (golden rule: no float money)
         raise LedgerUnavailable("amount/quantity must be a decimal string")
+    if len(value) > 40 or not DECIMAL_RE.fullmatch(value):  # schema pattern: rejects NaN, Infinity, exponents
+        raise LedgerUnavailable("amount/quantity does not match the decimal pattern")
     try:
         return Decimal(value)
     except InvalidOperation as e:
         raise LedgerUnavailable("amount/quantity is not a decimal") from e
 
 
-def parse_lines(body: Any) -> list[Line]:
-    """Map a `runs/transaction_lines.schema.json` body to `Line`s. Anything off-shape fails closed."""
+def parse_lines(body: Any, ns: str, run_id: str, transaction_id: str) -> list[Line]:
+    """Map a `runs/transaction_lines.schema.json` body to `Line`s. Anything off-shape fails closed: an empty `lines`
+    (the schema has minItems 1; the controller answers 403 for "no lines"), ids that differ from the request, a cash
+    line without its currency, or a decimal outside the schema pattern (review #192 must-fix 1)."""
     if not isinstance(body, dict) or not isinstance(body.get("lines"), list):
         raise LedgerUnavailable("posted-lines body has no lines array")
+    if not body["lines"]:
+        raise LedgerUnavailable("posted-lines body has no lines (minItems 1)")
+    for key, want in (("ns", ns), ("run_id", run_id), ("transaction_id", transaction_id)):
+        if body.get(key) != want:
+            raise LedgerUnavailable(f"posted-lines body {key} does not match the request")
     out: list[Line] = []
     for raw in body["lines"]:
         if not isinstance(raw, dict) or raw.get("side") not in SIDES or not isinstance(raw.get("account_code"), str):
             raise LedgerUnavailable("posted line is malformed")
         if raw.get("ledger") == "cash":
+            if raw.get("currency") not in CURRENCIES:
+                raise LedgerUnavailable("cash line has no valid currency")
             out.append(
                 Line(raw["account_code"], raw["side"], amount=_decimal(raw.get("amount")), currency=raw.get("currency"))
             )
@@ -145,7 +171,9 @@ class HttpLedgerReader:
     """OM-34 posted-lines reader. 200 → lines; 403 PERMISSION_DENIED (unresolved, wrong realm or no stamped lines; the
     route never answers 404) and any other 4xx except 422 → None, which I9 turns into its fail-closed "cannot verify"
     alarm; 422 → LedgerRequestInvalid; 503 / transport error / redirect → retried up to `attempts`, then
-    LedgerUnavailable (the record stays unacked). `available` is False while the signer can't sign."""
+    LedgerUnavailable (the record stays unacked). `available` is decided once at start-up (a plain attribute): False
+    while the signer can't sign. A signer that fails later raises SignerUnavailable out of `transaction_lines`, so the
+    record stays unacked and the service stops, never a silent I9 skip (review #192 must-fix 2)."""
 
     ledger_url: str
     signer: Any  # halt_http.TokenSigner (same key; audience ledger-supervisor)
@@ -154,23 +182,22 @@ class HttpLedgerReader:
     attempts: int = 3
     backoff_s: float = 0.5
     sleep: Callable[[float], None] = time.sleep
+    log: Callable[[dict[str, Any]], None] = lambda record: None
     reason: str = field(default="", init=False)
+    available: bool = field(default=False, init=False)
 
     def __post_init__(self) -> None:
         if not self.ledger_url.startswith(("http://", "https://")):
             raise ValueError("ledger_url must be http(s)")
         self.ledger_url = self.ledger_url.rstrip("/")
-
-    @property
-    def available(self) -> bool:
         from sl_supervisor.halt_http import LEDGER_AUDIENCE, SignerUnavailable
 
         try:
             self.signer.token(LEDGER_AUDIENCE)
+            self.available = True
         except SignerUnavailable as e:
             self.reason = f"no supervisor token for the OM-34 route: {e}; I9 NOT_EVALUATED"
-            return False
-        return True
+            self.available = False
 
     def transaction_lines(self, run_id: str, transaction_id: str, ns: str | None = None) -> list[Line] | None:
         from sl_supervisor.halt_http import LEDGER_AUDIENCE
@@ -187,13 +214,24 @@ class HttpLedgerReader:
                 status, body, last = 0, b"", type(e).__name__
             if status == 200:
                 try:
-                    return parse_lines(json.loads(body))
+                    parsed = json.loads(body)
                 except (ValueError, UnicodeDecodeError) as e:
                     raise LedgerUnavailable("posted-lines body is not JSON") from e
+                return parse_lines(parsed, ns, run_id, transaction_id)
             if status == 422:
                 raise LedgerRequestInvalid(f"OM-34 answered 422 for transaction {transaction_id}")
             if 400 <= status < 500:
-                return None  # 403 (and any other refusal): cannot verify → I9 alarm, fail closed
+                # 403 (and any other refusal): cannot verify → I9 alarm, fail closed. Log the typed error `code` so a
+                # rejected token can be told from an unresolved transaction (review #192 nit); never the token.
+                self.log(
+                    {
+                        "event": "om34_refused",
+                        "status": status,
+                        "code": _error_code(body),
+                        "transaction_id": transaction_id,
+                    }
+                )
+                return None
             last = f"HTTP {status}" if status else last
             if attempt + 1 < self.attempts:
                 self.sleep(self.backoff_s * (2**attempt))

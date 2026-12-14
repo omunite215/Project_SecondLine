@@ -60,7 +60,7 @@ def build_supervisor(
     SL_SUPERVISOR_I9=not_evaluated, and says so at startup (review #183 must-fix 3)."""
     signer = UnavailableSigner()
     url = env.get("SL_LEDGER_SUPERVISOR_URL", "").strip()
-    ledger: LedgerReader = HttpLedgerReader(url, signer) if url else UnavailableLedger()
+    ledger: LedgerReader = HttpLedgerReader(url, signer, log=_log) if url else UnavailableLedger()
     i9_runs = getattr(ledger, "available", True) is not False
     if not i9_runs and env.get("SL_SUPERVISOR_I9", "").strip() != I9_LABEL:
         print(

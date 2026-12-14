@@ -175,10 +175,11 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - evidence: merged #187 (contracts 2.22.0 decision_export_page, ledger seq + operator export, gateway payload); Kunal approved; CI green
 
 ### OM-33 · Compose-level fault targets for red-team family 6 (KG-14 O2)
-- meta: P2 | M-3 | 1d | deps: OM-18 | status: todo
+- meta: P2 | M-3 | 1d | deps: OM-18 | status: review
 - refs: §15 §18 | REQ-012 | T-SEC-06 | SEC-01
 - build: the `chaos` profile routes ledger→postgres, gateway→redis and ledger→kafka through Toxiproxy when enabled; `make chaos-cut LINK=`, `chaos-restore LINK=`, `chaos-latency LINK= MS=`, `chaos-stop SVC=`, `chaos-start SVC=` (local stack only, loopback API). Answers Kunal's O2 on #139.
 - done: each target is exercised by a kit/integration test on a running core+app+chaos stack; KG-14 family 6 can call them; results SIMULATED.
+- evidence: SIMULATED faults. infra/compose/chaos.yml (make up with chaos) routes ledger→postgres, gateway→redis, gateway→ledger and ledger→kafka (when LEDGER_KAFKA_BOOTSTRAP set) through Toxiproxy; scripts/chaos.py + make chaos-cut|restore|latency|stop|start (4 links, service allowlist, loopback API; #188 M1: every link command first checks the consumer's live env names its toxiproxy listener, else exit 2 `REFUSED, not routed through toxiproxy`, so a cut on a plain make up is never a silent no-op). tests/kit/test_om_33_chaos_targets.py 18/18; tests/chaos/test_om_33_live.py 9/9 on a local core+app+events+chaos stack: cut → 503 RETRYABLE_UNAVAILABLE + recovery (ledger-postgres, gateway-redis, gateway-ledger), latency felt (all three), OPA stop → full write 503 with positive controls before/after (KG-14 6.5), ledger-kafka cut → monitor writes refused until restore, gateway-ledger 2.5 s in off → 503 to the agent while the ledger committed (KG-14 6.1 shape). CI stack job runs the live test (fails, not skips, in CI).
 
 ### OM-34 · Ledger posted-lines read route for supervisor I9 (KG-11 S1, KG-17 O4)
 - meta: P1 | M-4 | 2d | deps: OM-08, OM-13 | status: done
@@ -186,7 +187,7 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - plan: docs/plans/OM-34.md
 - build: ADR-024 supervisor realm on the ledger: `/supervisor/**`, GET only, supervisor service JWT with `aud ledger-supervisor` (distinct from its gateway halt token's `gateway-internal`), public key `LEDGER_SUPERVISOR_JWK_PATH`. V017 stamps every action entry with (run_id, action_id) (transaction-local settings; action_id is unique per run only). Contracts 2.21.0: `openapi/ledger-supervisor.yaml` `GET /supervisor/v1/ns/{ns}/runs/{run_id}/transactions/{transaction_id}/lines` → `runs/transaction_lines.schema.json` (all cash + securities lines of the EXECUTED action, reversals included; Decimal strings; entries by opaque ref). Unresolved id → 403 PERMISSION_DENIED (the ledger never says 404 for an id), malformed → 422 DOMAIN_INVALID. `/handoff` to Kunal. Unblocks KG-11's `LedgerReader.transaction_lines` (S1) so I9 runs live in the KG-17 pilot (Om's answer on #167, 2026-12-13).
 - done: contract + ledger endpoint with tests (realm matrix, all lines of a booking correction, run scoping, Decimal-string amounts, typed 403/422); Kunal approves the contract + ADR-024; a supervisor integration test reads lines through it on a running core stack (KG-11).
-- evidence: merged #175 (ledger supervisor realm + posted-lines route, contracts 2.21.0); Kunal approved; CI green. Consumer: KG-11 #192 (in review)
+- evidence: merged #175 (2904b844): ledger supervisor realm + posted-lines route, contracts 2.21.0; handoff docs/team/handoffs/2026-12-13-om-to-kunal-contracts-2.21.0-transaction-lines.md; Kunal approved; CI green. Consumer: KG-11 #192 (in review)
 
 ### OM-14 · Decision receipts: hash chain, signatures, checkpoints
 - meta: P1 | M-3 | 2d | mcs=1d | learn | deps: OM-08 | status: done

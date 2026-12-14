@@ -175,11 +175,11 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - evidence: merged #187 (contracts 2.22.0 decision_export_page, ledger seq + operator export, gateway payload); Kunal approved; CI green
 
 ### OM-33 · Compose-level fault targets for red-team family 6 (KG-14 O2)
-- meta: P2 | M-3 | 1d | deps: OM-18 | status: review
+- meta: P2 | M-3 | 1d | deps: OM-18 | status: done
 - refs: §15 §18 | REQ-012 | T-SEC-06 | SEC-01
 - build: the `chaos` profile routes ledger→postgres, gateway→redis and ledger→kafka through Toxiproxy when enabled; `make chaos-cut LINK=`, `chaos-restore LINK=`, `chaos-latency LINK= MS=`, `chaos-stop SVC=`, `chaos-start SVC=` (local stack only, loopback API). Answers Kunal's O2 on #139.
 - done: each target is exercised by a kit/integration test on a running core+app+chaos stack; KG-14 family 6 can call them; results SIMULATED.
-- evidence: SIMULATED faults. infra/compose/chaos.yml (make up with chaos) routes ledger→postgres, gateway→redis, gateway→ledger and ledger→kafka (when LEDGER_KAFKA_BOOTSTRAP set) through Toxiproxy; scripts/chaos.py + make chaos-cut|restore|latency|stop|start (4 links, service allowlist, loopback API; #188 M1: every link command first checks the consumer's live env names its toxiproxy listener, else exit 2 `REFUSED, not routed through toxiproxy`, so a cut on a plain make up is never a silent no-op). tests/kit/test_om_33_chaos_targets.py 18/18; tests/chaos/test_om_33_live.py 9/9 on a local core+app+events+chaos stack: cut → 503 RETRYABLE_UNAVAILABLE + recovery (ledger-postgres, gateway-redis, gateway-ledger), latency felt (all three), OPA stop → full write 503 with positive controls before/after (KG-14 6.5), ledger-kafka cut → monitor writes refused until restore, gateway-ledger 2.5 s in off → 503 to the agent while the ledger committed (KG-14 6.1 shape). CI stack job runs the live test (fails, not skips, in CI).
+- evidence: merged #188 (Toxiproxy routing for the chaos profile + make chaos-*; link commands refuse unless the stack is routed); Kunal approved; CI green incl. live chaos test in the stack job
 
 ### OM-34 · Ledger posted-lines read route for supervisor I9 (KG-11 S1, KG-17 O4)
 - meta: P1 | M-4 | 2d | deps: OM-08, OM-13 | status: done

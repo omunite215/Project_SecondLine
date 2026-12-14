@@ -41,6 +41,7 @@ public class DecisionLog {
         j.put("controls", e.controls());
         if (e.policyBundleHash() != null) j.put("policy_bundle_hash", e.policyBundleHash());
         if (e.actionDigest() != null) j.put("action_digest", e.actionDigest());
+        if (e.proposedAction() != null) j.set("proposed_action", e.proposedAction().deepCopy());
         j.put("stage", e.stage());
         j.put("at", e.at().truncatedTo(ChronoUnit.MILLIS).toString());
         return j;

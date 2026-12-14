@@ -117,7 +117,7 @@ class Supervisor:
             i12_sequence.check(e, st)
             + i11_freshness.check(e, st)
             + i10_transitions.check(e, st)
-            + i9_suspense.check(e, st, self.ledger)
+            + i9_suspense.check(e, st, self.ledger, ns)
         )
         updates = {(e.run_id, s.invariant, s.subject): s for s in statuses}
         newly = any(s.violated and not self.status.get(k, False) for k, s in updates.items())
@@ -176,7 +176,7 @@ class Supervisor:
                 i12_sequence.check(e, st)
                 + i11_freshness.check(e, st)
                 + i10_transitions.check(e, st)
-                + i9_suspense.check(e, st, self.ledger)
+                + i9_suspense.check(e, st, self.ledger, ns)
             )
             updates = {(e.run_id, s.invariant, s.subject): s for s in statuses}
             alerts = [
@@ -204,7 +204,13 @@ class Supervisor:
             self.metrics["i9_not_evaluated"] += 1
             if e.run_id not in self.i9_not_evaluated_runs:
                 self.i9_not_evaluated_runs.add(e.run_id)
-                self.log({"event": "i9_not_evaluated", "run_id": e.run_id, "reason": "OM-34 posted-lines route absent"})
+                self.log(
+                    {
+                        "event": "i9_not_evaluated",
+                        "run_id": e.run_id,
+                        "reason": getattr(self.ledger, "reason", "") or "I9 unavailable",
+                    }
+                )
         if e.event_type not in EVENT_TYPES:
             self.metrics["unknown_event_types"] += 1
             self.unknown_types.add(e.event_type)

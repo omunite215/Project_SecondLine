@@ -208,7 +208,8 @@ def _llm_unit(tmp_path: Path, stack: FakeStack, **over: Any) -> tuple[Any, dict[
     from runner_testlib import config, runner, scenarios
     from test_kg_15_runner import LLM_ARM, _escalate_llm
 
-    cfg = config(scenarios={"source": "factory", "count": 1}, arms=[LLM_ARM], provenance="SIMULATED", **over)
+    arm = over.pop("arm", LLM_ARM)
+    cfg = config(scenarios={"source": "factory", "count": 1}, arms=[arm], provenance="SIMULATED", **over)
     scn = scenarios(cfg)[0]
     r = runner(cfg, tmp_path, stack=stack, llm_factory=lambda model, seed: _escalate_llm(scn.bundle))
     return r, cfg
@@ -254,7 +255,9 @@ def test_SH_07_exploratory_run_labels_observed_receipts_fallback(tmp_path: Path)
 def test_SH_07_confirmatory_run_refuses_to_grade_on_observed_receipts(tmp_path: Path) -> None:
     from sl_agent import prompts
     from sl_eval.runner.pipeline import CampaignAbort
+    from test_kg_15_runner import LLM_ARM
 
-    r, _ = _llm_unit(tmp_path, _NoReceiptRoute(), exploratory=False, prompt_hash=prompts.bundle_hash())
+    off = {**LLM_ARM, "arm_id": "llm-off", "controls": "off"}  # confirmatory monitor/full is refused (review #193)
+    r, _ = _llm_unit(tmp_path, _NoReceiptRoute(), exploratory=False, prompt_hash=prompts.bundle_hash(), arm=off)
     with pytest.raises(CampaignAbort, match="RECEIPTS_ROUTE_MISSING"):
         r.run()

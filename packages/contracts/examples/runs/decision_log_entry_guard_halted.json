@@ -1,0 +1,14 @@
+{
+ "x-validates": "runs/decision_log_entry.schema.json",
+ "decision_id": "9e8d7c6b-5a49-4382-9716-0f1e2d3c4b5a",
+ "run_id": "3f2e1d0c-4b5a-4968-8776-655443322110",
+ "tool": "propose_adjustment",
+ "action_id": "1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d",
+ "break_id": "brk_0000AB12",
+ "action_type": "ADJUSTMENT",
+ "decision": "DENY",
+ "error_code": "RUN_HALTED",
+ "controls": "full",
+ "stage": "guard",
+ "at": "2026-03-02T16:07:00Z"
+}

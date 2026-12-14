@@ -4,6 +4,7 @@
 schema = "sl-prereg-freeze-inputs/1"
 
 # KG-10: the confirmatory arms' profiles in experiments/models/profiles.toml (each must be status FROZEN).
+# PENDING ADR-023 (PROPOSED): switches to hosted-openweight in the PR that accepts it
 profiles = ["explorer-vllm", "frontier-claude"]
 
 # KG-15 E2: one template per confirmatory campaign, experiments/campaigns/<name>.yaml|json.

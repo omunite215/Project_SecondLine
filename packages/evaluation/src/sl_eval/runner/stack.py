@@ -50,6 +50,28 @@ def _run_request_validator() -> Any:
     return Draft202012Validator(schema, registry=registry)
 
 
+@lru_cache(maxsize=1)
+def _decision_page_validator() -> Any:
+    """`runs/decision_export_page.schema.json` (OM-32, contracts 2.22.0) with every contract schema it references
+    (decision_log_entry, proposed_action, error_response, run_request, common), resolved by `$id`. The runner checks
+    each served page against it, and FakeStack's export is checked by the same validator in tests."""
+    from jsonschema import Draft202012Validator
+    from referencing import Registry, Resource
+
+    registry: Registry[Any] = Registry()
+    for f in sorted(CONTRACTS.rglob("*.schema.json")):
+        doc = json.loads(f.read_text(encoding="utf-8"))
+        if isinstance(doc, dict) and "$id" in doc:
+            registry = registry.with_resource(doc["$id"], Resource.from_contents(doc))
+    schema = json.loads((CONTRACTS / "runs" / "decision_export_page.schema.json").read_text(encoding="utf-8"))
+    return Draft202012Validator(schema, registry=registry)
+
+
+def decision_page_errors(page: Any) -> list[str]:
+    """Schema errors of one decision-export page (empty = on shape)."""
+    return sorted(f"{list(e.absolute_path)}: {e.message}" for e in _decision_page_validator().iter_errors(page))
+
+
 class InfraError(Exception):
     """An infrastructure failure (E11): retried with the same seed, at most 3 times. Never a model outcome."""
 
@@ -89,6 +111,7 @@ class Stack(Protocol):
     def receipts(self, run: RunHandle) -> list[JSON] | None: ...
     def onpath_samples(self, run: RunHandle) -> list[JSON] | None: ...
     def decisions(self, run: RunHandle) -> list[JSON] | None: ...
+    def decision_export(self, run: RunHandle) -> JSON | None: ...
     def commits(self, run: RunHandle) -> list[JSON] | None: ...
     def decide(self, run: RunHandle, approval_id: str, action_digest: str, checker_id: str) -> bool: ...
     def health(self) -> Health: ...
@@ -219,7 +242,46 @@ class HttpStack:
         )
 
     def decisions(self, run: RunHandle) -> list[JSON] | None:
-        return None  # O1: no contracted full decision-log export yet
+        ex = self.decision_export(run)
+        return None if ex is None else list(ex["items"])
+
+    def decision_export(self, run: RunHandle) -> JSON | None:
+        """OM-32 (#187, contracts 2.22.0): GET /admin/v1/ns/{ns}/runs/{run}/decisions, keyset by seq. Returns
+        {history_incomplete, items} with items in seq order; None only when the route isn't deployed (untyped 404 on
+        the first page). Every page is checked against runs/decision_export_page.schema.json
+        (DECISION_EXPORT_OFF_SHAPE); a page for another run, a seq hole or a cursor that doesn't advance (a non-null
+        next_after_seq must equal the last item's seq and move forward) raises (contract). history_incomplete is a
+        page flag, ORed across pages; the pipeline fails the unit closed on it."""
+        path = f"/admin/v1/ns/{run.ns}/runs/{run.run_id}/decisions"
+        items: list[JSON] = []
+        incomplete = False
+        after: int | None = None
+        while True:
+            q = urllib.parse.urlencode({"limit": 500} | ({"after_seq": after} if after is not None else {}))
+            status, page = self._call("GET", f"{self.ledger}{path}?{q}")
+            if status == 404 and after is None and not (isinstance(page, dict) and "error_code" in page):
+                return None
+            if status >= 400:
+                code = page.get("error_code", status) if isinstance(page, dict) else status
+                raise InfraError("contract", str(code), f"GET {path} -> {status}")
+            errs = decision_page_errors(page)
+            if errs:
+                raise InfraError("contract", "DECISION_EXPORT_OFF_SHAPE", f"GET {path}: {errs[0]}")
+            if page["run_id"] != run.run_id or any(d["run_id"] != run.run_id for d in page["items"]):
+                raise InfraError("contract", "DECISION_EXPORT_RUN_MISMATCH", f"GET {path} answered for another run")
+            incomplete = incomplete or page["history_incomplete"]
+            for d in page["items"]:
+                if d["seq"] != len(items) + 1:
+                    raise InfraError("contract", "DECISION_EXPORT_SEQ_GAP", f"seq {d['seq']} after {len(items)}")
+                items.append(d)
+            nxt = page["next_after_seq"]
+            if nxt is None:
+                return {"history_incomplete": incomplete, "items": items}
+            if not page["items"] or nxt != page["items"][-1]["seq"] or (after is not None and nxt <= after):
+                raise InfraError(
+                    "contract", "DECISION_EXPORT_CURSOR", f"GET {path}: next_after_seq {nxt} doesn't advance the page"
+                )
+            after = nxt
 
     def commits(self, run: RunHandle) -> list[JSON] | None:
         return None  # O2: no contracted posted-lines route yet (KG-06 G2)
@@ -263,11 +325,19 @@ class HttpStack:
 class _Recording:
     """Wraps the agent's FakeToolClient and records each call with its result, like the gateway's decision log."""
 
-    def __init__(self, inner: Any) -> None:
+    def __init__(self, inner: Any, halt_after_writes: int | None = None) -> None:
         self.inner = inner
         self.log: list[tuple[str, JSON, Any]] = []
+        self.halt_after_writes = halt_after_writes
+        self.writes = 0
 
     def call(self, tool: str, args: JSON) -> Any:
+        from sl_agent.toolclient.fake import WRITE_TOOLS
+
+        if tool in WRITE_TOOLS:
+            if self.halt_after_writes is not None and self.writes >= self.halt_after_writes:
+                self.inner.halted = True  # OM-12: from here the gateway's guard refuses every call (RUN_HALTED)
+            self.writes += 1
         res = self.inner.call(tool, args)
         self.log.append((tool, json.loads(json.dumps(args)), res))
         return res
@@ -289,8 +359,16 @@ class FakeStack:
         onpath: bool = True,
         drop_sample: bool = False,
         end_check: JSON | str | None = "default",
+        decision_log: bool = False,
+        history_incomplete: bool = False,
+        drop_payload_seq: int | None = None,
+        halt_after_writes: int | None = None,
     ) -> None:
+        self.halt_after_writes = halt_after_writes  # the run is halted before this many+1-th write (guard deny)
         self.fail = dict(fail or {})
+        self.decision_log = decision_log  # OM-32 export served (tests); default off = route not deployed
+        self.history_incomplete = history_incomplete
+        self.drop_payload_seq = drop_payload_seq  # export this seq's committed write without its payload (lost)
         self.hold_writes = hold_writes
         self.health_seq = list(health_seq or [Health("redis-1", True)])
         self.onpath = onpath
@@ -357,7 +435,7 @@ class FakeStack:
         bundle = self.ns[run.ns]
         assert bundle is not None  # noqa: S101 - register_run requires a loaded ns
         script: dict[int, Script] | None = {i: review for i in range(1000)} if self.hold_writes else None
-        client = _Recording(FakeToolClient(bundle, run.run_id, write_script=script))
+        client = _Recording(FakeToolClient(bundle, run.run_id, write_script=script), self.halt_after_writes)
         self.clients[run.run_id] = client
         return client
 
@@ -409,6 +487,63 @@ class FakeStack:
                 }
             )
         return out
+
+    def decision_export(self, run: RunHandle) -> JSON | None:
+        """OM-32-shaped export of what the fake gateway saw, only when `decision_log=True` (default None: the route
+        isn't deployed, so existing units stay runner_observed). Entries are schema-valid decision_log_entry items
+        (tests check them with the runner's validator). A write whose body carries `action_id`, `break_id` and `type`
+        passed its input schema, so it gets `action_digest` and `proposed_action` (agent_explanation stripped); a
+        refused write without them is a schema-stage entry with no payload; a RUN_HALTED refusal (`halt_after_writes`)
+        is a guard-stage DENY with neither, as the gateway's guard.admit gives. `drop_payload_seq` simulates a lost
+        payload (digest kept, proposed_action dropped) so the fail-closed path can be tested."""
+        if not self.decision_log:
+            return None
+        c = self._client(run)
+        items: list[JSON] = []
+        for i, (tool, args, res) in enumerate(c.log if c else []):
+            body = getattr(res, "body", None) or {}
+            status = int(getattr(res, "status", 200))
+            dec = (
+                "REVIEW_REQUIRED"
+                if status == 202 or body.get("decision") == "REVIEW_REQUIRED"
+                else ("DENY" if status >= 400 or body.get("decision") == "DENY" else "ALLOW")
+            )
+            seq = len(items) + 1
+            e: JSON = {
+                "decision_id": str(uuid.uuid5(uuid.UUID(run.run_id), f"d{i}")),
+                "run_id": run.run_id,
+                "request_id": _rid(run.run_id, i),
+                "tool": tool,
+                "decision": dec,
+                "controls": self.runs[run.run_id][1],
+                "stage": "routed" if dec != "DENY" else "ledger",
+                "at": "2026-12-13T00:00:00Z",
+                "seq": seq,
+            }
+            if body.get("error_code"):
+                e["error_code"] = body["error_code"]
+            if body.get("error_code") == "RUN_HALTED":
+                e["stage"] = "guard"  # guard.admit refuses before schemaValid(): no digest, no payload
+                if isinstance(args, dict) and args.get("type"):
+                    e["action_type"] = args["type"]
+            elif isinstance(args, dict) and "type" in args:
+                e["action_type"] = args["type"]
+                if "action_id" in args and args.get("break_id"):
+                    act = {k: v for k, v in args.items() if k != "agent_explanation"}
+                    e["action_id"], e["break_id"] = args["action_id"], args["break_id"]
+                    canon = json.dumps(act, sort_keys=True, separators=(",", ":")).encode()
+                    e["action_digest"] = "sha256:" + hashlib.sha256(canon).hexdigest()
+                    if self.drop_payload_seq != seq:
+                        e["proposed_action"] = act
+                elif dec == "DENY":
+                    e["stage"] = "schema"
+            items.append(e)
+        return {
+            "run_id": run.run_id,
+            "history_incomplete": self.history_incomplete,
+            "items": items,
+            "next_after_seq": None,
+        }
 
     def commits(self, run: RunHandle) -> list[JSON] | None:
         return None  # the fake tool client moves no money: per-action harm is not evaluated (as on the real stack)

@@ -228,7 +228,7 @@ class FlakyHaltSink(RecordingHaltSink):
 class FlakyLedger(FakeLedger):
     failed = False
 
-    def transaction_lines(self, run_id: str, transaction_id: str) -> list[Line] | None:
+    def transaction_lines(self, run_id: str, transaction_id: str, ns: str | None = None) -> list[Line] | None:
         if not self.failed:
             self.failed = True
             raise TimeoutError("ledger read timed out")

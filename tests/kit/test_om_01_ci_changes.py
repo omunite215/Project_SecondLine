@@ -120,5 +120,10 @@ class PythonJob(unittest.TestCase):
             self.assertTrue(ci_changes.classify([p])["python"], p)
 
 
+    def test_OM_33_chaos_target_changes_run_the_stack_job(self):
+        # the stack job runs tests/chaos/test_om_33_live.py against the live chaos profile, driven by scripts/chaos.py
+        for p in ("tests/chaos/test_om_33_live.py", "scripts/chaos.py", "infra/compose/chaos.yml"):
+            self.assertTrue(ci_changes.classify([p])["stack"], p)
+
 if __name__ == "__main__":
     unittest.main()

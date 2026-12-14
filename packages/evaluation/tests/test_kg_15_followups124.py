@@ -272,9 +272,8 @@ def test_KG_15_a_supervisor_gap_excludes_and_refusals_are_reported_never_exclude
         "end_check": "available",
         "supervisor_gap": True,
         "supervisor_refusals": 3,
-        "i9": m["supervisor"]["i9"],
+        "i9_declared": "not_evaluated",  # a full unit, default declaration (review #193 nit)
     }
-    assert m["supervisor"]["i9"] in ("not_evaluated", "n/a")
     assert line["supervisor_refusals"] == 3
     assert "end_check" in gap.calls
 

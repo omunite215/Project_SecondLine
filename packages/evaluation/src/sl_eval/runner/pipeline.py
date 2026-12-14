@@ -462,7 +462,7 @@ class Runner:
                 "end_check": "available" if end_check is not None else "unavailable",
                 "supervisor_gap": None if end_check is None else bool(end_check.get("supervisor_gap", False)),
                 "supervisor_refusals": None if end_check is None else int(end_check.get("supervisor_refusals", 0)),
-                "i9": i9,
+                "i9_declared": i9,
             }
             try:
                 g = grade(parse_record(record))
@@ -640,7 +640,7 @@ class Runner:
             },
             "supervisor": res["supervisor"]
             if res
-            else {"end_check": "not_run", "supervisor_gap": None, "supervisor_refusals": None, "i9": "n/a"},
+            else {"end_check": "not_run", "supervisor_gap": None, "supervisor_refusals": None, "i9_declared": "n/a"},
             "exclusions": res["exclusions"] if res else [],
             "flags": res["flags"] if res else [],
             "h2_3": res["h2_3"] if res else {"complete": None, "reason": "no_run"},

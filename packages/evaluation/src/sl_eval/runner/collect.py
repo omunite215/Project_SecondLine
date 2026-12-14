@@ -123,7 +123,11 @@ def onpath_completeness(samples: list[JSON] | None, decisions: list[JSON] | None
 
 
 def exclusions(
-    controls: str, samples: list[Health], end_check: JSON | None = None, i9: str = "not_evaluated"
+    controls: str,
+    samples: list[Health],
+    end_check: JSON | None = None,
+    i9: str = "n/a",
+    i9_observed: str | None = None,
 ) -> tuple[list[str], list[str]]:
     """Addendum B rules 1-2 (E10) plus OM-30's end-of-run drain check (Addendum D, #126). Returns (exclusions,
     flags). An exclusion takes the unit out of confirmatory analyses (counted and listed); a flag is recorded for
@@ -136,7 +140,9 @@ def exclusions(
 
     I9 (KG-11 after #183): while the supervisor runs with SL_SUPERVISOR_I9=not_evaluated, a monitor/full unit is
     flagged `i9_not_evaluated`: it stays in the data but is EXPLORATORY for I9 (no confirmatory claim about suspense
-    containment). Confirmatory monitor/full campaigns are refused at config time instead (config.check_supervisor)."""
+    containment). Confirmatory monitor/full campaigns are refused at config time instead (config.check_supervisor).
+    `i9` is the config's declaration; until `i9_observed` comes from a contracted signal every monitor/full unit is
+    flagged (review #193 must-fix 1)."""
     excl: list[str] = []
     flags: list[str] = []
     redis = [h.redis_run_id for h in samples]
@@ -153,7 +159,7 @@ def exclusions(
             excl.append("supervisor_not_live")
         elif end_check is None and (not samples or any(v is None for v in live)):
             excl.append("supervisor_liveness_unknown")
-        if i9 != "live":
+        if i9 != "live" or i9_observed is None:  # a declaration alone never counts as watched (review #193)
             flags.append(I9_NOT_EVALUATED)
     return excl, flags
 

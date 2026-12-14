@@ -159,6 +159,8 @@ class Runner:
                 raise CampaignAbort(f"PLANNED_MODEL: arm {a['arm_id']} model.id {mid!r} is a placeholder (ADR-023)")
         if llm_arms and self.opts.llm_factory is None:
             for a in llm_arms:
+                if a["model"].get("profile"):
+                    continue  # a KG-10 profile arm resolves its endpoint/key from env at unit start (config abort)
                 env = a["model"]["endpoint_env"]
                 if not os.environ.get(env):
                     raise CampaignAbort(f"MISSING_ENV: {env} is not set (arm {a['arm_id']})")
@@ -283,7 +285,9 @@ class Runner:
         status = "FAILED_INFRA"
         att = _Attempt(u, n)
         try:
-            strategy = make_strategy(arm, buckets=self.buckets, llm_factory=self.opts.llm_factory)
+            strategy = make_strategy(
+                arm, buckets=self.buckets, llm_factory=self.opts.llm_factory, spend_dir=self.campaign_dir / "spend"
+            )
         except NotImplementedError as e:
             strategy, status, error, n = None, "FAILED_ERROR", str(e), max(n, 1)
         while strategy is not None and n <= self.opts.max_retries:

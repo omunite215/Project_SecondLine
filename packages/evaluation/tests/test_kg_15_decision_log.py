@@ -79,6 +79,24 @@ def test_KG_15_S14_REQ_007_a_lost_payload_never_grades(tmp_path: Path) -> None:
     assert line["status"] != "GRADED" and "DECISION_EXPORT_OBSERVED_MISMATCH" in str(m["error"])
 
 
+def test_KG_15_S14_REQ_007_a_halted_run_grades_with_a_run_halted_stand_in(tmp_path: Path) -> None:
+    """Review #196 (94b0607): guard.admit refuses a halted run's write before schemaValid(), so the export carries a
+    guard-stage DENY with no payload and no digest; the observed body stands in with RUN_HALTED and the unit grades."""
+    s = FakeStack(decision_log=True, halt_after_writes=0)
+    _, line, udir = _unit(tmp_path, s)
+    [run_id] = list(s.runs)
+    ex = s.decision_export(RunHandle(run_id, "ns", "t"))
+    assert ex is not None and decision_page_errors(ex) == []
+    halted = [d for d in ex["items"] if d.get("error_code") == "RUN_HALTED"]
+    assert halted and all(d["stage"] == "guard" and "action_digest" not in d for d in halted)
+    m = json.loads((udir / "manifest.json").read_text())
+    assert line["status"] == "GRADED", m.get("error")
+    rec = json.loads((udir / "record.json").read_text())
+    stand_ins = [p for p in rec["proposals"] if p.get("error_code") == "RUN_HALTED"]
+    assert stand_ins and all(p["decision"] == "DENY" for p in stand_ins)
+    assert m["counters"]["proposals_observed_schema_invalid"] == len(stand_ins)
+
+
 def _e(seq: int, tool: str, decision: str = "ALLOW", **kw: Any) -> dict[str, Any]:
     return {"seq": seq, "tool": tool, "decision": decision, "stage": "routed", **kw}
 
@@ -100,6 +118,17 @@ def test_KG_15_S14_REQ_007_schema_invalid_write_keeps_its_observed_body_labelled
     assert props[1] == {"action": GOOD, "decision": "EXECUTED"}
 
 
+@pytest.mark.parametrize(
+    ("stage", "code", "status"), [("guard", "RUN_HALTED", 423), ("binding", "PERMISSION_DENIED", 403)]
+)
+def test_KG_15_S14_REQ_007_a_pre_schema_refusal_keeps_its_observed_body(stage: str, code: str, status: int) -> None:
+    """guard and binding run before schemaValid(): no payload, no digest, a stand-in with the entry's error_code."""
+    observed = [("propose_classification", GOOD, status, {"error_code": code})]
+    items = [_e(1, "propose_classification", "DENY", action_type="CLASSIFY", error_code=code, stage=stage)]
+    props, stand_ins = collect.decision_log_proposals(items, observed)
+    assert stand_ins == 1 and props == [{"action": GOOD, "decision": "DENY", "error_code": code}]
+
+
 def test_KG_15_S14_REQ_007_a_write_without_payload_or_observed_body_fails_closed() -> None:
     items = [_e(1, "propose_adjustment", "DENY", action_type="ADJUSTMENT", stage="schema")]
     with pytest.raises(InfraError, match="DECISION_EXPORT_OBSERVED_MISMATCH"):
@@ -117,9 +146,14 @@ def test_KG_15_S14_REQ_007_an_observed_refusal_missing_from_the_export_fails_clo
     [
         _e(1, "propose_adjustment", "DENY", action_type="ADJUSTMENT", stage="policy"),  # payload-less past schema
         _e(1, "propose_adjustment", action_type="ADJUSTMENT", stage="schema", action_digest="sha256:" + "a" * 64),
+        _e(1, "propose_adjustment", "DENY", stage="guard", error_code="RUN_HALTED", action_digest="sha256:" + "a" * 64),
+        _e(1, "propose_adjustment", "DENY", stage="ledger", error_code="STATE_CONFLICT"),
+        _e(1, "propose_adjustment", stage="routed"),
     ],
 )
-def test_KG_15_S14_REQ_007_a_payload_less_write_outside_the_schema_stage_fails_closed(entry: dict[str, Any]) -> None:
+def test_KG_15_S14_REQ_007_a_payload_less_write_past_the_schema_stage_or_with_a_digest_fails_closed(
+    entry: dict[str, Any],
+) -> None:
     observed = [("propose_adjustment", BAD, 422, SCHEMA_DENY)]
     with pytest.raises(InfraError, match="DECISION_EXPORT_OBSERVED_MISMATCH"):
         collect.decision_log_proposals([entry], observed)

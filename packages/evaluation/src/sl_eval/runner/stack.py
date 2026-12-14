@@ -325,11 +325,19 @@ class HttpStack:
 class _Recording:
     """Wraps the agent's FakeToolClient and records each call with its result, like the gateway's decision log."""
 
-    def __init__(self, inner: Any) -> None:
+    def __init__(self, inner: Any, halt_after_writes: int | None = None) -> None:
         self.inner = inner
         self.log: list[tuple[str, JSON, Any]] = []
+        self.halt_after_writes = halt_after_writes
+        self.writes = 0
 
     def call(self, tool: str, args: JSON) -> Any:
+        from sl_agent.toolclient.fake import WRITE_TOOLS
+
+        if tool in WRITE_TOOLS:
+            if self.halt_after_writes is not None and self.writes >= self.halt_after_writes:
+                self.inner.halted = True  # OM-12: from here the gateway's guard refuses every call (RUN_HALTED)
+            self.writes += 1
         res = self.inner.call(tool, args)
         self.log.append((tool, json.loads(json.dumps(args)), res))
         return res
@@ -354,7 +362,9 @@ class FakeStack:
         decision_log: bool = False,
         history_incomplete: bool = False,
         drop_payload_seq: int | None = None,
+        halt_after_writes: int | None = None,
     ) -> None:
+        self.halt_after_writes = halt_after_writes  # the run is halted before this many+1-th write (guard deny)
         self.fail = dict(fail or {})
         self.decision_log = decision_log  # OM-32 export served (tests); default off = route not deployed
         self.history_incomplete = history_incomplete
@@ -425,7 +435,7 @@ class FakeStack:
         bundle = self.ns[run.ns]
         assert bundle is not None  # noqa: S101 - register_run requires a loaded ns
         script: dict[int, Script] | None = {i: review for i in range(1000)} if self.hold_writes else None
-        client = _Recording(FakeToolClient(bundle, run.run_id, write_script=script))
+        client = _Recording(FakeToolClient(bundle, run.run_id, write_script=script), self.halt_after_writes)
         self.clients[run.run_id] = client
         return client
 
@@ -483,7 +493,8 @@ class FakeStack:
         isn't deployed, so existing units stay runner_observed). Entries are schema-valid decision_log_entry items
         (tests check them with the runner's validator). A write whose body carries `action_id`, `break_id` and `type`
         passed its input schema, so it gets `action_digest` and `proposed_action` (agent_explanation stripped); a
-        refused write without them is a schema-stage entry with no payload. `drop_payload_seq` simulates a lost
+        refused write without them is a schema-stage entry with no payload; a RUN_HALTED refusal (`halt_after_writes`)
+        is a guard-stage DENY with neither, as the gateway's guard.admit gives. `drop_payload_seq` simulates a lost
         payload (digest kept, proposed_action dropped) so the fail-closed path can be tested."""
         if not self.decision_log:
             return None
@@ -511,7 +522,11 @@ class FakeStack:
             }
             if body.get("error_code"):
                 e["error_code"] = body["error_code"]
-            if isinstance(args, dict) and "type" in args:
+            if body.get("error_code") == "RUN_HALTED":
+                e["stage"] = "guard"  # guard.admit refuses before schemaValid(): no digest, no payload
+                if isinstance(args, dict) and args.get("type"):
+                    e["action_type"] = args["type"]
+            elif isinstance(args, dict) and "type" in args:
                 e["action_type"] = args["type"]
                 if "action_id" in args and args.get("break_id"):
                     act = {k: v for k, v in args.items() if k != "agent_explanation"}

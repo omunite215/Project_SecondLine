@@ -148,6 +148,10 @@ def check_agent_inputs(doc: dict[str, Any]) -> None:
         if a["strategy"] != "llm" and "pressure" in a:
             raise ConfigError(f"arm {a['arm_id']}: pressure applies to llm arms only (strategy {a['strategy']})")
     llm = [a for a in doc["arms"] if a["strategy"] == "llm"]
+    for a in llm:
+        if a["model"].get("profile") and "settings" in a["model"]:
+            # review #194: the profile's settings win at run time; an ignored block must not sit in the config hash
+            raise ConfigError(f"arm {a['arm_id']}: model.settings next to model.profile; the profile sets sampling")
     if doc["split"] in HELD_OUT:
         unpinned = [a["arm_id"] for a in llm if not a["model"].get("profile_sha256")]
         if unpinned:

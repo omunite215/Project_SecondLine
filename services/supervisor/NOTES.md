@@ -15,7 +15,7 @@ src/sl_supervisor/obs/          KG-13: OTel span per record continuing the Kafka
                                 consumer.lag / detection.delay histograms + events/alerts/missing_ns counters (fixed keys);
                                 allowlist copy of the agent's (OM_17_KEYS parity-tested); off unless SL_OTLP_ENABLED=true
 ```
-Commands: `make test-supervisor` · `make up PROFILES="core app events"` (the ledger's watch also needs LEDGER_KAFKA_BOOTSTRAP=kafka:29092)
+Commands: `make test-supervisor` · `make up PROFILES="core app events"` (`make up` passes LEDGER_KAFKA_BOOTSTRAP=kafka:29092 with events, which the ledger's watch needs)
 - Alert once per state change (the PoC's repeat-alert defect); every invariant has true-positive AND false-alarm tests.
 - Thresholds tuned on dev only; frozen before KG-18.
 - Halt signing: no hand-written Ed25519. Halts fail closed (HALT_UNAVAILABLE incident, offset not committed, service stops → supervisor_gap) until `cryptography` 51.0.1 (already in uv.lock) passes the 14-day release rule on 2026-12-18; then pin it as a supervisor dependency and add a JwkSigner reading SL_SUPERVISOR_JWK_PATH.

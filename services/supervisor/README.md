@@ -38,7 +38,7 @@ make up PROFILES="core app events"           # runs compose service sl-superviso
 uv run python -m sl_supervisor               # local run
 ```
 
-The ledger's supervisor-health watch also needs `LEDGER_KAFKA_BOOTSTRAP=kafka:29092`. The service refuses to start unless `SL_SUPERVISOR_I9=not_evaluated` is set (compose sets it), so the I9 gap is always explicit.
+The ledger's supervisor-health watch also needs `LEDGER_KAFKA_BOOTSTRAP=kafka:29092`; `make up` passes it whenever `PROFILES` has `events`. The service refuses to start unless `SL_SUPERVISOR_I9=not_evaluated` is set (compose sets it), so the I9 gap is always explicit.
 
 ## Key interfaces
 

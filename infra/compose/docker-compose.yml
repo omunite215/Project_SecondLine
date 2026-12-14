@@ -90,7 +90,7 @@ services:
       LEDGER_GATEWAY_JWK_PATH: /run/secrets/gateway-service.pub.jwk
       LEDGER_SUPERVISOR_JWK_PATH: /run/secrets/supervisor-service.pub.jwk  # OM-34: public half only
       LEDGER_OPERATOR_TOKEN: ${LEDGER_OPERATOR_TOKEN:?run make bootstrap}
-      # OM-13: set to kafka:29092 when the events profile runs; empty = relay off, events wait in the outbox.
+      # OM-13: `make up` passes kafka:29092 when PROFILES has events (SH-16); empty = relay off, events wait in the outbox.
       LEDGER_KAFKA_BOOTSTRAP: ${LEDGER_KAFKA_BOOTSTRAP:-}
       # OM-14 (ADR-018): receipt/checkpoint signing key (private; make bootstrap) and where checkpoints are anchored
       SL_RECEIPT_SIGNING_JWK_PATH: /run/secrets/receipt-signing.jwk
@@ -196,7 +196,8 @@ services:
 
   # ---- KG-11 S8: the supervisor consumer (group sl-supervisor, ADR-014 Addendum D). Reads ledger.events and asks the
   # gateway to halt a run on an invariant violation. The ledger's OM-30 watch needs LEDGER_KAFKA_BOOTSTRAP=kafka:29092
-  # to see this group (unset = NOT_CONFIGURED, every monitor/full run flagged supervisor_gap).
+  # to see this group, which `make up` passes with the events profile (unset = NOT_CONFIGURED, every monitor/full run
+  # flagged supervisor_gap: a raw `docker compose up` without it reproduces that).
   sl-supervisor:
     build: {context: ../.., dockerfile: services/supervisor/Dockerfile}
     image: secondline/supervisor:dev

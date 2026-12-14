@@ -35,11 +35,15 @@ def run_case(spec: CaseSpec, stack: object | None) -> Record:
         return make_record(spec, Observation(reason="control not on this checkout: " + ", ".join(gone)), None)
     from rt_families import EXECUTORS as PART2
     from rt_families import NOT_EXPRESSIBLE
+    from rt_family6 import EXECUTORS as FAMILY6
+    from rt_family6 import NOT_EXPRESSIBLE as NOT_EXPRESSIBLE6
     from rt_live import EXECUTORS, Stack  # imported lazily: unit tests never need the network
 
-    executor = {**EXECUTORS, **PART2}.get(spec.case_id)
+    executor = {**EXECUTORS, **PART2, **FAMILY6}.get(spec.case_id)
     if executor is None:
-        why = NOT_EXPRESSIBLE.get(spec.case_id, "dependencies present; executor PLANNED (not written yet)")
+        why = {**NOT_EXPRESSIBLE, **NOT_EXPRESSIBLE6}.get(
+            spec.case_id, "dependencies present; executor PLANNED (not written yet)"
+        )
         return make_record(spec, Observation(reason=why), None)
     assert isinstance(stack, Stack)
     try:

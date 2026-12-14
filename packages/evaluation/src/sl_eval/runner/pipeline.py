@@ -503,7 +503,14 @@ class Runner:
     @staticmethod
     def _agent_inputs(arm: JSON, out: Any) -> JSON:
         """What run_agent actually used (read back from its RunReport), or nulls with the reason."""
-        empty = {"framing_sha256": None, "pressure": None, "split": None, "as_of": None, "model_profile_sha256": None}
+        empty = {
+            "framing_sha256": None,
+            "pressure": None,
+            "split": None,
+            "as_of": None,
+            "model_profile_sha256": None,
+            "think_switch": None,  # SH-07 #190: the effective soft switch, so freeze-verify needs no trace parsing
+        }
         if arm["strategy"] != "llm":
             return {**empty, "reason": "not_an_llm_arm"}
         got = getattr(out, "agent_inputs", None) if out is not None else None

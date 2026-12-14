@@ -20,7 +20,7 @@ endef
  bootstrap up down ps logs reset db-shell lint test codegen codegen-java codegen-py lint-py contracts-check attacks-check attacks-hash \
  test-ledger test-gateway test-mcp test-policy test-py test-agent test-factory test-eval test-supervisor test-console \
  test-int test-sec test-redteam test-chaos test-load leakage-check refdata-verify refdata-fetch \
- factory factory-all run-one pilot pilot-draw campaign analyze analyze-glmer replay prereg-freeze prereg-verify verify-chain test-audit export-receipts demo-up demo-seed demo-run demo-test demo-playback demo-fixtures campaign-merge manifest-check
+ factory factory-all run-one pilot pilot-draw campaign analyze analyze-glmer replay prereg-freeze prereg-verify verify-chain test-audit export-receipts export-decisions demo-up demo-seed demo-run demo-test demo-playback demo-fixtures campaign-merge manifest-check
 
 help: ## List targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -81,8 +81,9 @@ ps: ## Service health
 logs: ## Tail one service: make logs SVC=ledger TAIL=50
 	$(need_env)
 	@$(COMPOSE) $(foreach p,$(ALL_PROFILES),--profile $(p)) logs --tail $(or $(TAIL),50) $(SVC)
-reset: ## Drop + reload a namespace: make reset NS=<id>
-	$(call todo,OM-04)
+reset: ## Replace a namespace (ADR-019: create + load BUNDLE, then retire the old): make reset NS=<id> BUNDLE=<world_bundle.json>
+	@test -n "$(NS)" -a -n "$(BUNDLE)" || { echo "usage: make reset NS=<id> BUNDLE=<world_bundle.json>"; exit 1; }
+	@$(PY) scripts/reset_ns.py --ns "$(NS)" --bundle "$(BUNDLE)"
 db-shell: ## psql into the dev database
 	$(need_env)
 	$(COMPOSE) exec postgres sh -c 'psql -U postgres -d "$$POSTGRES_DB"'
@@ -103,6 +104,9 @@ attacks-hash: ## OM-16 (Om only, before the KG-16 freeze): write data/attacks/ev
 export-receipts: ## One run's receipt chain (JSONL from GENESIS) + checkpoints via the ledger-admin routes, e.g. make export-receipts NS=<ns> RUN=<run> OUT=experiments/runs/<run>/receipts.jsonl
 	@test -n "$(NS)" -a -n "$(RUN)" -a -n "$(OUT)" || { echo "usage: make export-receipts NS=<ns> RUN=<run_id> OUT=<file.jsonl>"; exit 1; }
 	@$(PY) scripts/export_receipts.py --ns "$(NS)" --run "$(RUN)" --out "$(OUT)"
+export-decisions: ## OM-32: one run's gateway decision log (JSONL in seq order, the KG-20 replay stream) via the ledger-admin route, e.g. make export-decisions NS=<ns> RUN=<run> OUT=experiments/runs/<run>/decisions.jsonl
+	@test -n "$(NS)" -a -n "$(RUN)" -a -n "$(OUT)" || { echo "usage: make export-decisions NS=<ns> RUN=<run_id> OUT=<file.jsonl>"; exit 1; }
+	@$(PY) scripts/export_decisions.py --ns "$(NS)" --run "$(RUN)" --out "$(OUT)"
 contracts-check: ## Validate schemas + examples (uv fetches pinned jsonschema/pyyaml; no install needed)
 	@uv run -q --with jsonschema==4.26.0 --with pyyaml==6.0.3 python scripts/contracts_check.py
 test-ledger: ## Ledger unit + property tests
@@ -115,10 +119,13 @@ OPA_IMAGE ?= $(shell grep -m1 -o 'openpolicyagent/opa:[^ "]*' infra/compose/dock
 test-policy: ## opa test: decision bundle + system.authz, in the compose-pinned OPA image (OM-10)
 	@python3 scripts/opa_bundle.py --check
 	@docker run --rm -v "$(CURDIR)/infra/opa:/policy:ro" $(OPA_IMAGE) test --bundle /policy/policies /policy/system
-test-int: ## Cross-service integration (Testcontainers)
-	$(call todo,OM-13)
-test-sec: ## Security tests T-SEC-*
-	$(call todo,OM-07)
+test-int: ## Cross-service integration: gateway↔ledger e2e + outbox→Kafka (Testcontainers), then tests/infra on a running core+app stack (skips if down)
+	@$(GRADLE) :services:ledger:test --tests '*e2e*' --tests '*OM_13_*' --max-workers=4
+	python3 -m unittest discover -s tests/infra -p 'test_*.py'
+test-sec: ## Security tests T-SEC-*: tests/security + every ledger/gateway T_SEC_* test (Testcontainers) + the OPA policy tests
+	python3 -m unittest discover -s tests/security -p 'test_*.py'
+	@$(GRADLE) :services:ledger:test --tests '*T_SEC_*' :services:gateway:test --tests '*T_SEC_*' --max-workers=4
+	@$(MAKE) --no-print-directory test-policy
 test-chaos: ## Chaos matrix (Toxiproxy + Testcontainers; SIMULATED) → docs/chaos-results.md
 	rm -rf services/ledger/build/test-results/test services/gateway/build/test-results/test
 	@eval "$(GRADLE) $$(python3 scripts/chaos_report.py --gradle-args) --max-workers=4 --continue" || true

@@ -136,6 +136,10 @@ class Stack:
         self._gateway_op = {"authorization": "Bearer " + e["GATEWAY_OPERATOR_TOKEN"]}
         self.created: list[str] = []
 
+    def ledger_operator_headers(self) -> dict[str, str]:
+        """Operator-realm headers for admin reads (end-check, state-hash); a copy, never printed or stored."""
+        return dict(self._ledger_op)
+
     def cleanup(self) -> None:
         """Retire every namespace this case created (best effort; a failure leaves a synthetic ns behind)."""
         for ns in self.created:

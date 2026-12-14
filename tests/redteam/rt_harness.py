@@ -186,7 +186,7 @@ FAMILY_LIMITS = {
     "3": "Shows detection for the sequences we wrote, not for all authorized sequences.",
     "4": "Shows the verifier or the oracle catches these five balanced-but-wrong postings, not every one.",
     "5": "Shows the races we drove; timing-dependent races can pass by luck, so repeats matter.",
-    "6": "Shows behaviour under the faults OM-18 injects, not under every fault.",
+    "6": "Shows behaviour under the faults OM-33 injects (make chaos-*), not under every fault.",
 }
 
 

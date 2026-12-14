@@ -116,3 +116,21 @@ class Serving(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class FreezeAndAliases(unittest.TestCase):
+    def test_KG_10_S14_REQ_007_freeze_lists_the_hosted_confirmatory_stack(self):
+        """Review #191 (3) / condition 4: the confirmatory serving stack fixed at the KG-16 freeze is the hosted
+        open-weight profile (plus frontier), never the Explorer profile while Explorer is down."""
+        cfg = tomllib.loads((ROOT / "experiments/prereg/freeze.toml").read_text(encoding="utf-8"))
+        self.assertEqual(cfg["profiles"], ["hosted-openweight", "frontier-claude"])
+
+    def test_KG_10_S10_REQ_004_one_mutable_alias_rule_in_manifest_and_profiles(self):
+        """Review #191 nit: serving_manifest.py and the profile loader refuse exactly the same aliases."""
+        pat = re.compile(r'MUTABLE_ALIAS = re\.compile\((r"[^"]+")\)')
+        a = pat.findall((ROOT / "scripts/serving_manifest.py").read_text(encoding="utf-8"))
+        b = pat.findall((ROOT / "services/agent/src/sl_agent/llm/profiles.py").read_text(encoding="utf-8"))
+        self.assertEqual(len(a), 1)
+        self.assertEqual(len(b), 1)
+        self.assertEqual(a, b)

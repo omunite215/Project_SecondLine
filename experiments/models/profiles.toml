@@ -81,13 +81,13 @@ rate_limit_rpm = 50  # VERIFY against the account's rate-limit tier
 
 [profiles.hosted-openweight]
 # Open-weight campaign arm on a hosted OpenAI-compatible API while Explorer is DOWN (since 2026-12-13, no ETA).
-# Signed by Kunal 2026-12-13 (docs/plans/KG-10.md, ADR-023): Om's #173 proposal with these conditions:
+# Kunal signed the serving stack 2026-12-13; PROPOSED until ADR-023 is ☑☑ (docs/plans/KG-10.md): Om's #173 proposal with these conditions:
 # - model = an immutable provider revision/date chosen by the bake-off; moving aliases (latest/stable/…) refuse;
 # - sampling, seed support, max context and tool-call mode recorded at the bake-off (provider docs VERIFY);
 # - endpoint and key come from env names only, set in Kunal's own shell; spend under Kunal's cap;
 # - one confirmatory serving stack is fixed at the KG-16 freeze; any later switch (incl. back to Explorer) is an AMENDMENT.
 backend = "openai_compat"
-use = "open-weight campaign arm (3,000 runs) on a hosted open-weight API (Explorer down); PROPOSED stack per ADR-023"
+use = "open-weight campaign arm (3,000 runs) on a hosted open-weight API (Explorer down); PROPOSED stack until ADR-023 is ☑☑ (Kunal ☑ 2026-12-13)"
 status = "PLANNED"
 provider = ""  # PLANNED: chosen with the model at the bake-off (ADR-023)
 model = ""  # PLANNED: hosted open-weight candidates per docs/plans/KG-10.md (bake-off picks)

@@ -217,7 +217,8 @@ def test_KG_17_templates_leave_unsigned_serving_planned() -> None:
     it. Neither template may name a concrete model or the Explorer provider."""
     llm_text = (configs.TEMPLATES / "pilot-dev-llm.yaml").read_text()
     head = llm_text.split("config_version", 1)[0]
-    assert "SIGNED" in head and "PROPOSED" in head and "vllm" not in llm_text.lower()
+    # review #191: Kunal ☑ only; the stack is PROPOSED until ADR-023 is ☑☑ — never "SIGNED" / plan of record
+    assert "PROPOSED until ADR-023 is ☑☑" in head and "SIGNED" not in head and "vllm" not in llm_text.lower()
     for name in ("pilot-dev-llm", "pilot-dev-frontier"):
         doc = yaml.safe_load((configs.TEMPLATES / f"{name}.yaml").read_text())
         for arm in doc["arms"]:
@@ -225,3 +226,19 @@ def test_KG_17_templates_leave_unsigned_serving_planned() -> None:
     llm = yaml.safe_load(llm_text)
     assert {a["model"]["provider"] for a in llm["arms"]} == {"hosted-openweight"}
     assert {a["model"]["endpoint_env"] for a in llm["arms"]} == {"SL_HOSTED_OPENWEIGHT_BASE_URL"}
+
+
+LOCAL_PROVIDERS = {"ollama"}  # unpriced, on the operator's machine
+
+
+def test_KG_17_S22_REQ_014_every_priced_provider_arm_names_its_profile() -> None:
+    """Review #194 (5): an arm on a priced or hosted provider must name its KG-10 `profile`, so the runner builds the
+    client through the spend-capped profile path; without it the arm would skip the cap."""
+    for path in sorted(configs.TEMPLATES.glob("*.yaml")):
+        doc = yaml.safe_load(path.read_text())
+        for arm in doc.get("arms", []):
+            m = arm.get("model") or {}
+            if arm.get("strategy") == "llm" and m.get("provider") not in LOCAL_PROVIDERS:
+                assert m.get("profile"), (path.name, arm["arm_id"])
+    llm = yaml.safe_load((configs.TEMPLATES / "pilot-dev-llm.yaml").read_text())
+    assert {a["model"]["profile"] for a in llm["arms"]} == {"hosted-openweight"}

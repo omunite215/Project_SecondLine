@@ -35,6 +35,7 @@
               "id": {"type": "string", "minLength": 1, "maxLength": 200},
               "endpoint_env": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$", "description": "name of the env var holding the base URL; never the URL or a key itself"},
               "provider": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$"},
+              "profile": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$", "description": "KG-10 profile name (experiments/models/profiles.toml); when set, the profile builds the client (Anthropic adapter for frontier), keys come from env only and a priced profile's spend cap is checked before any call"},
               "digest": {"type": "string", "maxLength": 200},
               "profile_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "KG-10 profile_sha256 the agent must report; required for eval/blind llm arms"},
               "settings": {

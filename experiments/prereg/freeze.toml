@@ -4,7 +4,7 @@
 schema = "sl-prereg-freeze-inputs/1"
 
 # KG-10: the confirmatory arms' profiles in experiments/models/profiles.toml (each must be status FROZEN).
-profiles = ["explorer-vllm", "frontier-claude"]
+profiles = ["hosted-openweight", "frontier-claude"]  # condition 4 (KG-10 plan): Explorer down; hosted stack is confirmatory
 
 # KG-15 E2: one template per confirmatory campaign, experiments/campaigns/<name>.yaml|json.
 campaign_templates_dir = "experiments/campaigns"

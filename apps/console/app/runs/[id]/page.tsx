@@ -18,7 +18,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
     all((c) => api.decisions(s.token, id, c)),
     all((c) => api.receipts(s.token, id, c)),
   ]);
-  if (!run.ok) return (<><h1>Run</h1><Refusal r={run.refusal} /></>);
+  if (!run.ok) return (<><h1>Run</h1><div id="tour-live"><Refusal r={run.refusal} /></div><span id="tour-spine" /></>);
   const r = run.value;
   const rows = decisions.ok && receipts.ok ? buildTrace(decisions.value, receipts.value) : [];
   return (
@@ -31,10 +31,10 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
         {r.halt_reason && <> · halted ({r.halt_reason.toLowerCase().replaceAll("_", " ")}) {r.halted_at && <When at={r.halted_at} />}</>}
       </p>
       {r.history_incomplete && <p className="notice">This run's history is incomplete (decisions before the decision log existed are missing).</p>}
-      <LiveTrace runId={r.run_id} />
+      <div id="tour-live"><LiveTrace runId={r.run_id} /></div>
       {!decisions.ok && <Refusal r={decisions.refusal} title="Decision log unavailable" />}
       {!receipts.ok && <Refusal r={receipts.refusal} title="Receipts unavailable" />}
-      <div role="table" aria-label="Run trace" aria-rowcount={rows.length + 1}>
+      <div role="table" aria-label="Run trace" id="tour-spine" aria-rowcount={rows.length + 1}>
         <div className="spine-head" role="row">
           <span role="columnheader">time (UTC)</span>
           {STAGES.map((st) => <span key={st} role="columnheader">{st}</span>)}

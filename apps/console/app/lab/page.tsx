@@ -14,7 +14,7 @@ export default async function Lab({ searchParams }: { searchParams: Promise<{ ca
   const { campaign } = await searchParams;
   return (
     <>
-      <h1>Counterfactual lab</h1>
+      <h1 id="tour-lab">Counterfactual lab</h1>
       <p className="lede">
         Replay a graded run under other controls. The two modes answer different questions (ADR-007), so a replay is
         always one mode, named on every view. Held-out (eval, blind) campaigns appear here only once analyzed.

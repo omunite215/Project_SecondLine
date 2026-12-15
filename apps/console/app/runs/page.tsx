@@ -13,6 +13,7 @@ export default async function Runs({ searchParams }: { searchParams: Promise<{ c
     <>
       <h1>Runs</h1>
       <p className="lede">Agent runs, newest first. Open one to read its decisions and receipts in order.</p>
+      <div id="tour-runs">
       {!r.ok ? <Refusal r={r.refusal} /> : r.value.items.length === 0 ? <p className="notice">No runs yet.</p> : (
         <KeyTable caption={`${r.value.items.length} run(s)`}>
           <thead><tr><th>Run</th><th>Controls</th><th>Status</th><th>Agent</th><th>Created</th><th>Provenance</th></tr></thead>
@@ -30,6 +31,7 @@ export default async function Runs({ searchParams }: { searchParams: Promise<{ c
           </tbody>
         </KeyTable>
       )}
+      </div>
       {r.ok && r.value.next_cursor && <p><Link href={`/runs?cursor=${r.value.next_cursor}`}>Next page →</Link></p>}
     </>
   );

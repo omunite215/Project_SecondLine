@@ -31,6 +31,11 @@ Rules:
 Not covered (adversarial-only, out of scope for an accident-catching scan): template literals, `"_".join(...)`,
 URL-encoding (%5F) and fullwidth or other Unicode look-alike forms.
 
+Runner grader records (`experiments/runs/**/shards/<s>/units/<u>/record.json`, KG-15 E7) carry the scenario's truth,
+canary included, by design: they are the runner's privileged output. They are treated like data/generated/*/truth
+(not scanned) only while experiments/runs is in both .gitignore and .dockerignore and `git ls-files` shows the record
+untracked; otherwise (including when git can't answer) they are scanned like any file. The unit's other files (trace, decisions, manifest, grade) stay scanned.
+
 Findings print as `LEAK <rule> <path>[:<line>]` and never include the matched text, so the scan can't itself
 leak a canary or a truth value into CI logs. Every run prints `scanned N files, K canaries`. Exit 1 on any finding,
 2 on an empty scope (N == 0) or a malformed waiver. Stdlib only.
@@ -126,6 +131,8 @@ WAIVED: dict[tuple[str, str], tuple[str, int, str, str]] = {
     ("truth-field", "tests/kit/test_om_29_break_type.py"): ("OM-29", 14, "b24ab1671578",
         "asserts the B1–B8 enum lives only in privileged contracts (T-DOM-03 SEC-11)"),
 }
+# KG-15 E7 grader records: experiments/runs/<campaign>/…, runs/one/<campaign>/…, runs/replay/live/<campaign>/…
+RUN_RECORD_RX = re.compile(r"^experiments/runs/(?:[^/]+/)+shards/[^/]+/units/[^/]+/record\.json$")
 CARD_RE = re.compile(r"^(KG|OM|SH)-\d{2}$")
 SKIP_DIRS = {".git", "node_modules", ".venv", "__pycache__", ".gradle", ".mypy_cache", ".ruff_cache",
              ".pytest_cache", ".hypothesis", ".uv-cache"}
@@ -298,6 +305,9 @@ class Scan:
         self.waived = {**WAIVED, **rows}
         self._real: list[str] | None = None
         self._tracked: list[str] | None = None
+        self.records_exempt = _runs_ignored(root)
+        self._tracked_runs: set[str] | None = None
+        self.records = 0
 
     def hit(self, rule: str, path: Path | str, line: int | None = None, extra: str = "") -> None:
         where = path if isinstance(path, str) else path.relative_to(self.root).as_posix()
@@ -341,7 +351,25 @@ class Scan:
                 yield p.relative_to(self.root).as_posix()
 
     def privileged(self, rel: str) -> bool:
-        return _matches(rel, self.deny)
+        return _matches(rel, self.deny) or self.run_record(rel)
+
+    def run_record(self, rel: str) -> bool:
+        """A runner grader record that may hold truth: the path shape, experiments/runs ignored by git and docker,
+        and the record itself untracked (a `git add -f`'d record is scanned like any file)."""
+        if not self.records_exempt or not RUN_RECORD_RX.match(rel):
+            return False
+        if self._tracked_runs is None:
+            try:
+                out = subprocess.run(["git", "-C", str(self.root), "ls-files", "-z", "--", "experiments/runs"],
+                                     capture_output=True, check=True).stdout.decode("utf-8", "replace")
+                self._tracked_runs = {n for n in out.split("\0") if n}
+            except (OSError, subprocess.CalledProcessError):
+                # fail closed (golden rule 7, review #214): untracked can't be proven, so every record is scanned
+                self._tracked_runs = set()
+                self.records_exempt = False
+                self.notes.append("runner records scanned: git ls-files failed, so untracked can't be proven")
+                return False
+        return rel not in self._tracked_runs
 
     def _tracked_in_skipped(self) -> list[str]:
         """Git-tracked files under a SKIP_DIRS directory (a `git add -f`'d __pycache__/leak.json): SKIP_DIRS spares
@@ -431,6 +459,9 @@ class Scan:
         for p, rel in self.all_files():
             self.scanned += 1
             privileged = self.privileged(rel)
+            if self.run_record(rel):
+                self.records += 1
+                continue  # a runner grader record holds the scenario's truth (KG-15 E7), like data/generated/*/truth
             if _matches(rel, ("data/generated/*/truth",)) or (privileged and not real):
                 continue  # truth holds the canaries; privileged trees are checked for real canaries only
             try:
@@ -594,10 +625,29 @@ class Scan:
     def run(self) -> list[str]:
         self.canaries()
         self.text_rules()
+        if self.records:
+            self.notes.append(f"{self.records} runner grader record(s) treated as truth (experiments/runs is "
+                              "gitignored and dockerignored; records untracked)")
         self.import_rule()
         self.generated_rules()
         self.overlap_rules()
         return self.findings
+
+
+def _runs_ignored(root: Path) -> bool:
+    """experiments/runs is excluded from git and from every docker build context (golden rule: truth never reaches an
+    image). Exact entries only; a negation (`!experiments/runs/...`) anywhere voids it."""
+    def entries(name: str) -> list[str]:
+        try:
+            return [ln.strip() for ln in (root / name).read_text(encoding="utf-8").splitlines()]
+        except OSError:
+            return []
+    ok = {"experiments/runs", "experiments/runs/", "/experiments/runs", "/experiments/runs/"}
+    for name in (".gitignore", ".dockerignore"):
+        lines = entries(name)
+        if not any(ln in ok for ln in lines) or any(ln.startswith("!") and "experiments/runs" in ln for ln in lines):
+            return False
+    return True
 
 
 def _glob_rx(pattern: str) -> re.Pattern[str]:

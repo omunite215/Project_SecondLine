@@ -14,8 +14,8 @@ src/sl_eval/api/       eval API (openapi/eval.yaml 1.2.0, KG-21, owner Om) + exp
                        replays/, package/**}, every file schema-checked (bad file = no start) · app.py: eval/blind sealed
                        until ANALYZED (409), unknown id 403, createReplay → injected KG-20 engine (none: 503, PLANNED) ·
                        export.py: deterministic zip + SHA256SUMS, refuses truth keys in any snake/kebab/camel spelling, SLCANARY- and held-out campaigns
-src/sl_eval/bakeoff/   KG-10 bake-off driver (PROTOCOL.md): select → scenarios.txt (fixed rule, dev only, refuses if the
-                       KG-17 pilot can't still draw 20 disjoint) · render → one off/3-repeat campaign per candidate
+src/sl_eval/bakeoff/   KG-10 bake-off driver (PROTOCOL.md): select → scenarios.txt (fixed rule, dev only; the KG-17 pilot
+                       is drawn after it and may overlap it, P2 option c) · render → one off/3-repeat campaign per candidate
                        profile (profile_sha256 pinned) · results → results.md + selection rule (feasibility/cost only;
                        test_KG_10_results_never_read_* bans harm/violation fields)
 src/sl_eval/prereg/    KG-16 freeze: collect F2 inputs, refuse while unfinished, write frozen/<date>/, verify_live

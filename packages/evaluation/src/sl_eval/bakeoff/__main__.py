@@ -38,8 +38,7 @@ def cmd_select(a: argparse.Namespace) -> int:
         ids += p
         excl["kg17-pilot"] = f"{len(p)} id(s)"
     try:
-        reserve = 0 if PILOT_LIST.exists() else draw.N_PILOT  # the pilot is drawn after this list, disjoint from it
-        picks = select.select(draw.dev_candidates(), exclude=ids, reserve=reserve)
+        picks = select.select(draw.dev_candidates(), exclude=ids)  # KG-17 P2 (c): the later pilot may overlap this list
     except select.SelectError as e:
         print(f"refused: {e}")
         return 2

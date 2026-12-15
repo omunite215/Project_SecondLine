@@ -46,12 +46,21 @@ def test_KG_10_select_refuses_when_a_type_runs_out() -> None:
         select.select(synthetic(15))  # B8 only at index 7: 15 candidates can't give it two
 
 
-def test_KG_10_select_refuses_a_list_that_leaves_the_pilot_too_few_scenarios() -> None:
-    # dev is 40 (factory SIZES): 2 few-shot sources + 20 bake-off leave 18 < the pilot's 20 disjoint picks (KG-17 P2)
-    fewshots = {"scn_syn0038", "scn_syn0039"}
-    with pytest.raises(select.SelectError, match="pilot"):
-        select.select(synthetic(40), exclude=fewshots, reserve=20)
-    assert len(select.select(synthetic(48), exclude=fewshots, reserve=20)) == 20  # 48 - 2 - 20 = 26: fits
+def test_KG_10_select_cli_writes_the_list_on_the_real_dev_plan_before_the_pilot(tmp_path: Path, monkeypatch) -> None:
+    # KG-17 P2 AMENDED (option c, #217): the pilot is drawn after this list and may overlap it, so 40 dev - 2 few-shot
+    # sources = 38 eligible must give the 20 here with no room kept free for a disjoint pilot
+    import sl_agent.prompts as prompts
+    from sl_eval.bakeoff import __main__ as cli
+    from sl_eval.pilot import draw
+
+    out = tmp_path / "scenarios.txt"
+    monkeypatch.setattr(configs, "SCENARIOS_TXT", out)
+    monkeypatch.setattr(cli, "PILOT_LIST", tmp_path / "no-pilot-yet.txt")
+    monkeypatch.setattr(draw, "dev_candidates", lambda: synthetic(40))
+    monkeypatch.setattr(prompts, "excluded_scenarios", lambda: ["scn_syn0038", "scn_syn0039"])
+    assert cli.main(["select"]) == 0
+    ids = [ln for ln in out.read_text(encoding="utf-8").splitlines() if ln and not ln.startswith("#")]
+    assert len(ids) == 20 and not {"scn_syn0038", "scn_syn0039"} & set(ids)
 
 
 def test_KG_10_rendered_list_carries_its_hash_and_exclusions() -> None:

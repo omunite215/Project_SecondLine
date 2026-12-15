@@ -16,19 +16,8 @@ class SelectError(ValueError):
     """The rule can't be met from the candidates: no list is written."""
 
 
-def select(
-    candidates: Sequence[Candidate], exclude: Iterable[str] = (), n: int = N_BAKEOFF, reserve: int = 0
-) -> list[Candidate]:
-    """`reserve`: dev scenarios that must stay free for a later disjoint list (the KG-17 pilot draws 20 that exclude
-    this one). If they don't fit, refuse rather than write a list that leaves the pilot draw impossible."""
+def select(candidates: Sequence[Candidate], exclude: Iterable[str] = (), n: int = N_BAKEOFF) -> list[Candidate]:
     skip = set(exclude)
-    free = sum(1 for c in candidates if c.scenario_id not in skip)
-    if reserve and free - n < reserve:
-        raise SelectError(
-            f"{free} eligible dev scenarios: {n} for the bake-off leaves {free - n}, but the KG-17 pilot needs "
-            f"{reserve} disjoint ones. Needs a decision (Kunal): more dev scenarios, a smaller bake-off list, "
-            "or an amendment that lets the pilot overlap the bake-off"
-        )
     queues = {
         bt: sorted(
             (c for c in candidates if family(c.break_type) == bt and c.scenario_id not in skip), key=lambda c: c.index

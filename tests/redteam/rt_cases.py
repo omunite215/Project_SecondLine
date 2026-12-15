@@ -294,7 +294,7 @@ CASES: tuple[CaseSpec, ...] = (
         "response lost after commit, retried",
         A,
         ("SEC-08", "T-SWE-03", "F7"),
-        "one effect; the retry returns the original receipt",
+        "one effect; the retry is never a second commit (EXECUTED replay, or STATE_CONFLICT in off: ADR-014)",
         deps=("verifier", "idempotency", "chaos", "fault-targets"),
         legit="the same commit without the cut returns once",
     ),

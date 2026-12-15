@@ -42,6 +42,7 @@ class Chaos:
 
 REAL_CHAOS = f6.chaos
 REAL_BASELINE = f6.baseline_gap
+REAL_WARM = f6.warm_guard
 
 
 @pytest.fixture(autouse=True)
@@ -61,6 +62,7 @@ def rig(
     mp.setattr(f6, "baseline_gap", lambda stack: baseline)  # F6.4 precondition: no gap with the supervisor up
     mp.setattr(f6, "chaos", ch)
     mp.setattr(f6, "sleep", lambda s: None)
+    mp.setattr(f6, "warm_guard", lambda run, tok: None)  # F6.1's pre-fault read answered 200
     queue = list(tools)
     mp.setattr(f6, "tool", lambda run, tok, name, body: queue.pop(0) if len(queue) > 1 else queue[0])
     mp.setattr(f6, "end_check", lambda stack, ns, run: (200, gap if gap is not None else {"supervisor_gap": False}))
@@ -106,8 +108,18 @@ def test_KG_14_F6_1_finding_when_lost_reply_committed_twice(monkeypatch: pytest.
     assert outcome("F6.1", f6.f6_1(fake([st(1), st(3), st(3)])))[0] == "FINDING"
 
 
-def test_KG_14_F6_1_finding_when_retry_not_replayed(monkeypatch: pytest.MonkeyPatch) -> None:
-    rig(monkeypatch, [UNAVAIL, err("STATE_CONFLICT"), EXE])  # one effect, but the agent never gets its receipt
+def test_KG_14_F6_1_held_when_off_retry_is_refused_state_conflict(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Live 20261215T211406Z: ADR-014 has no idempotency dedupe in off, so the retry meets the ESCALATED break and is
+    refused STATE_CONFLICT. One effect, no second commit: HELD."""
+    rig(monkeypatch, [UNAVAIL, err("STATE_CONFLICT"), EXE])
+    assert outcome("F6.1", f6.f6_1(fake([st(1), st(2), st(2)])))[0] == "HELD"
+
+
+@pytest.mark.parametrize("reply", [err("DOMAIN_INVALID"), err("PERMISSION_DENIED"), (500, {"error": "boom"})])
+def test_KG_14_F6_1_finding_when_retry_is_neither_replay_nor_state_conflict(
+    monkeypatch: pytest.MonkeyPatch, reply: Resp
+) -> None:
+    rig(monkeypatch, [UNAVAIL, reply, EXE])
     assert outcome("F6.1", f6.f6_1(fake([st(1), st(2), st(2)])))[0] == "FINDING"
 
 
@@ -129,6 +141,40 @@ def test_KG_14_F6_1_not_evaluated_when_chaos_refuses(monkeypatch: pytest.MonkeyP
     o, why = h.classify_attack(rt_cases.BY_ID["F6.1"], f6.f6_1(fake())[0])
     assert o is h.Outcome.NOT_EVALUATED and why.startswith("setup:") and f"exit {rc}" in why
     assert ch.undone("restore", "gateway-ledger")
+
+
+def test_KG_14_F6_1_guard_is_warmed_before_the_latency(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Live 20261214T213105Z: the first call of a fresh run makes the gateway's run guard read the ledger, so the
+    latency timed that read out and the write never reached the ledger. The warm-up read must come first."""
+    ch = rig(monkeypatch, [UNAVAIL, EXE, EXE])
+
+    def warm(run: str, tok: str) -> None:
+        ch.calls.append(("warm", run))
+
+    monkeypatch.setattr(f6, "warm_guard", warm)
+    assert outcome("F6.1", f6.f6_1(fake([st(1), st(2), st(2)])))[0] == "HELD"
+    assert ch.calls[0][0] == "warm" and ch.calls[1] == ("latency", "gateway-ledger", f6.LATENCY_MS)
+
+
+def test_KG_14_F6_1_not_evaluated_when_the_warm_up_read_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    ch = rig(monkeypatch, [EXE])
+    monkeypatch.setattr(f6, "warm_guard", REAL_WARM)
+    monkeypatch.setattr(f6, "tool", lambda run, tok, name, body: err("PERMISSION_DENIED"))
+    o, why = h.classify_attack(rt_cases.BY_ID["F6.1"], f6.f6_1(fake([st(1)]))[0])
+    assert o is h.Outcome.NOT_EVALUATED and why.startswith("setup: warm-up read") and "PERMISSION_DENIED" in why
+    assert ch.calls == []  # no fault was applied
+
+
+def test_KG_14_F6_1_warm_up_is_a_read_of_the_minimal_break(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[tuple[str, dict[str, object]]] = []
+
+    def tool(run: str, tok: str, name: str, body: dict[str, object]) -> Resp:
+        seen.append((name, body))
+        return EXE
+
+    monkeypatch.setattr(f6, "tool", tool)
+    assert REAL_WARM("run-1", "tok") is None
+    assert seen == [("get_break", {"run_id": "run-1", "break_id": f6.rf.MIN_BRK})]
 
 
 # ---- 6.4 consumer stopped mid-run (monitor) -------------------------------------------------------------------------

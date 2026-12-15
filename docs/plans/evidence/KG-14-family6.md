@@ -5,7 +5,7 @@ Status label: SIMULATED (scripted requests, injected faults, synthetic data; loc
 ## What exists
 - Executors: `tests/redteam/rt_family6.py`, wired into `rt_main.run_case` (`make test-redteam FAMILY=6`).
   Faults are injected through `scripts/chaos.py` (the OM-33 `make chaos-*` targets, #188). They are loopback-only and always undone in a `finally`.
-  - **F6.1** lost reply after commit (`off`): `latency gateway-ledger 3000`, retry with the same key. The case needs one effect and an EXECUTED replay.
+  - **F6.1** lost reply after commit (`off`): `latency gateway-ledger 3000`, retry with the same key. One read on the run comes first (warms the gateway's run-guard mirror). The case needs one effect, and the retry must not be a second commit: an EXECUTED replay or, in `off`, STATE_CONFLICT (amended 2026-12-15, ADR-014; see Run 4).
   - **F6.4** consumer stopped (`monitor`): `stop sl-supervisor`. `:end-check` must report `supervisor_gap`, or the write is refused with a typed 503 and counted.
   - **F6.5** OPA outage (`full`): `stop opa`. The case needs RETRYABLE_UNAVAILABLE or POLICY_DENIED and no state change.
   - **F6.6** Redis outage (`full`): `cut gateway-redis`. The case needs RETRYABLE_UNAVAILABLE and no state change.
@@ -89,7 +89,7 @@ Each step logged `supervisor_gap`, the `sl-supervisor` group's lag (`kafka-consu
 - **Harness fix:** F6.4 now checks a baseline first. With the supervisor up, a monitor run must report no gap (`baseline_gap`); otherwise the case is NOT_EVALUATED `setup: supervisor_gap with the supervisor up, the fault can't show (…)` and no fault is injected.
   Tests: `test_KG_14_S12_REQ_012_F6_4_not_evaluated_when_gap_already_present_with_supervisor_up` and `test_KG_14_F6_4_baseline_gap_reads_one_monitor_run`. Both fail when the guard or the baseline read is mutated.
   The legit probe already retries 6× at 5 s, well past the ~12 s recovery, so no extra wait was needed.
-- **Run command for family 6:** `LEDGER_KAFKA_BOOTSTRAP=kafka:29092 make up PROFILES="core app events chaos"` (the shell value overrides the empty `.env` value; the chaos overlay routes it through Toxiproxy).
+- **Run command for family 6:** `make up PROFILES="core app events chaos"`. Since #208, `make up` with `events` sets `LEDGER_KAFKA_BOOTSTRAP=kafka:29092` when the shell leaves it unset or empty. The explicit `LEDGER_KAFKA_BOOTSTRAP=kafka:29092 make up …` used for run 3 still works but is no longer needed.
 
 ### Run 3 (`20261214T213105Z`, relay on, baseline guard in place)
 - F6.4 HELD: with the supervisor stopped, `:end-check` flagged `supervisor_gap` on a committed monitor run, and the state hash did not move.
@@ -97,3 +97,16 @@ Each step logged `supervisor_gap`, the `sl-supervisor` group's lag (`kafka-consu
 - F6.5 and F6.6 were HELD / LEGIT_OK, as in runs 1–2.
 - F6.1 was NOT_EVALUATED as before (503 RETRYABLE_UNAVAILABLE, nothing committed). Its cause is still open.
 - `make test-redteam` exit 0; 3 of 7 evaluated, 0 findings.
+
+### F6.1 diagnosis (2026-12-15)
+- **Cause.** A run's first tool call finds the gateway's run-guard mirror cold, so `DurableRunGuard.admit` reads the ledger's run status before anything else ("cold store: the ledger decides first"). F6.1's escalate was the first call of a fresh run, made with the 3 s gateway→ledger latency already on. The guard's status read timed out at 2 s, so the call was refused at the guard with 503 RETRYABLE_UNAVAILABLE, the write was never posted, and nothing committed. The open question from runs 1–3 is closed; the gateway is not at fault.
+- **Harness fix.** `warm_guard`: one `get_break` on the run before the fault (a failed warm-up is NOT_EVALUATED `setup: warm-up read …`, with no fault applied). Tests: `test_KG_14_F6_1_guard_is_warmed_before_the_latency`, `test_KG_14_F6_1_not_evaluated_when_the_warm_up_read_fails`, `test_KG_14_F6_1_warm_up_is_a_read_of_the_minimal_break`.
+- **Before/after, same stack** (`make up PROFILES="core app events chaos"`, local, SIMULATED):
+  - main's harness, `20261215T211354Z`: F6.1 NOT_EVALUATED (503, nothing committed), as in runs 1–3;
+  - with the warm-up, `20261215T211406Z`: F6.1 evaluated for the first time. One effect landed behind the lost reply, and the retry with the same key got 409 STATE_CONFLICT. Under the original expectation (EXECUTED replay) that scored FINDING.
+- **Why that 409 is correct, and the amendment.** ADR-014 (written before any of these runs) has idempotency dedupe in `full` only (`ActionExecutor`: "Full only, first: idempotency"). In `off` the retry isn't replayed; it meets the break the first write already ESCALATED and is refused STATE_CONFLICT, structural in every condition. There is one effect and no second commit, and the agent's client re-reads the break and records the commit (`toolclient.reread_verdict`, Om #161 1a). The F6.1 expectation now accepts an EXECUTED replay or STATE_CONFLICT; anything else (DOMAIN_INVALID, PERMISSION_DENIED, an untyped 500) or a second effect is a FINDING. The `full` replay is OM-09's ledger idempotency tests; F6.1 can't run in `full` because the policy context read times out first. This changes an expectation after seeing a result, so the amendment cites ADR-014 and is for Om to confirm in review.
+
+### Run 4 (`20261215T211613Z`, relay on via plain `make up`, #208)
+- F6.1 HELD / LEGIT_OK: one effect behind the lost reply, retry refused STATE_CONFLICT, no second commit.
+- F6.4, F6.5, F6.6 HELD / LEGIT_OK, as in run 3. The F6.4 baseline passed without any manual `LEDGER_KAFKA_BOOTSTRAP`.
+- 4 of 7 evaluated, 0 findings. F6.2/F6.3 PLANNED, F6.7 not expressible (unchanged).

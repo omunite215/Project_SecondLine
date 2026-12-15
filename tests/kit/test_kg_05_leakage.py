@@ -737,3 +737,96 @@ class LeakageReview55Round3(unittest.TestCase):
         r = self.out()
         self.assertIn("LEAK symlink services/agent/gone.json", r.stdout)
         self.assertEqual(r.stdout.count("LEAK symlink services/agent/gen"), 1, r.stdout)
+
+
+class LeakageRunRecords(unittest.TestCase):
+    """KG-05 x KG-15 E7: runner grader records (`experiments/runs/**/units/<u>/record.json`) carry the scenario's truth,
+    canary included, by design. They pass only while experiments/runs is gitignored, dockerignored and the record is
+    untracked; the unit's other files and any other path under experiments/runs stay scanned (REQ-006 T-DOM-03)."""
+
+    RECORD = {"run_id": "r", "proposals": [], "truth": {"canary": CANARY, "breaks": [{"root_cause": "X"}]}}
+    CAMPAIGN = "experiments/runs/cmp_x/shards/1of1/units/u1/record.json"
+    ONE = "experiments/runs/one/cmp_y/shards/1of1/units/u2/record.json"
+    REPLAY = "experiments/runs/replay/live/cmp_z/shards/1of2/units/u3/record.json"
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = clean_tree(Path(self._tmp.name))
+        write(self.root, ".gitignore", "experiments/runs/\n")
+        write(self.root, ".dockerignore", "experiments/runs\n")
+        for rel in (self.CAMPAIGN, self.ONE, self.REPLAY):
+            write(self.root, rel, self.RECORD)
+        subprocess.run([*self.git(), "init", "-q"], check=True)  # untracked must be provable (review #214)
+
+    def git(self) -> list[str]:
+        return ["git", "-C", str(self.root), "-c", "user.email=t@t", "-c", "user.name=t"]
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def scan(self) -> subprocess.CompletedProcess[str]:
+        r = run(self.root)
+        self.assertNotIn(CANARY, r.stdout + r.stderr)
+        return r
+
+    def test_KG_05_REQ_006_ignored_run_records_are_truth_holders(self) -> None:
+        r = self.scan()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("3 runner grader record(s) treated as truth", r.stdout)
+
+    def test_KG_05_REQ_006_records_are_scanned_unless_git_and_docker_both_ignore_runs(self) -> None:
+        for name, text in ((".dockerignore", "data\n"), (".gitignore", "experiments/runs/\n!experiments/runs/keep\n")):
+            with self.subTest(name=name):
+                write(self.root, ".gitignore", "experiments/runs/\n")
+                write(self.root, ".dockerignore", "experiments/runs\n")
+                write(self.root, name, text)
+                r = self.scan()
+                self.assertEqual(r.returncode, 1, r.stdout)
+                self.assertIn(f"LEAK canary {self.CAMPAIGN}", r.stdout)
+                self.assertIn(f"LEAK truth-field {self.ONE}", r.stdout)
+
+    def test_KG_05_REQ_006_a_canary_beside_the_record_is_still_a_finding(self) -> None:
+        trace = "experiments/runs/cmp_x/shards/1of1/units/u1/trace.jsonl"
+        write(self.root, trace, json.dumps({"tool": "read_evidence", "text": CANARY}) + "\n")
+        r = self.scan()
+        self.assertIn(f"LEAK canary {trace}:1", r.stdout)
+
+    def test_KG_05_REQ_006_only_the_unit_record_path_shape_is_exempt(self) -> None:
+        for rel in ("experiments/runs/r1/record.json", "experiments/runs/cmp_x/shards/1of1/units/u1/record.json.bak",
+                    "experiments/runs/cmp_x/shards/1of1/units/u1/sub/record.json", "services/agent/record.json"):
+            with self.subTest(rel=rel):
+                write(self.root, rel, self.RECORD)
+                r = self.scan()
+                self.assertIn(f"LEAK canary {rel}", r.stdout)
+                (self.root / rel).unlink()
+
+    def test_KG_05_REQ_006_a_tracked_record_is_scanned(self) -> None:
+        subprocess.run([*self.git(), "add", "-f", self.ONE], check=True)
+        r = self.scan()
+        self.assertIn(f"LEAK canary {self.ONE}", r.stdout)
+        self.assertNotIn(f"LEAK canary {self.CAMPAIGN}", r.stdout)
+
+    def test_KG_05_REQ_006_records_are_scanned_when_git_cannot_answer(self) -> None:
+        """Review #214 must-fix: no repo (an exported tree, git missing or broken) can't prove a record untracked, so the
+        exemption is off and every record is scanned (fail closed)."""
+        import shutil
+
+        shutil.rmtree(self.root / ".git")
+        r = self.scan()
+        self.assertEqual(r.returncode, 1, r.stdout)
+        for rel in (self.CAMPAIGN, self.ONE, self.REPLAY):
+            self.assertIn(f"LEAK canary {rel}", r.stdout)
+            self.assertIn(f"LEAK truth-field {rel}", r.stdout)
+        self.assertIn("runner records scanned: git ls-files failed", r.stdout)
+
+    def test_KG_05_REQ_006_git_ls_files_raising_turns_the_exemption_off(self) -> None:
+        """The same, in process: subprocess.run raising (git not installed) is not 'untracked'."""
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import leakage  # pyright: ignore[reportMissingImports]
+        from unittest import mock
+
+        scan = leakage.Scan(self.root)
+        with mock.patch.object(leakage.subprocess, "run", side_effect=OSError("no git")):
+            self.assertFalse(scan.run_record(self.ONE))
+        self.assertFalse(scan.records_exempt)
+        self.assertFalse(scan.run_record(self.CAMPAIGN))  # stays off for the rest of the scan

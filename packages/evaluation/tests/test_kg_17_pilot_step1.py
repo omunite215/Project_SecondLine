@@ -47,6 +47,68 @@ def test_KG_17_draw_is_disjoint_from_excluded_lists() -> None:
     assert not {c.scenario_id for c in picks} & set(excl)
 
 
+def test_KG_17_S22_REQ_014_draw_avoids_the_bakeoff_when_it_can() -> None:
+    """P2 AMENDED 2026-12-15 (option c): bake-off ids may be picked, but never while the constraints hold without
+    them."""
+    avoid = [f"scn_syn{i:04d}" for i in range(0, 40, 5)]  # one per type and per cell; 32 others are plenty
+    for seed in range(20):
+        picks = draw.draw(synthetic(), seed=seed, avoid=avoid)
+        assert draw.overlap(picks, avoid) == 0, seed
+
+
+def _protocol_twenty(cands: list[Candidate], skip: set[str]) -> list[str]:
+    """The KG-10 PROTOCOL rule (round-robin B1-B8, lowest index first within a type), for a realistic bake-off list."""
+    q = {
+        bt: sorted(
+            (c for c in cands if family(c.break_type) == bt and c.scenario_id not in skip), key=lambda c: c.index
+        )
+        for bt in draw.TYPES
+    }
+    out: list[str] = []
+    r = 0
+    while len(out) < 20:
+        out += [q[bt][r].scenario_id for bt in draw.TYPES if len(out) < 20 and r < len(q[bt])][: 20 - len(out)]
+        r += 1
+    return out
+
+
+def _overlap_floor(cands: list[Candidate], fewshot: set[str], bake: list[str]) -> int:
+    """A lower bound on bake-off ids any valid pilot must take: slots the others can't fill, and each type or cell
+    minimum the others can't meet (one pick closes at most one deficit of each kind)."""
+    free = [c for c in cands if c.scenario_id not in fewshot and c.scenario_id not in set(bake)]
+    t, k = Counter(family(c.break_type) for c in free), Counter(c.cell for c in free)
+    cells = {c.cell for c in cands}
+    return max(
+        draw.N_PILOT - len(free),
+        sum(max(0, 2 - t[bt]) for bt in draw.TYPES),
+        sum(max(0, 2 - k[cell]) for cell in cells),
+    )
+
+
+def test_KG_17_S22_REQ_014_overlap_is_the_minimum_on_the_real_dev_plan() -> None:
+    """38 eligible (40 dev - 2 few-shots), bake-off 20 by the PROTOCOL rule. The bake-off takes the lowest indices,
+    which hold every L0/L1 cell, so the pilot must share 2 per such cell: 8. The draw reaches that bound and still
+    meets the type and cell minimums."""
+    from sl_agent import prompts
+
+    cands = draw.dev_candidates()
+    fewshot = set(prompts.excluded_scenarios())
+    bake = _protocol_twenty(cands, fewshot)
+    floor = _overlap_floor(cands, fewshot, bake)
+    assert floor == 8  # pinned so a factory plan change that moves it is seen (and the pilot report updated)
+    picks = draw.draw(cands, seed=1717, exclude=fewshot, avoid=bake)
+    assert len(picks) == 20 and not {c.scenario_id for c in picks} & fewshot
+    assert draw.overlap(picks, bake) == floor
+    assert all(Counter(family(c.break_type) for c in picks)[bt] >= 2 for bt in draw.TYPES)
+    assert all(Counter(c.cell for c in picks)[cell] >= 2 for cell in {c.cell for c in cands})
+
+
+def test_KG_17_S22_REQ_014_exclude_wins_over_avoid() -> None:
+    ids = [f"scn_syn{i:04d}" for i in range(0, 40, 5)]
+    picks = draw.draw(synthetic(), seed=5, exclude=ids, avoid=ids)
+    assert not {c.scenario_id for c in picks} & set(ids)
+
+
 def test_KG_17_draw_refuses_when_constraints_cannot_be_met() -> None:
     only_b1 = [c for c in synthetic() if family(c.break_type) == "B1"] * 1
     with pytest.raises(DrawError):
@@ -71,6 +133,8 @@ def test_KG_17_render_list_pins_the_hash() -> None:
     ids = [ln for ln in txt.splitlines() if ln and not ln.startswith("#")]
     assert ids == [c.scenario_id for c in picks]
     assert f"# list_sha256: {list_hash(ids)}" in txt and "# excluded: kg10-bakeoff 20 id(s)" in txt
+    txt = draw.render_list(picks, 3, {"kg09-fewshots": "2 id(s)"}, {"kg10-bakeoff": "2 of 20 id(s)"})
+    assert "# overlap: kg10-bakeoff 2 of 20 id(s)" in txt
 
 
 def test_KG_17_rendered_configs_are_valid_pinned_and_subset_as_planned(tmp_path: Path) -> None:
@@ -165,8 +229,8 @@ def test_KG_17_dir_source_subsets_and_reads_the_factory_run_manifest(tmp_path: P
 
 def _run_cmd_draw(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, seed: int, bakeoff: list[str]
-) -> tuple[list[str], set[str]]:
-    """Run `cmd_draw` end to end with outputs redirected to tmp_path; return (picks, exclude passed to draw)."""
+) -> tuple[list[str], set[str], set[str]]:
+    """Run `cmd_draw` end to end with outputs redirected to tmp_path; return (picks, exclude, avoid passed to draw)."""
     import argparse
 
     from sl_eval.pilot import __main__ as cli
@@ -178,9 +242,9 @@ def _run_cmd_draw(
     seen: dict[str, object] = {}
     real_draw, real_write = draw.draw, configs.write_all
 
-    def spy_draw(cands, seed, exclude=(), n=draw.N_PILOT):  # type: ignore[no-untyped-def]
-        seen["exclude"] = set(exclude)
-        return real_draw(cands, seed, exclude=exclude, n=n)
+    def spy_draw(cands, seed, exclude=(), n=draw.N_PILOT, avoid=()):  # type: ignore[no-untyped-def]
+        seen["exclude"], seen["avoid"] = set(exclude), set(avoid)
+        return real_draw(cands, seed, exclude=exclude, n=n, avoid=avoid)
 
     def spy_write(picks, out=tmp_path, templates=configs.TEMPLATES):  # type: ignore[no-untyped-def]
         seen["picks"] = [c.scenario_id for c in picks]
@@ -189,12 +253,13 @@ def _run_cmd_draw(
     monkeypatch.setattr(draw, "draw", spy_draw)
     monkeypatch.setattr(configs, "write_all", spy_write)
     assert cli.cmd_draw(argparse.Namespace(seed=seed, allow_missing_bakeoff=False)) == 0
-    return seen["picks"], seen["exclude"]  # type: ignore[return-value]
+    return seen["picks"], seen["exclude"], seen["avoid"]  # type: ignore[return-value]
 
 
 def test_KG_17_cmd_draw_excludes_the_fewshot_sources(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Review #171 must-fix 2: `cmd_draw` itself (not just `draw()`) passes the KG-09 few-shot ids and the bake-off
-    list to the draw, and no FEWSHOT_SOURCES id is ever picked."""
+    """Review #171 must-fix 2: `cmd_draw` itself (not just `draw()`) excludes the KG-09 few-shot ids, and no
+    FEWSHOT_SOURCES id is ever picked. The bake-off list goes in as `avoid` (P2 AMENDED 2026-12-15): with 3 bake-off
+    ids and 35 other eligible, none is picked, and the header records the overlap."""
     from sl_agent import prompts
 
     fewshot = set(prompts.excluded_scenarios())
@@ -203,11 +268,12 @@ def test_KG_17_cmd_draw_excludes_the_fewshot_sources(tmp_path: Path, monkeypatch
     assert fewshot <= pool, "few-shot ids must be real dev candidates, or the exclusion is never exercised"
     bake = sorted(pool - fewshot)[:3]
     for seed in range(1700, 1716):  # without the exclusion, some seed would pick a few-shot id
-        picks, excl = _run_cmd_draw(tmp_path, monkeypatch, seed, bake)
-        assert fewshot <= excl and set(bake) <= excl
+        picks, excl, avoid = _run_cmd_draw(tmp_path, monkeypatch, seed, bake)
+        assert fewshot <= excl and not set(bake) & excl and avoid == set(bake)
         drawn = set(picks)
         assert not drawn & fewshot, f"seed {seed} drew a FEWSHOT_SOURCES id: {sorted(drawn & fewshot)}"
         assert not drawn & set(bake)
+        assert "# overlap: kg10-bakeoff 0 of 3 id(s)" in (tmp_path / "pilot-dev.scenarios.txt").read_text()
         monkeypatch.undo()
 
 

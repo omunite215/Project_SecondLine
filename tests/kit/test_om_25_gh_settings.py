@@ -50,10 +50,11 @@ class Diff(unittest.TestCase):
     def test_OM_25_identical_settings_no_diff(self):
         self.assertEqual(gh_settings.diff(SETTINGS, as_live(SETTINGS)), [])
 
-    def test_OM_25_today_live_reports_six_gaps(self):
+    def test_OM_25_today_live_reports_seven_gaps(self):
         live = gh_settings.fetch_live(REPO, SETTINGS, gh=FakeGh(LIVE_API))
         lines = gh_settings.diff(SETTINGS, live)
-        self.assertEqual(len(lines), 6, lines)
+        self.assertEqual(len(lines), 7, lines)
+        self.assertIn("actions_policies.Primary: missing", lines)
         self.assertTrue(lines[0].startswith("labels.ai-review: missing"), lines)
         self.assertTrue(any(l.startswith("rulesets.main.bypass_actors: expected []") for l in lines), lines)
         self.assertTrue(any(l.startswith("rulesets.main.rules:") and '"require_last_push_approval": false' in l
@@ -97,6 +98,55 @@ class Diff(unittest.TestCase):
         self.assertIn("repo_secrets.CLAUDE_CODE_OAUTH_TOKEN: must be an environment secret only", lines)
 
 
+class ActionsPolicies(unittest.TestCase):
+    """pull_request_target is blocked on public repos unless an Actions policy allows it (claude-review, 12-06)."""
+
+    R = f"repos/{REPO}"
+
+    def _api(self, mutate=None) -> dict:
+        api = FailClosed._api_matching_settings()
+        if mutate:
+            mutate(api[f"{self.R}/actions/policies/100"])
+        return api
+
+    def test_OM_25_matching_policy_no_gap(self):
+        self.assertEqual(gh_settings.diff(SETTINGS, gh_settings.fetch_live(REPO, SETTINGS, gh=FakeGh(self._api()))),
+                         [])
+
+    def test_OM_25_policy_event_drift_reported(self):
+        def drop_prt(p):
+            ev = p["rules"][0]["parameters"]["allowed_events"]
+            ev.remove("pull_request_target")
+        lines = gh_settings.diff(SETTINGS, gh_settings.fetch_live(REPO, SETTINGS, gh=FakeGh(self._api(drop_prt))))
+        self.assertEqual([l.split(":")[0] for l in lines], ["actions_policies.Primary.rules"], lines)
+
+    def test_OM_25_policy_left_in_evaluate_reported(self):
+        lines = gh_settings.diff(SETTINGS, gh_settings.fetch_live(
+            REPO, SETTINGS, gh=FakeGh(self._api(lambda p: p.update(enforcement="evaluate")))))
+        self.assertEqual(lines, ['actions_policies.Primary.enforcement: expected "active" got "evaluate"'])
+
+    def test_OM_25_event_order_and_volatile_fields_ignored(self):
+        def shuffle(p):
+            p["rules"][0]["parameters"]["allowed_events"].reverse()
+            p.update(updated_at="later", node_id="other")
+        self.assertEqual(gh_settings.diff(SETTINGS, gh_settings.fetch_live(
+            REPO, SETTINGS, gh=FakeGh(self._api(shuffle)))), [])
+
+    def test_OM_25_extra_live_policy_reported(self):
+        api = self._api()
+        api[f"{self.R}/actions/policies"]["policies"].append({"id": 7, "name": "Stray"})
+        api[f"{self.R}/actions/policies/7"] = dict(copy.deepcopy(SETTINGS["actions_policies"][0]), name="Stray", id=7)
+        lines = gh_settings.diff(SETTINGS, gh_settings.fetch_live(REPO, SETTINGS, gh=FakeGh(api)))
+        self.assertEqual(lines, ["actions_policies.Stray: not in settings.json"])
+
+    def test_OM_25_apply_never_writes_policies_and_lists_them_as_manual(self):
+        gh = FakeGh(LIVE_API)
+        rc, out = run_cli("apply", "--yes", gh=gh)
+        self.assertEqual(rc, 0)
+        self.assertFalse([e for m, e in gh.calls if m != "GET" and "actions/policies" in e])
+        self.assertIn("actions_policies.Primary: missing", out)
+
+
 class FailClosed(unittest.TestCase):
     def test_OM_25_missing_bypass_field_fails_closed(self):
         raw = copy.deepcopy(SETTINGS["rulesets"][0])
@@ -127,6 +177,11 @@ class FailClosed(unittest.TestCase):
         api = copy.deepcopy(LIVE_API)
         R = f"repos/{REPO}"
         api[f"{R}/labels?per_page=100"].append({"name": "ai-review"})
+        api[f"{R}/actions/policies"] = {"total_count": len(SETTINGS["actions_policies"]), "policies": []}
+        for i, pol in enumerate(SETTINGS["actions_policies"], start=100):
+            api[f"{R}/actions/policies"]["policies"].append({"id": i, "name": pol["name"]})
+            api[f"{R}/actions/policies/{i}"] = dict(copy.deepcopy(pol), id=i, node_id="n", _links={},
+                                                    source_type="Repository", created_at="t", updated_at="t")
         api[f"{R}/rulesets"] = []
         for i, rs in enumerate(SETTINGS["rulesets"], start=1):
             api[f"{R}/rulesets"].append({"id": i, "name": rs["name"]})

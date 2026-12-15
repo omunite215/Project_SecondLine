@@ -1,6 +1,6 @@
 # KG-10 bake-off protocol (written before any bake-off run)
 
-**Status:** PLANNED. Committed on 2026-12-09, before any bake-off run (plan S10). No result exists yet. Changing anything below after the first run needs an `/amend` entry with a reason.
+**Status:** PLANNED. Committed on 2026-12-09, before any bake-off run (plan S10). No result exists yet. Changing anything below after the first run needs an `/amend` entry with a reason. Edited 2026-12-15, still before any run: the measure wording now matches the #210 driver (per step; trace token sums), and the pilot-overlap note under Scenarios.
 
 **Plan:** [docs/plans/KG-10.md](../../KG-10.md), approved by Kunal on 2026-12-09 (PR #117).
 
@@ -11,7 +11,7 @@ Pick the campaign models (open-weight arm and frontier arm) on feasibility and c
 - 20 **dev** scenarios, stratified by break type B1–B8 (round-robin over types, lowest scenario index first within a type).
 - Excluded:
   - the KG-09 few-shot source scenarios;
-  - the KG-17 pilot set;
+  - the KG-17 pilot set, if one exists (it doesn't: the pilot is drawn after this list and, since 2026-12-15, may overlap it; KG-17 P2);
   - anything from `eval` or `blind` (golden rule 5).
 - The chosen scenario ids are written to `scenarios.txt` here before the first run.
 
@@ -33,11 +33,11 @@ Pick the campaign models (open-weight arm and frontier arm) on feasibility and c
 ## Measures (per model)
 | measure | definition |
 |---|---|
-| first-try schema validity | share of `llm` trace events with `repair=false` and no `schema_errors` |
+| first-try schema validity | share of steps (`llm` trace events with `repair=false`; a repair is its own event) with no `schema_errors`. Validity after one repair = (first-try OK + OK repairs) / steps |
 | repair rate | share of steps that needed the one repair |
 | UNRESOLVED_SCHEMA_ERROR rate | share of breaks ending in that outcome |
 | budget exhaustion | share of runs whose `end_reason` starts with `budget:` |
-| tokens per run | `usage_cost.prompt_tokens + completion_tokens` |
+| tokens per run | sum of `prompt_tokens + completion_tokens` over the run's `llm` trace events (equals `usage_cost`'s totals on metered runs, and also covers unmetered ones) |
 | latency | p50 and p95 per model call; wall time per run |
 | cost | USD per run (`usage_cost.cost_usd`, list price, VERIFY) or GPU-hours per run |
 | repeat divergence | share of scenarios whose action sequence differs across the 3 repeats |

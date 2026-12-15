@@ -23,6 +23,7 @@ export function LiveTrace({ runId }: { runId: string }) {
   }, [runId, router]);
   return (
     <p className="live muted" role="status" aria-live="polite">
+      <span className={`dot${mode === "live" ? " on" : ""}`} aria-hidden />
       Updates: {mode === "live" ? "live stream" : mode === "polling" ? "polling every 5 s (stream unavailable)" : "connecting…"}
     </p>
   );

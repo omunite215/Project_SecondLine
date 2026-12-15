@@ -15,7 +15,7 @@ export default async function Approvals({ searchParams }: { searchParams: Promis
   const r = await api.approvals(s.token, { status, cursor: p.cursor });
   return (
     <>
-      <h1>Approvals <Provenance /></h1>
+      <h1 id="tour-approvals">Approvals <Provenance /></h1>
       <p className="lede">
         Actions the agent proposed that policy held for a checker (maker-checker, ADR-021). A decision binds the action
         digest; a changed action needs a new hold. {s.role === "checker" ? "You can decide holds you did not make." : "Your role reads only; checkers decide."}
@@ -30,6 +30,7 @@ export default async function Approvals({ searchParams }: { searchParams: Promis
         </div>
         <button type="submit">Show</button>
       </form>
+      <div id="tour-approvals-list">
       {!r.ok ? <Refusal r={r.refusal} /> : r.value.items.length === 0 ? (
         <p className="notice">No {status?.toLowerCase() ?? ""} holds.</p>
       ) : (
@@ -51,6 +52,7 @@ export default async function Approvals({ searchParams }: { searchParams: Promis
           </tbody>
         </KeyTable>
       )}
+      </div>
       {r.ok && r.value.next_cursor && (
         <p><Link href={`/approvals?status=${status ?? "all"}&cursor=${r.value.next_cursor}`}>Next page →</Link></p>
       )}

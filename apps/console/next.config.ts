@@ -5,6 +5,8 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
+  // SH-16: Tailwind v4 through its Turbopack loader (Next 16 docs, getting-started/css.md).
+  turbopack: { rules: { "*.css": { loaders: ["@tailwindcss/turbopack"] } } },
   async headers() {
     return [{
       source: "/:path*",

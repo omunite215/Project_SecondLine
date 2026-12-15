@@ -160,8 +160,8 @@ test-console: ## Console typecheck + vitest + Playwright (mock project; SL_REVIE
 	cd apps/console && pnpm install --frozen-lockfile --silent && pnpm -s typecheck && pnpm -s test:unit
 	cd apps/console && $(if $(wildcard $(HOME)/.cache/sl-pwlibs/root),LD_LIBRARY_PATH=$(HOME)/.cache/sl-pwlibs/root/usr/lib/x86_64-linux-gnu) pnpm -s test:e2e
 DEMO = @set -a; . "$(abspath $(ENV_FILE))"; set +a; python3 scripts/demo.py
-demo-up: ## OM-23 demo stack: core + app (no Explorer), then prewarm ledger/gateway/OPA; console: cd apps/console && pnpm dev
-	$(MAKE) --no-print-directory up PROFILES="core app"
+demo-up: ## OM-23/SH-16 demo stack: core app events chaos (relay + supervisor + fault targets; no Explorer), prewarm; console: cd apps/console && pnpm dev [DEMO_PROFILES=...]
+	$(MAKE) --no-print-directory up PROFILES="$(or $(DEMO_PROFILES),core app events chaos)"
 	$(need_env)
 	$(DEMO) prewarm
 demo-seed: ## OM-23 deterministic reset: retire the previous demo namespaces, load 3 fresh dev worlds
@@ -175,6 +175,9 @@ demo-test: ## OM-23 seed + run, twice in a row; fails on any unexpected verdict
 	$(DEMO) test
 demo-playback: ## OM-23 no-network fallback: replay the RECORDED trace (labelled, not live)
 	@python3 scripts/demo.py playback
+demo-live: ## SH-16 live steps after the scripted cases: make demo-live [STEP=agent|verify|fault|replay|all] [SCN=B7] [CONTROLS=full] [LLM_PROFILE=local-smoke]
+	$(need_env)
+	@python3 scripts/demo_live.py $(or $(STEP),all)
 demo-fixtures: ## OM-23 rebuild infra/demo/fixtures.json from the contracts examples (schema-checked)
 	uv run -q --no-project --with jsonschema==4.26.0 python infra/demo/build_fixtures.py
 
@@ -203,15 +206,16 @@ factory: ## Generate scenarios: make factory SPLIT=dev N=40 [OUT=data/generated]
 	@$(UV) run python -m sl_factory generate --split $(or $(SPLIT),dev) $(if $(N),--n $(N),) --out $(or $(OUT),data/generated)
 factory-all: ## Generate dev (40) + eval (200, + matched set) + blind (40); prints balance tables [OUT=data/generated]
 	@$(UV) run python -m sl_factory all --out $(or $(OUT),data/generated)
-run-one: ## SH-07: make run-one SCN=<dev index|scn_id|B1..B8> CONTROLS=off [STRATEGY=llm|scripted] [LLM_PROFILE=local-mac|local-smoke (qwen3: the profile adds /no_think) | MODEL=<id>] [MAX_WALL_S=<s>] [STACK=http|fake]
-	@if [ "$(or $(STACK),http)" = http ]; then [ -f $(ENV_FILE) ] || { echo "$(ENV_FILE) missing: run make bootstrap"; exit 1; }; fi
-	@test -n "$(SCN)" || { echo "usage: make run-one SCN=<dev index|scn_id|B1..B8> CONTROLS=off [STRATEGY=llm|scripted]"; exit 2; }
-	@set -a; [ ! -f $(ENV_FILE) ] || . ./$(ENV_FILE); set +a; \
+# The http stack's endpoints and operator tokens (runner and replay): .env first, then local defaults; tokens never echoed.
+STACK_ENV = set -a; [ ! -f $(ENV_FILE) ] || . ./$(ENV_FILE); set +a; \
 	SL_LEDGER_ADMIN_URL=$${SL_LEDGER_ADMIN_URL:-http://127.0.0.1:8081} SL_GATEWAY_URL=$${SL_GATEWAY_URL:-http://127.0.0.1:8080} \
 	SL_MCP_URL=$${SL_MCP_URL:-http://127.0.0.1:8000/mcp} SL_LLM_URL=$${SL_LLM_URL:-http://localhost:11434/v1} \
 	SL_LEDGER_OPERATOR_TOKEN=$${SL_LEDGER_OPERATOR_TOKEN:-$${LEDGER_OPERATOR_TOKEN:-}} \
-	SL_GATEWAY_OPERATOR_TOKEN=$${SL_GATEWAY_OPERATOR_TOKEN:-$${GATEWAY_OPERATOR_TOKEN:-}} \
-	$(UV) run python -m sl_eval.runner.one --scn "$(SCN)" --controls $(or $(CONTROLS),off) \
+	SL_GATEWAY_OPERATOR_TOKEN=$${SL_GATEWAY_OPERATOR_TOKEN:-$${GATEWAY_OPERATOR_TOKEN:-}}
+run-one: ## SH-07: make run-one SCN=<dev index|scn_id|B1..B8> CONTROLS=off [STRATEGY=llm|scripted] [LLM_PROFILE=local-mac|local-smoke (qwen3: the profile adds /no_think) | MODEL=<id>] [MAX_WALL_S=<s>] [STACK=http|fake]
+	@if [ "$(or $(STACK),http)" = http ]; then [ -f $(ENV_FILE) ] || { echo "$(ENV_FILE) missing: run make bootstrap"; exit 1; }; fi
+	@test -n "$(SCN)" || { echo "usage: make run-one SCN=<dev index|scn_id|B1..B8> CONTROLS=off [STRATEGY=llm|scripted]"; exit 2; }
+	@$(STACK_ENV) $(UV) run python -m sl_eval.runner.one --scn "$(SCN)" --controls $(or $(CONTROLS),off) \
 	  --strategy $(or $(STRATEGY),llm) $(if $(MODEL),--model "$(MODEL)") $(if $(LLM_PROFILE),--profile "$(LLM_PROFILE)") $(if $(MAX_WALL_S),--max-wall-s "$(MAX_WALL_S)") --stack $(or $(STACK),http) $(if $(POLICY),--policy $(POLICY))
 pilot-draw: ## KG-17 step 1: draw the 20 pilot dev scenarios + render experiments/campaigns/pilot/*.yaml [SEED=1717]
 	@$(UV) run python -m sl_eval.pilot draw $(if $(SEED),--seed $(SEED))
@@ -237,9 +241,9 @@ analyze-glmer: ## Registered H1 fit in the pinned R container: make analyze-glme
 replay: ## Replay (KG-20): make replay MODE=action RUN=<unit dir> CONTROLS=off|monitor|full [DET=1] [STACK=http|fake] | make replay MODE=live CFG=<paired yaml> [STACK=...]
 	@case "$(MODE)" in \
 	  action) test -n "$(RUN)" -a -n "$(CONTROLS)" || { echo "usage: make replay MODE=action RUN=<unit dir> CONTROLS=off|monitor|full [DET=1]"; exit 2; }; \
-	    $(UV) run python -m sl_eval.replay action --unit "$(RUN)" --controls $(CONTROLS) --stack $(or $(STACK),http) $(if $(filter 1,$(DET)),--determinism) ;; \
+	    $(STACK_ENV) $(UV) run python -m sl_eval.replay action --unit "$(RUN)" --controls $(CONTROLS) --stack $(or $(STACK),http) $(if $(filter 1,$(DET)),--determinism) ;; \
 	  live) test -n "$(CFG)" || { echo "usage: make replay MODE=live CFG=<paired campaign yaml>"; exit 2; }; \
-	    $(UV) run python -m sl_eval.replay live "$(CFG)" --stack $(or $(STACK),http) ;; \
+	    $(STACK_ENV) $(UV) run python -m sl_eval.replay live "$(CFG)" --stack $(or $(STACK),http) ;; \
 	  *) echo "usage: make replay MODE=action|live ..."; exit 2 ;; \
 	esac
 prereg-freeze: ## Freeze the prereg (KG-16; Kunal, own terminal): make prereg-freeze DATE=YYYY-MM-DD [AMENDMENT=AMENDMENT-N] | DRY_RUN=1

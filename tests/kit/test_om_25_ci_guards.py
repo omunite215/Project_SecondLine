@@ -235,6 +235,25 @@ class CiConsistency(unittest.TestCase):
         self.assertIn("environment: claude-review", text)
         self.assertNotRegex(text, r"^\s+ref:", "never check out the PR head under pull_request_target")
 
+    def test_OM_25_ai_review_opts_out_of_auto_mode(self):
+        # claude-code-action v1.0.273 runs sessions in auto mode by default. Since the bump to v1.0.296 every run
+        # ended is_error after ~2 s with no model usage (runs 49639244302, 49640774147), even with a fresh token.
+        # The release notes' opt-out for workflows with a `prompt` is `--permission-mode default`.
+        text = (WORKFLOWS / "claude-review.yml").read_text()
+        args = re.search(r"(?m)^\s+claude_args: '(.*)'$", text)
+        self.assertIsNotNone(args, "claude_args line")
+        self.assertIn("--permission-mode default", args.group(1))
+
+    def test_OM_25_pull_request_target_policy_is_declared(self):
+        # GitHub blocks pull_request_target on public repos unless an Actions policy allows it (every claude-review
+        # run from 2026-12-06 was a startup_failure). The policy is scoped to claude-review.yml alone.
+        pols = [p for p in SETTINGS["actions_policies"] if p["enforcement"] == "active"]
+        allowing = [p for p in pols
+                    if p["conditions"]["workflow_path"]["include"] == [".github/workflows/claude-review.yml"]
+                    and any(r["type"] == "restrict_action_events"
+                            and "pull_request_target" in r["parameters"]["allowed_events"] for r in p["rules"])]
+        self.assertEqual(len(allowing), 1, pols)
+
     def test_OM_25_ai_review_uses_the_workflow_token(self):
         # Run 41112559314 (PR #31) failed at "App token exchange failed: 401 Invalid OIDC token": the GitHub App
         # path needs an installation we can't verify. The workflow's own GITHUB_TOKEN (contents: read,

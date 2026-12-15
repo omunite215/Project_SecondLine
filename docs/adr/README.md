@@ -31,7 +31,7 @@ Status values: ADOPTED (in the spec) · PROPOSED · ACCEPTED (both approved in a
 | 021 | Maker-checker approvals live in the ledger, digest-bound, single-use | PROPOSED (OM-11) | OM-11 gaps in §8 step 4 | ADR-021-approvals-in-ledger.md |
 | 022 | Review realm, local reviewer identities, role-action matrix | PROPOSED (OM-20) | U4 | ADR-022-review-realm-and-roles.md |
 | 023 | Model serving stack and campaign model selection | PROPOSED (KG-10; serving stack signed by Kunal 2026-12-13, model choice open) | U2 | ADR-023-model-serving-stack.md |
-| 024 | Supervisor read realm on the ledger (I9 posted lines) | PROPOSED (OM-34); Addendum A PROPOSED (OM-35) | — | ADR-024-supervisor-ledger-read-realm.md |
+| 024 | Supervisor read realm on the ledger (I9 posted lines) | ACCEPTED (OM-34, om ☑ kunal ☑); Addendum A PROPOSED (OM-35) | — | ADR-024-supervisor-ledger-read-realm.md |
 
 ## Unresolved decisions (§25 items 1–13 → U1–U13)
 | U | topic | resolved by | status |

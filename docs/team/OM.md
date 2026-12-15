@@ -190,7 +190,7 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - evidence: merged #175 (2904b844): ledger supervisor realm + posted-lines route, contracts 2.21.0; handoff docs/team/handoffs/2026-12-13-om-to-kunal-contracts-2.21.0-transaction-lines.md; Kunal approved; CI green. Consumer: KG-11 #192 (in review)
 
 ### OM-35 · Observed I9 mode: supervisor heartbeat → run_status.supervisor_i9 (KG-15 #193 option a)
-- meta: P1 | M-4 | 1.5d | deps: OM-34, OM-30 | status: todo
+- meta: P1 | M-4 | 1.5d | deps: OM-34, OM-30 | status: doing
 - refs: §8 §11 §12 §14 | REQ-007 REQ-008 | T-SEC-03 | I9 | ADR-014 ADR-024
 - plan: docs/plans/OM-35.md
 - build: ADR-024 Addendum A (one write in the supervisor realm: POST /supervisor/v1/heartbeat, no financial state) + ADR-014 Addendum E; contracts 2.23.0 (heartbeat schema, run_status.supervisor_i9 optional, absent = not_evaluated); ledger cached I9 reading (stale-after 15 s), V019 one-way agent_runs.i9_unobserved set on monitor/full commits without live I9, :end-check publishes supervisor_i9. Kunal: supervisor heartbeat task + runner writes supervisor.i9_observed and flips I9_OBSERVED_SIGNAL (after the signer lands, ≥ 2026-12-18).

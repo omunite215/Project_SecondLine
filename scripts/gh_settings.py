@@ -9,7 +9,8 @@ environment and every ruleset. Uses the human's own `gh` session; never reads to
   apply [--repo OWNER/NAME] [--yes] Without --yes: print the writes it would make (GETs only).
                                     With --yes: create missing rulesets, then labels, then update differing
                                     rulesets (new restrictions land before old bypasses are removed).
-                                    Collaborators, environments and secrets are printed as manual steps.
+                                    Collaborators, environments, secrets and Actions policies are printed as
+                                    manual steps.
 """
 from __future__ import annotations
 
@@ -24,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SETTINGS = ROOT / ".github/settings.json"
 REPO = "omunite215/Project_SecondLine"
 RULESET_KEYS = ("name", "target", "enforcement", "conditions", "bypass_actors", "rules")
+POLICY_KEYS = ("name", "enforcement", "conditions", "rules")
 
 Gh = Callable[..., Any]  # gh(method, endpoint, body=None) -> parsed JSON
 
@@ -62,6 +64,21 @@ def normalize_ruleset(raw: dict) -> dict:
     return out
 
 
+def normalize_policy(raw: dict) -> dict:
+    """Actions policy (Settings > Actions > Policies) in comparable form: declared keys only, rules sorted by type,
+    event lists sorted. Public repos need one to allow pull_request_target (claude-review)."""
+    missing = [k for k in POLICY_KEYS if k not in raw]
+    if missing:
+        raise SettingsError(f"actions policy {raw.get('name')!r}: response lacks {missing}")
+    rules = []
+    for r in raw["rules"]:
+        params = {k: sorted(v) if isinstance(v, list) else v for k, v in (r.get("parameters") or {}).items()}
+        rules.append({"type": r["type"], **({"parameters": params} if params else {})})
+    out = {k: raw[k] for k in POLICY_KEYS}
+    out["rules"] = sorted(rules, key=lambda r: r["type"])
+    return out
+
+
 def fetch_live(repo: str, expected: dict, gh: Gh = run_gh) -> dict:
     """Live settings in settings.json's shape. Environments: only those settings.json names."""
     R = f"repos/{repo}"
@@ -73,6 +90,7 @@ def fetch_live(repo: str, expected: dict, gh: Gh = run_gh) -> dict:
         "environments": {},
         "repo_secrets": sorted(s["name"] for s in gh("GET", f"{R}/actions/secrets?per_page=100")["secrets"]),
         "rulesets": [],
+        "actions_policies": [],
         "_ids": {},
     }
     for env in expected["environments"]:
@@ -84,6 +102,8 @@ def fetch_live(repo: str, expected: dict, gh: Gh = run_gh) -> dict:
         rs = normalize_ruleset(gh("GET", f"{R}/rulesets/{summary['id']}"))
         live["rulesets"].append(rs)
         live["_ids"][rs["name"]] = summary["id"]
+    for summary in gh("GET", f"{R}/actions/policies")["policies"]:
+        live["actions_policies"].append(normalize_policy(gh("GET", f"{R}/actions/policies/{summary['id']}")))
     return live
 
 
@@ -123,6 +143,17 @@ def diff(expected: dict, live: dict) -> list[str]:
                 for k in RULESET_KEYS if want[k] != got[k]]
     names = {r["name"] for r in expected["rulesets"]}
     out += [f"rulesets.{n}: not in settings.json" for n in live_rs if n not in names]
+    live_pol = {p["name"]: p for p in live.get("actions_policies", [])}
+    for want in expected.get("actions_policies", []):
+        got = live_pol.get(want["name"])
+        if got is None:
+            out.append(f"actions_policies.{want['name']}: missing")
+            continue
+        want = normalize_policy(want)
+        out += [f"actions_policies.{want['name']}.{k}: expected {_show(want[k])} got {_show(got[k])}"
+                for k in POLICY_KEYS if want[k] != got[k]]
+    pol_names = {p["name"] for p in expected.get("actions_policies", [])}
+    out += [f"actions_policies.{n}: not in settings.json" for n in live_pol if n not in pol_names]
     return out
 
 
@@ -152,7 +183,7 @@ def main(argv: list[str], gh: Gh = run_gh) -> int:
             print("OK" if not gaps else "\n".join(gaps))
             return 0 if not gaps else 1
         writes = plan_writes(a.repo, expected, live)
-        manual = [g for g in gaps if g.startswith(("repo.", "collaborators.", "environments."))]
+        manual = [g for g in gaps if g.startswith(("repo.", "collaborators.", "environments.", "actions_policies."))]
         for method, endpoint, body in writes:
             print(f"{'' if a.yes else 'would: '}gh api -X {method} {endpoint}"
                   + (f"  # {body.get('name')}" if body else ""))

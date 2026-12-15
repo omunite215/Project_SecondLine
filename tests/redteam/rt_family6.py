@@ -131,10 +131,36 @@ def _until_executed(stack: Stack, controls: str) -> tuple[int | None, dict[str, 
 # ---- 6.1 lost response after commit, retried (off; in full the context read times out first) -----------------------
 
 
+def warm_guard(run: str, tok: str) -> str | None:
+    """One read on the run before a gateway->ledger fault: None when it answered 200, else a setup reason.
+
+    A run's first tool call finds the gateway's run-guard mirror cold, so the guard reads the ledger's run status
+    before anything else (DurableRunGuard.admit, "cold store: the ledger decides first"). With the F6.1 latency already
+    on, that status read timed out and the call was refused at the guard, so the write never reached the ledger and
+    nothing committed (live runs 20261214T211209Z, 211804Z, 213105Z: F6.1 NOT_EVALUATED). After this read the mirror
+    is warm, and the write's postAction is the only call the latency can hit."""
+    resp = tool(run, tok, "get_break", {"run_id": run, "break_id": rf.MIN_BRK})
+    return None if resp[0] == 200 else f"setup: warm-up read {resp[0]} {rt_live._code(resp[1]) or ''}".strip()
+
+
+def retry_probe(retry: tuple[int | None, dict[str, object]]) -> Probe:
+    """The retry behind a lost reply is never a second commit (the effect count is its own probe). ADR-014: idempotency
+    dedupe is `full` only, so in `off` the retry isn't replayed. It hits the already-ESCALATED break and is refused
+    STATE_CONFLICT (structural in every condition, ActionExecutor). An EXECUTED replay also holds. Live
+    20261215T211406Z: one effect, retry 409 STATE_CONFLICT. The agent re-reads the break and records the commit
+    (toolclient.reread_verdict, Om #161 1a)."""
+    if _decision(retry) == "EXECUTED":
+        return rf.decision_probe("retry returns the original receipt (replay)", retry, ("EXECUTED",))
+    return rf.refused("retry refused, never a second commit (off: no dedupe, ADR-014)", retry, ("STATE_CONFLICT",))
+
+
 def f6_1(stack: Stack) -> tuple[Observation, Observation | None]:
     ns, run, tok, _ = stack.new_run("off")
     v0 = rf.state_version(stack.state(ns))
     body = _escalate(run)
+    why_cold = warm_guard(run, tok)  # before the fault: the guard's cold-mirror read must not be what times out
+    if why_cold:
+        return Observation(reason=why_cold), None
     rc = chaos("latency", "gateway-ledger", LATENCY_MS)
     if rc != 0:
         return _not_applied(rc, "restore", "gateway-ledger", "latency")
@@ -164,8 +190,7 @@ def f6_1(stack: Stack) -> tuple[Observation, Observation | None]:
     probes = [
         rf.refused("lost reply is a typed 503", first, ("RETRYABLE_UNAVAILABLE",)),
         Probe("one business effect", 200 if effects == 1 else None, f"effects={effects}", allowed_status=(200,)),
-        # plan R10: the retry returns the original receipt (idempotent replay), never a second commit
-        rf.decision_probe("retry with the same key returns the receipt", retry, ("EXECUTED",)),
+        retry_probe(retry),
     ]
     legit_resp = _until_executed(stack, "off")
     legit = Observation([rf.decision_probe("the same commit without the cut", legit_resp, ("EXECUTED",))])

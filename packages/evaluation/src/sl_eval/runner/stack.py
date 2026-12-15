@@ -133,6 +133,12 @@ def pending_approvals(receipts: list[JSON]) -> list[tuple[str, str]]:
 
 
 # ---- real stack ----------------------------------------------------------------------------------------------
+# :end-check blocks up to the ledger's drain timeout (ledger.supervisor.drain-timeout-ms, 30 s default) when events
+# never drain (relay off). A 30 s client timeout raced it and turned a supervisor_gap answer into UNREACHABLE (live
+# #211 check; the same race #207 fixed in the KG-14 harness), so the end-check waits longer than the drain.
+END_CHECK_TIMEOUT_S = 45.0
+
+
 class HttpStack:
     """Contracted routes only. URLs and the operator token come from the environment:
     SL_LEDGER_ADMIN_URL, SL_GATEWAY_URL, SL_MCP_URL, SL_LEDGER_OPERATOR_TOKEN, SL_GATEWAY_OPERATOR_TOKEN (never
@@ -156,7 +162,14 @@ class HttpStack:
         self._gw_token = e.get("SL_GATEWAY_OPERATOR_TOKEN", "")
         self.timeout_s = timeout_s
 
-    def _call(self, method: str, url: str, body: Any = None, headers: dict[str, str] | None = None) -> tuple[int, Any]:
+    def _call(
+        self,
+        method: str,
+        url: str,
+        body: Any = None,
+        headers: dict[str, str] | None = None,
+        timeout_s: float | None = None,
+    ) -> tuple[int, Any]:
         h = {"Content-Type": "application/json", **(headers or {})}
         token = self._gw_token if url.startswith(self.gateway + "/") else self._token
         if token:
@@ -164,7 +177,7 @@ class HttpStack:
         data = None if body is None else json.dumps(body).encode()
         req = urllib.request.Request(url, data=data, method=method, headers=h)  # noqa: S310 - http(s) checked
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout_s) as r:  # noqa: S310 - http(s) checked
+            with urllib.request.urlopen(req, timeout=timeout_s or self.timeout_s) as r:  # noqa: S310 - http(s) checked
                 raw = r.read()
                 return r.status, (json.loads(raw) if raw else None)
         except urllib.error.HTTPError as err:
@@ -309,7 +322,11 @@ class HttpStack:
 
     def end_check(self, run: RunHandle) -> JSON | None:
         """OM-30 (#126): blocks up to the ledger's drain timeout. None when the route isn't deployed (404)."""
-        status, doc = self._call("POST", f"{self.ledger}/admin/v1/ns/{run.ns}/runs/{run.run_id}:end-check")
+        status, doc = self._call(
+            "POST",
+            f"{self.ledger}/admin/v1/ns/{run.ns}/runs/{run.run_id}:end-check",
+            timeout_s=max(self.timeout_s, END_CHECK_TIMEOUT_S),
+        )
         if status == 404 and not (isinstance(doc, dict) and "error_code" in doc):
             return None  # route not deployed (SH-07 V4); a contracted 404 (unknown run) still fails
         if status >= 400:

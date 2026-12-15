@@ -77,7 +77,7 @@ Full as-built description: `ARCHITECTURE.md` (OM-24). Summary of the parts the e
 | Model serving (KG-10) | Profiles for local, Explorer vLLM and frontier arms; spend cap | #122 built the profiles only; Explorer vLLM profile PROPOSED, not run; bake-off and ADR-023 PLANNED |
 | Rules baseline (KG-07) | Deterministic strategy A over structured fields only | #123, #159 |
 | Gateway, ledger, OPA, outbox, receipts (Om) | Authority below the tool boundary; one-transaction commit | #83 (Om's platform stack) |
-| Supervisor (KG-11) | Asynchronous monitors I9–I12; may halt *future* actions | #58; obs #134. Compose service and I9 route PLANNED (OM-34) |
+| Supervisor (KG-11) | Asynchronous monitors I9–I12; may halt *future* actions | #58; obs #134; compose service on the `events` profile (#208); I9 reader #192 on OM-34's route, NOT_EVALUATED until the supervisor signer lands (2026-12-18) |
 | Analysis (KG-19) | Bootstrap CIs, H1 GLMM, H2/H3, exclusions | #138 merged; SIMULATED (no campaign data) |
 | Grader (KG-06) | Oracle outside the runtime; per-action harm vs truth | #89 |
 | Audit verifier (KG-12) | Independent chain, signature and anchor checks | #91, #129, #135 |
@@ -213,7 +213,7 @@ until they can be reconciled. Its lessons shaped this design:
 - **Red-team suite (KG-14, Kunal):** HTTP-only attacks paired with legitimate cases. Bypass set B1, B2, B4 and B5 ran
   live against a local stack (#141 evidence; local stack, SIMULATED). Families 3–5 and B6/B7 are in #172; faults (family 6) wait on OM-33.
 
-## 10. Limitations (Kunal draft; Om adds platform limits)
+## 10. Limitations (Kunal draft; Om's platform limits added)
 
 - **Synthetic data and one domain.** Results describe this generator and these break families, not real back
   offices. Fidelity limits are in the datasheet.
@@ -222,13 +222,32 @@ until they can be reconciled. Its lessons shaped this design:
 - **Scripted maker-checker.** The confirmatory `full` arm uses an approve-all scripted reviewer (decision (j)). Human
   review is not measured confirmatorily.
 - **Audit-chain limits (ADR-018 Addendum A, accepted on #169):**
-  - a missing DENY receipt is undetected until the decision-log export (OM-32) and the KG-12 cross-check exist
-    (PLANNED);
-  - privileged rewrites are detectable only with externally committed anchors.
-- **Supervisor coverage.** I9 needs the posted-lines route (OM-34). Until it lands, only I10–I12 run live, and pilot
-  reports label I9 NOT_EVALUATED.
+  - a missing DENY receipt is detected only for runs whose decision log was exported (OM-32 export, KG-12
+    cross-check #197; unit tests, SIMULATED). For runs without an export the verifier says `denials: not_checked`,
+    and the T-SEC-05 report against a live chain is still PLANNED;
+  - a ledger refusal whose best-effort receipt was lost is reported as `ledger_refusal_receipt_missing`, not as a
+    failure;
+  - privileged rewrites are detectable only with externally committed anchors: the claim is "tamper-evident up to
+    the last anchored checkpoint", never tamper-proof (RSK-09: on one host the ledger holds both the DB and the
+    signing key).
+- **Supervisor coverage.** The posted-lines route (OM-34) and the I9 reader (#192) are merged, but I9 needs a
+  supervisor-realm token, and the signer waits on a dependency's 14-day rule (2026-12-18). Until then only I10–I12
+  run live, the service starts only with `SL_SUPERVISOR_I9=not_evaluated`, and pilot reports label I9
+  NOT_EVALUATED. I9 covers cash account 1900 only (ADR-016).
 - **Idempotency in `off` / `monitor`.** By design (ADR-014), a lost-response retry can commit twice. Such units are
   excluded (`infra_duplicate_write`) and their rate is reported. SH-10 calibrates the write timeout.
+- **Platform limits (Om).**
+  - *Latency is the price of prevention.* Every write passes identity, schema, budget, OPA and the pre-commit
+    verifier synchronously. Load results (`docs/load-results.md`) come from one laptop running the whole stack:
+    SIMULATED, with a SCRIPTED tool-call mix, not an SLA.
+  - *A halt cannot undo a commit.* The supervisor is asynchronous and stops only future actions; anything it
+    detects after a commit stays committed and is reported.
+  - *Chaos results are local fault injection* (Testcontainers, Toxiproxy, stubs where noted): SIMULATED, one build
+    on one host (`docs/chaos-results.md`).
+  - *One host, one fictional bank.* No HA, multi-region or real key management (keys are local files); secrets
+    and redaction are tested against this stack only.
+  - *The demo agent is a smoke model.* `make demo-live` runs a ≤4B local model to show the path end to end; it is
+    never an experiment arm and its outcomes are not results.
 - **Clustered uncertainty.** 200 scenarios × 5 repeats are not 1,000 independent samples. Cluster bootstrap
   half-widths may exceed 5 pp, which is reported as a negative result for H3 (spec §13 statistical caveat).
 - **Pre-registration timing.** Freezing happens after the pilot. Any change after an eval run starts is an AMENDMENT.

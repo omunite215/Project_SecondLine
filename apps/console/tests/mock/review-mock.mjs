@@ -160,7 +160,12 @@ const server = createServer(async (req, res) => {
       req.on("close", () => clearInterval(t));
       return;
     }
-    if (p === "/review/v1/breaks" && req.method === "GET") return send(res, 200, page(state.breaks));
+    if (p === "/review/v1/breaks" && req.method === "GET") {
+      // Like the ledger (ReviewController.breaks): breaks are per namespace, so a missing or non-canonical ns is a 422.
+      const ns = url.searchParams.get("ns");
+      if (!ns || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(ns)) return refuse(res, 422, "DOMAIN_INVALID", "not a canonical uuid");
+      return send(res, 200, page(state.breaks.filter((b) => b.ns === ns)));
+    }
     return refuse(res, 403, "PERMISSION_DENIED", "unknown route");
   } catch (e) {
     console.error("mock error:", e.message);

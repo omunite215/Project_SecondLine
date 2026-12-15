@@ -27,6 +27,27 @@ Each case gets its own fresh namespace, with controls=full.
 `demo-run` prints a transcript and writes `experiments/runs/demo/last-trace.json` (gitignored). Any unexpected verdict
 exits non-zero.
 
+## Live steps (SH-16): after the scripted cases
+`make demo-live [STEP=agent|verify|fault|replay|all] [SCN=B7] [CONTROLS=full] [LLM_PROFILE=local-smoke]`
+(`scripts/demo_live.py`; state in `experiments/runs/demo/live.json`, gitignored):
+- **agent**: `make run-one` with the real LLM agent (qwen3:4b smoke model) under `CONTROLS=full`. REAL LLM RUN; the
+  outcome is model quality on a 4B model, not a study result. Prints the console link `/runs/<run>`.
+- **verify**: exports the run's receipts and decision log, `sl-verify` → exit 0, then changes one signed field of the
+  middle receipt in a copy (under `experiments/runs/demo/tamper/`) → the verifier must fail. The runner retires a
+  unit's namespace after grading (ADR-019 Addendum A) and a 4B model may propose nothing, so when the agent run has no
+  exportable chain of ≥2 receipts the step verifies the committed KG-12 live-stack chain
+  (`docs/plans/evidence/KG-12-tsec05/run_b`, SCRIPTED driver) and prints which chain it used.
+- **fault**: red-team F6.5 (KG-14): OPA stopped mid-run, the write fails closed, the paired write passes after restart.
+  SIMULATED fault.
+- **replay**: KG-20 action replay of the agent run on a fresh namespace (`make replay` now gets the same stack
+  endpoints and operator tokens as `make run-one`, via `STACK_ENV`).
+
+Console: the overview `/` shows the trust chain and live counts; **Take the tour** in the rail walks every screen
+(NextStep.js spotlight, 21 steps, crosses routes through `/approvals/latest` and `/runs/latest`).
+
+The model endpoint is found automatically: `SL_LLM_URL` if set, else `localhost:11434`, else the Windows host seen
+from WSL (Ollama on Windows with NAT networking).
+
 ## Reset
 `make demo-seed` retires the previous demo namespaces and loads three fresh ones. It never touches other data. Run it
 before each audience.
@@ -46,6 +67,13 @@ Example:
 make demo-up COMPOSE="docker compose -p secondline-demo -f infra/compose/docker-compose.yml -f <override.yml> --env-file .env"
 ```
 where `<override.yml>` sets `ports: !reset []` for `postgres` and `redis`.
+
+## Stale volumes (seen 2026-12-14)
+If `ledger-migrate` exits 1 with a checksum mismatch or a violated check constraint, the project's `pgdata` volume
+predates the current migrations. Don't wipe it: start the demo under a project name that has never been used, e.g.
+`export COMPOSE_PROJECT_NAME=sl-demo` before `make demo-up`. Docker compose reads it everywhere, so
+`scripts/chaos.py` stop/start still find the containers. `infra/compose/no-db-host-ports.yml` is the committed
+override for the port case above.
 
 ## Credentials
 - `make` sources `.env` into the driver's environment. The run and review tokens stay in memory.

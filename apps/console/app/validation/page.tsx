@@ -14,7 +14,7 @@ export default async function Validation({ searchParams }: { searchParams: Promi
   const r = await evalApi.campaigns({ split, cursor: p.cursor });
   return (
     <>
-      <h1>Validation</h1>
+      <h1 id="tour-validation">Validation</h1>
       <p className="lede">
         Campaigns the runner graded against hidden truth (served after grading only, ADR-015). Each number carries the
         campaign&apos;s provenance; only a preregistered REAL LLM RUN is a result.

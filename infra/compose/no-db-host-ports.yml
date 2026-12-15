@@ -1,0 +1,9 @@
+# SH-16 / OM-23: for machines where another project already holds host ports 5432 or 6379 (docs/demo/RUNBOOK.md).
+# Drops only the postgres/redis HOST ports; services still reach them on the compose network, and the project name is
+# unchanged, so scripts/chaos.py stop/start still find the containers.
+#   make up PROFILES="core app events chaos" COMPOSE="docker compose -f infra/compose/docker-compose.yml -f infra/compose/no-db-host-ports.yml --env-file .env"
+services:
+  postgres:
+    ports: !reset []
+  redis:
+    ports: !reset []

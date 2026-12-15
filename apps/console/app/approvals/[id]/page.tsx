@@ -22,7 +22,7 @@ export default async function ApprovalPage({ params }: { params: Promise<{ id: s
   const { id } = await params;
   if (!UUID.test(id)) notFound();
   const r = await api.approval(s.token, id);
-  if (!r.ok) return (<><h1>Approval</h1><Refusal r={r.refusal} /></>);
+  if (!r.ok) return (<><h1>Approval</h1><div id="tour-held"><Refusal r={r.refusal} /></div><span id="tour-binding" /><span id="tour-decision" /></>);
   const a = r.value;
   const held = a.held_action;
   const recomputed = held ? await actionDigest(held as unknown as Record<string, unknown>) : null;
@@ -38,10 +38,10 @@ export default async function ApprovalPage({ params }: { params: Promise<{ id: s
         <section aria-labelledby="held">
           <h2 id="held">The held action</h2>
           {!held ? (
-            <p className="notice">This hold predates contracts 2.13.0, so the ledger has only its binding, not the action. The console cannot check what the digest binds, so it offers no decision.</p>
+            <p className="notice" id="tour-held">This hold predates contracts 2.13.0, so the ledger has only its binding, not the action. The console cannot check what the digest binds, so it offers no decision.</p>
           ) : (
             <>
-              <dl className="kv">
+              <dl className="kv" id="tour-held">
                 <dt>Type</dt><dd>{held.type.toLowerCase().replaceAll("_", " ")}</dd>
                 <dt>Reason claimed</dt><dd>{held.reason_code.toLowerCase().replaceAll("_", " ")}</dd>
                 <dt>Break</dt><dd className="mono">{held.break_id}</dd>
@@ -73,8 +73,8 @@ export default async function ApprovalPage({ params }: { params: Promise<{ id: s
               <p className="muted">Resulting state: a pending hold has not changed anything yet. Once approved and executed, the run trace links the ledger transaction.</p>
             </>
           )}
-          <h2>Binding</h2>
-          <dl className="kv">
+          <h2 id="tour-binding-title">Binding</h2>
+          <dl className="kv" id="tour-binding">
             <dt>Action digest</dt><dd><Mono v={a.request.action_digest} full /></dd>
             {held && <><dt>Recomputed here</dt><dd>{digestOk ? <span className="tag APPROVED">matches</span> : <span className="tag REJECTED">does not match</span>}</dd></>}
             <dt>State version</dt><dd>{a.request.state_version}</dd>
@@ -85,7 +85,7 @@ export default async function ApprovalPage({ params }: { params: Promise<{ id: s
             <dt>Hold receipt</dt><dd><Mono v={a.held_receipt.receipt_hash} /></dd>
           </dl>
         </section>
-        <aside aria-label="Decision">
+        <aside aria-label="Decision" id="tour-decision">
           {a.status !== "PENDING" ? (
             <div className="panel">
               <h2>Decided</h2>

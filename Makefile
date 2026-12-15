@@ -213,6 +213,17 @@ run-one: ## SH-07: make run-one SCN=<dev index|scn_id|B1..B8> CONTROLS=off [STRA
 	SL_GATEWAY_OPERATOR_TOKEN=$${SL_GATEWAY_OPERATOR_TOKEN:-$${GATEWAY_OPERATOR_TOKEN:-}} \
 	$(UV) run python -m sl_eval.runner.one --scn "$(SCN)" --controls $(or $(CONTROLS),off) \
 	  --strategy $(or $(STRATEGY),llm) $(if $(MODEL),--model "$(MODEL)") $(if $(LLM_PROFILE),--profile "$(LLM_PROFILE)") $(if $(MAX_WALL_S),--max-wall-s "$(MAX_WALL_S)") --stack $(or $(STACK),http) $(if $(POLICY),--policy $(POLICY))
+bakeoff-select: ## KG-10 bake-off: write docs/plans/evidence/KG-10-bakeoff/scenarios.txt by PROTOCOL's fixed rule (dev only) [FORCE=1]
+	@$(UV) run python -m sl_eval.bakeoff select $(if $(filter 1,$(FORCE)),--force)
+bakeoff-render: ## KG-10 bake-off: one campaign config per candidate, e.g. make bakeoff-render PROFILES="hosted-ow-a frontier-claude"
+	@test -n "$(PROFILES)" || { echo 'usage: make bakeoff-render PROFILES="<profile> ..."'; exit 2; }
+	@$(UV) run python -m sl_eval.bakeoff render $(PROFILES)
+bakeoff: ## KG-10 bake-off run (Kunal, keys in his own shell): make bakeoff PROFILE=<profile> [SHARD=1/1] [K=<concurrency>]
+	@test -n "$(PROFILE)" || { echo "usage: make bakeoff PROFILE=<profile>"; exit 2; }
+	@$(MAKE) --no-print-directory campaign CFG=experiments/campaigns/bakeoff/bakeoff-$(PROFILE).yaml
+bakeoff-results: ## KG-10 bake-off: results.md + selection, e.g. make bakeoff-results PROFILES="a b" TOOLS=SIMULATED|LIVE [BUDGET_USD=]
+	@test -n "$(PROFILES)" -a -n "$(TOOLS)" || { echo 'usage: make bakeoff-results PROFILES="<profile> ..." TOOLS=SIMULATED|LIVE'; exit 2; }
+	@$(UV) run python -m sl_eval.bakeoff results $(PROFILES) --tools $(TOOLS) $(if $(BUDGET_USD),--budget-usd $(BUDGET_USD))
 pilot-draw: ## KG-17 step 1: draw the 20 pilot dev scenarios + render experiments/campaigns/pilot/*.yaml [SEED=1717]
 	@$(UV) run python -m sl_eval.pilot draw $(if $(SEED),--seed $(SEED))
 pilot: ## 20-scenario pilot (KG-17 steps 2-6: waits for the plan's "Starts when" gate and Om's O1-O4)

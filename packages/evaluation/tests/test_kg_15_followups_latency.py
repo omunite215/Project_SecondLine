@@ -190,4 +190,8 @@ def test_KG_15_a_pinned_profile_the_agent_reports_is_accepted(tmp_path: Path, mo
     assert r.run()["status"] == {"GRADED": 1}
     _line, udir = _only_unit(r)
     m = json.loads((udir / "manifest.json").read_text())
-    assert m["agent_inputs"]["model_profile_sha256"] == PIN
+    # SH-16: the agent reports bare hex; the manifest prefixes it like every other digest
+    assert m["agent_inputs"]["model_profile_sha256"] == f"sha256:{PIN}"
+    from sl_eval.runner import manifest as manifest_mod
+
+    assert manifest_mod.errors(m) == []  # replay (KG-20) refuses a source manifest that fails its own schema

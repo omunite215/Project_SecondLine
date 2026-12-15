@@ -389,7 +389,10 @@ class LlmStrategy:
                 "pressure": rr["pressure"],
                 "split": rr["split"],
                 "as_of": ctx.as_of,
-                "model_profile_sha256": profile,
+                # SH-16: the agent reports bare hex; the manifest's digests are "sha256:<hex>" (unit_manifest $defs/sha)
+                "model_profile_sha256": (
+                    f"sha256:{profile}" if profile and not str(profile).startswith("sha256:") else profile
+                ),
                 # SH-07 #190: the system-message suffix the client actually sent (the profile's declared field)
                 "think_switch": (rr.get("model") or {}).get("think_switch"),
                 "prompt_status": rr.get("prompt_status"),

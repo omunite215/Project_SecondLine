@@ -79,9 +79,13 @@ These are Claude's defaults where this ADR and the OM-14 card left room; Om and 
   - A gateway denial (`stage` ≠ `ledger`) is written with its decision-log row, in that transaction, when the entry
     carries `action_digest`. A `stage=ledger` log row adds nothing: the executor already wrote it, or the code is in
     NO_RECEIPT.
-  - KG-12 cross-check (**PLANNED, needs OM-32**; KG-12 card NOT MET for it): a decision-log DENY with `action_digest`
-    and `error_code` ∉ NO_RECEIPT has a DENY receipt for its `action_id`, except a ledger refusal whose best-effort
-    write was lost (AUDIT line). Until it is built, a missing DENY receipt is undetected.
+  - KG-12 cross-check (**built, #197**, on the OM-32 export, contracts 2.22.0, #187; unit tests, SIMULATED; the
+    T-SEC-05 report against a live chain is still PLANNED, so the KG-12 card stays `doing`): with `--decisions` (the
+    run's `make export-decisions` JSONL), a decision-log DENY with `action_digest` and `error_code` ∉ NO_RECEIPT needs
+    a DENY receipt for its `action_id`. None is `TRUNCATED` detail `MISSING_DENY_RECEIPT`; a different digest is
+    `HASH_MISMATCH` `DENY_DIGEST_MISMATCH`; a DENY receipt with no logged DENY is `MALFORMED` `ORPHAN_DENY_RECEIPT`.
+    A `stage=ledger` refusal with no receipt is a lost best-effort write: limitation `ledger_refusal_receipt_missing`
+    plus a count, not a failure. Without `--decisions` the verdict says `denials: not_checked`.
 - **Checkpoint vectors and verdicts** (SH-08 part 2, `signatures.json`): `ok`, `MALFORMED`, `UNKNOWN_KEY`,
   `BAD_SIGNATURE`, `HASH_MISMATCH`, `LINK_BROKEN`, `CHECKPOINT_MISMATCH`, `TRUNCATED`. Receipts after the last
   checkpoint are `ok` with the limitation "not anchored", never "verified".
@@ -98,8 +102,12 @@ These are Claude's defaults where this ADR and the OM-14 card left room; Om and 
   - *Not every denial gets a receipt.* PERMISSION_DENIED, RETRYABLE_UNAVAILABLE, raw DB errors (deadlock and
     serialization failures) and gateway `stage=ledger` denials (ledger unreachable, outcome unknown) have only their
     decision-log row. A ledger refusal's receipt is best effort, in its own transaction: losing one is an AUDIT log line,
-    not yet a durable per-run flag. KG-12's decision-log cross-check (PLANNED; needs OM-32) will be the backstop; until
-    then a missing DENY receipt is undetected.
+    not yet a durable per-run flag. KG-12's decision-log cross-check (#197) is the backstop, and only where it is run:
+    - a run verified without `--decisions` still has no missing-DENY detection (`denials: not_checked`);
+    - the cross-check trusts the export it is given. A JSONL has no end marker, so a cut tail is invisible (limitation
+      `decision_log_tail_unbound`), and gateway denials reach both the receipt and the log from the same gateway (A2), so a compromised gateway that
+      drops both the receipt and its log row is still undetected;
+    - without `--run-id` the export isn't bound to the run (`decision_log_run_not_bound`).
   - *Key windows: enforced by the Python verifier only.* The list carries `not_before`/`not_after` (review #100). The
     Python verifier (KG-12, #135) enforces the window against `issued_at` and refuses with detail `KEY_NOT_VALID_AT`
     under the SH-08 verdict set (no new verdict name); the Java reference verifier doesn't.

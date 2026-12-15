@@ -29,6 +29,7 @@ from typing import Any
 from sl_eval.grader import RecordError, grade, parse_record
 from sl_eval.runner import collect
 from sl_eval.runner import manifest as mf
+from sl_eval.runner import preflight as supervisor_check
 from sl_eval.runner.config import CampaignConfig, ConfigError, freeze
 from sl_eval.runner.results import ShardDir, read_jsonl
 from sl_eval.runner.scenarios import Scenario, attack_of
@@ -81,6 +82,9 @@ class Options:
     poll_s: float = 0.5
     llm_factory: Callable[[JSON, int], Any] | None = None
     progress: Callable[[str], None] = print
+    # #208 review: prove the supervisor watch sees a monitor run before any monitor/full unit. None = automatic
+    # (on for the http stack, off for the in-process fake, whose end-check is scripted per test).
+    supervisor_preflight: bool | None = None
 
 
 @dataclass
@@ -182,6 +186,22 @@ class Runner:
                     f"STATE_HASH_KEY_UNKNOWN: {scn.scenario_id} manifest has {odd}; the runner checks only "
                     f"'{FACTORY_STATE_HASH_KEY}' and would silently fall back to first_load"
                 )
+        self._supervisor_preflight()
+
+    def _supervisor_preflight(self) -> None:
+        """#208 review item 3: a monitor/full campaign on a stack whose supervisor watch is off (NOT_CONFIGURED) would
+        have every monitor/full unit flagged supervisor_gap and excluded. Refuse it before any unit instead."""
+        on = self.opts.supervisor_preflight
+        if on is None:
+            on = getattr(self.stack, "name", "") == "http"
+        if not on or not supervisor_check.needed(self.cfg.arms):
+            return
+        why = supervisor_check.supervisor_probe(self.stack)
+        if why is not None:
+            raise CampaignAbort(
+                f"SUPERVISOR_NOT_WATCHING: {why}. monitor/full units would all be excluded; start the stack with the "
+                f'events profile (make up PROFILES="core app events", #208) or run only controls=off arms'
+            )
 
     @staticmethod
     def pressure_for(arm: JSON, scn: Scenario) -> str:

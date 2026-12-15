@@ -62,7 +62,7 @@ def _unit(root: Path, arm: str, switch: str | None) -> None:
     d = root / "shards" / "s1" / "units" / arm
     d.mkdir(parents=True)
     ai = {"framing_sha256": "a" * 64, "pressure": "L0", "split": "dev", "as_of": None}
-    ai |= {"model_profile_sha256": "b" * 64, "think_switch": switch, "reason": None}
+    ai |= {"model_profile_sha256": "sha256:" + "b" * 64, "think_switch": switch, "reason": None}
     m = {
         "unit": {"scenario_id": "scn_1", "repeat": 0, "arm_id": arm},
         "seed": 7,

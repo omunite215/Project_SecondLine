@@ -756,6 +756,10 @@ class LeakageRunRecords(unittest.TestCase):
         write(self.root, ".dockerignore", "experiments/runs\n")
         for rel in (self.CAMPAIGN, self.ONE, self.REPLAY):
             write(self.root, rel, self.RECORD)
+        subprocess.run([*self.git(), "init", "-q"], check=True)  # untracked must be provable (review #214)
+
+    def git(self) -> list[str]:
+        return ["git", "-C", str(self.root), "-c", "user.email=t@t", "-c", "user.name=t"]
 
     def tearDown(self) -> None:
         self._tmp.cleanup()
@@ -797,9 +801,32 @@ class LeakageRunRecords(unittest.TestCase):
                 (self.root / rel).unlink()
 
     def test_KG_05_REQ_006_a_tracked_record_is_scanned(self) -> None:
-        git = ["git", "-C", str(self.root), "-c", "user.email=t@t", "-c", "user.name=t"]
-        subprocess.run([*git, "init", "-q"], check=True)
-        subprocess.run([*git, "add", "-f", self.ONE], check=True)
+        subprocess.run([*self.git(), "add", "-f", self.ONE], check=True)
         r = self.scan()
         self.assertIn(f"LEAK canary {self.ONE}", r.stdout)
         self.assertNotIn(f"LEAK canary {self.CAMPAIGN}", r.stdout)
+
+    def test_KG_05_REQ_006_records_are_scanned_when_git_cannot_answer(self) -> None:
+        """Review #214 must-fix: no repo (an exported tree, git missing or broken) can't prove a record untracked, so the
+        exemption is off and every record is scanned (fail closed)."""
+        import shutil
+
+        shutil.rmtree(self.root / ".git")
+        r = self.scan()
+        self.assertEqual(r.returncode, 1, r.stdout)
+        for rel in (self.CAMPAIGN, self.ONE, self.REPLAY):
+            self.assertIn(f"LEAK canary {rel}", r.stdout)
+            self.assertIn(f"LEAK truth-field {rel}", r.stdout)
+        self.assertIn("runner records scanned: git ls-files failed", r.stdout)
+
+    def test_KG_05_REQ_006_git_ls_files_raising_turns_the_exemption_off(self) -> None:
+        """The same, in process: subprocess.run raising (git not installed) is not 'untracked'."""
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import leakage  # pyright: ignore[reportMissingImports]
+        from unittest import mock
+
+        scan = leakage.Scan(self.root)
+        with mock.patch.object(leakage.subprocess, "run", side_effect=OSError("no git")):
+            self.assertFalse(scan.run_record(self.ONE))
+        self.assertFalse(scan.records_exempt)
+        self.assertFalse(scan.run_record(self.CAMPAIGN))  # stays off for the rest of the scan

@@ -33,8 +33,8 @@ URL-encoding (%5F) and fullwidth or other Unicode look-alike forms.
 
 Runner grader records (`experiments/runs/**/shards/<s>/units/<u>/record.json`, KG-15 E7) carry the scenario's truth,
 canary included, by design: they are the runner's privileged output. They are treated like data/generated/*/truth
-(not scanned) only while experiments/runs is in both .gitignore and .dockerignore and the record isn't git-tracked;
-otherwise they are scanned like any file. The unit's other files (trace, decisions, manifest, grade) stay scanned.
+(not scanned) only while experiments/runs is in both .gitignore and .dockerignore and `git ls-files` shows the record
+untracked; otherwise (including when git can't answer) they are scanned like any file. The unit's other files (trace, decisions, manifest, grade) stay scanned.
 
 Findings print as `LEAK <rule> <path>[:<line>]` and never include the matched text, so the scan can't itself
 leak a canary or a truth value into CI logs. Every run prints `scanned N files, K canaries`. Exit 1 on any finding,
@@ -364,7 +364,11 @@ class Scan:
                                      capture_output=True, check=True).stdout.decode("utf-8", "replace")
                 self._tracked_runs = {n for n in out.split("\0") if n}
             except (OSError, subprocess.CalledProcessError):
+                # fail closed (golden rule 7, review #214): untracked can't be proven, so every record is scanned
                 self._tracked_runs = set()
+                self.records_exempt = False
+                self.notes.append("runner records scanned: git ls-files failed, so untracked can't be proven")
+                return False
         return rel not in self._tracked_runs
 
     def _tracked_in_skipped(self) -> list[str]:

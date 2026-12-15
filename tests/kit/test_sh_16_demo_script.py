@@ -38,7 +38,9 @@ class DemoScript(unittest.TestCase):
         for r in steps():
             self.assertRegex(r[-1], LABELS, f"step {r[0]}")
         by = {r[0]: r for r in steps()}
-        self.assertIn("PLANNED", by["3"][-1], "no live agent until SH-07")
+        # SH-07 shipped run-one: step 3 is a real agent run, labelled as the smoke model it is, never a study arm
+        self.assertIn("REAL LLM RUN", by["3"][-1])
+        self.assertIn("not an experiment arm", by["3"][-1])
         self.assertIn("SIMULATED", by["6"][-1], "the aggregate view is illustrative until campaigns run")
 
     def test_SH_16_only_names_make_targets_that_exist(self):

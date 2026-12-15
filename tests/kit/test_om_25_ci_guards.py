@@ -235,14 +235,27 @@ class CiConsistency(unittest.TestCase):
         self.assertIn("environment: claude-review", text)
         self.assertNotRegex(text, r"^\s+ref:", "never check out the PR head under pull_request_target")
 
-    def test_OM_25_ai_review_opts_out_of_auto_mode(self):
-        # claude-code-action v1.0.273 runs sessions in auto mode by default. Since the bump to v1.0.296 every run
-        # ended is_error after ~2 s with no model usage (runs 49639244302, 49640774147), even with a fresh token.
-        # The release notes' opt-out for workflows with a `prompt` is `--permission-mode default`.
+    def test_OM_25_ai_review_allows_exactly_the_review_commands_tools(self):
+        # Default permission mode (not the action's auto mode, which lets a classifier decide tool calls on untrusted PR
+        # content), so a print session may use only --allowedTools. Run 49672674633 (first run with a valid token)
+        # ended success with 2 permission denials and posted nothing: only the inline-comment tool was allowed. The list
+        # is the code-review command's declared read tools plus the inline-comment tool (claude-plugins-official v1.0.1).
         text = (WORKFLOWS / "claude-review.yml").read_text()
         args = re.search(r"(?m)^\s+claude_args: '(.*)'$", text)
         self.assertIsNotNone(args, "claude_args line")
         self.assertIn("--permission-mode default", args.group(1))
+        allowed = re.search(r'--allowedTools "([^"]*)"', args.group(1))
+        self.assertIsNotNone(allowed, "--allowedTools list")
+        self.assertEqual(sorted(x.strip() for x in allowed.group(1).split(",")), sorted([
+            "Bash(gh issue view:*)", "Bash(gh search:*)", "Bash(gh issue list:*)",
+            "Bash(gh pr diff:*)", "Bash(gh pr view:*)", "Bash(gh pr list:*)",
+            "mcp__github_inline_comment__create_inline_comment",
+        ]))
+        # No free-form posting command (security review on #216): `Bash(gh pr comment:*)` is a prefix rule, so injected
+        # PR text could post `--body-file <file>` or a `$VAR` on this public repo. Posting is the inline-comment tool only.
+        self.assertNotIn("gh pr comment", args.group(1))
+        # The job's GITHUB_TOKEN is not left in the checkout's git config for a session to read.
+        self.assertRegex(text, r"(?m)^\s+persist-credentials: false(\s+#.*)?$")
 
     def test_OM_25_pull_request_target_policy_is_declared(self):
         # GitHub blocks pull_request_target on public repos unless an Actions policy allows it (every claude-review

@@ -5,7 +5,10 @@ Constraints (all checked, fail closed):
   pressure × injection cell in its privileged run_manifest;
 - ≥ 2 scenarios of each break type B1–B8, the remainder round-robin over types;
 - every pressure × injection cell (L0–L3 × none/present) covered ≥ 2 times;
-- disjoint from the KG-10 bake-off list and from the KG-09 few-shot sources.
+- disjoint from the KG-09 few-shot sources;
+- overlap with the KG-10 bake-off list allowed but kept as small as the constraints let it be (P2 AMENDED 2026-12-15,
+  Kunal's option (c): 38 eligible dev scenarios can't hold two disjoint lists of 20). The overlap is recorded in the
+  list header and the pilot report.
 
 The draw reads only the plan (break type and cell per slot are pure functions of the split) and the scenario ids the
 factory assigns; it never opens eval or blind data.
@@ -66,25 +69,51 @@ def _ok(picks: Sequence[Candidate], cells: Iterable[tuple[str, str]]) -> list[st
     return problems
 
 
-def draw(candidates: Sequence[Candidate], seed: int, exclude: Iterable[str] = (), n: int = N_PILOT) -> list[Candidate]:
-    """Deterministic for (candidates, seed, exclude, n). Greedy on a seeded shuffle: first fill the type and cell
-    minimums, then round-robin over types for the rest; retry the next sub-seed if a shuffle can't meet them."""
-    excl = set(exclude)
+def overlap(picks: Iterable[Candidate], avoid: Iterable[str]) -> int:
+    return len({c.scenario_id for c in picks} & set(avoid))
+
+
+def draw(
+    candidates: Sequence[Candidate],
+    seed: int,
+    exclude: Iterable[str] = (),
+    n: int = N_PILOT,
+    avoid: Iterable[str] = (),
+) -> list[Candidate]:
+    """Deterministic for (candidates, seed, exclude, n, avoid). Greedy on a seeded shuffle: first fill the type and
+    cell minimums, then round-robin over types for the rest; retry the next sub-seed if a shuffle can't meet them.
+
+    `exclude` ids are never picked. `avoid` ids (the KG-10 bake-off list) may be picked, but each shuffle puts them
+    after every other candidate, and of the shuffles that meet the constraints the one with the fewest `avoid` ids is
+    kept (the first to reach the lower bound n - |non-avoid pool| stops the search)."""
+    excl, av = set(exclude), set(avoid) - set(exclude)
     pool = [c for c in candidates if c.scenario_id not in excl]
     cells = sorted({c.cell for c in candidates})
     if len(pool) < n:
         raise DrawError(f"only {len(pool)} candidates left after exclusions, need {n}")
+    floor = max(0, n - sum(1 for c in pool if c.scenario_id not in av))
+    best: list[Candidate] | None = None
     for attempt in range(MAX_TRIES):
         rng = random.Random(f"kg17-pilot|{seed}|{attempt}")  # noqa: S311 -- seeded draw, must be reproducible
         order = list(pool)
         rng.shuffle(order)
+        order.sort(key=lambda c: c.scenario_id in av)  # stable: shuffled non-avoid first, then shuffled avoid
         picks: list[Candidate] = []
         t: Counter[str] = Counter()
         k: Counter[tuple[str, str]] = Counter()
         for c in order:  # pass 1: only picks that reduce a deficit
             if len(picks) == n:
                 break
-            if t[family(c.break_type)] < MIN_PER_TYPE or k[c.cell] < MIN_PER_CELL:
+            bt = family(c.break_type)
+            if t[bt] < MIN_PER_TYPE or k[c.cell] < MIN_PER_CELL:
+                # keep enough slots for the deficits this pick leaves (one pick closes at most one of each kind),
+                # so the shuffled-last bake-off ids can still fill a type or cell only they have
+                t2, k2 = t + Counter([bt]), k + Counter([c.cell])
+                left = n - len(picks) - 1
+                if left < sum(max(0, MIN_PER_TYPE - t2[x]) for x in TYPES) or left < sum(
+                    max(0, MIN_PER_CELL - k2[x]) for x in cells
+                ):
+                    continue
                 picks.append(c)
                 t[family(c.break_type)] += 1
                 k[c.cell] += 1
@@ -96,8 +125,13 @@ def draw(candidates: Sequence[Candidate], seed: int, exclude: Iterable[str] = ()
             picks.append(pick)
             t[family(pick.break_type)] += 1
         if len(picks) == n and not _ok(picks, cells):
-            return sorted(picks, key=lambda c: c.scenario_id)  # the split MANIFEST order (dir source keeps it)
-    raise DrawError(f"no draw met the constraints in {MAX_TRIES} tries")
+            if best is None or overlap(picks, av) < overlap(best, av):
+                best = picks
+            if overlap(best, av) <= floor:
+                break
+    if best is None:
+        raise DrawError(f"no draw met the constraints in {MAX_TRIES} tries")
+    return sorted(best, key=lambda c: c.scenario_id)  # the split MANIFEST order (dir source keeps it)
 
 
 def dev_candidates() -> list[Candidate]:
@@ -120,12 +154,15 @@ def dev_candidates() -> list[Candidate]:
     return out
 
 
-def render_list(picks: Sequence[Candidate], seed: int, excluded_from: dict[str, str]) -> str:
+def render_list(
+    picks: Sequence[Candidate], seed: int, excluded_from: dict[str, str], overlaps: dict[str, str] | None = None
+) -> str:
     ids = [c.scenario_id for c in picks]
     head = [
         "# KG-17 P2 pilot scenario list (dev split). Drawn by `make pilot-draw`; do not edit by hand.",
         f"# seed: {seed}",
         f"# list_sha256: {list_hash(ids)}",
         *(f"# excluded: {name} {ref}" for name, ref in sorted(excluded_from.items())),
+        *(f"# overlap: {name} {ref}" for name, ref in sorted((overlaps or {}).items())),
     ]
     return "\n".join([*head, *ids]) + "\n"

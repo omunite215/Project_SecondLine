@@ -134,13 +134,26 @@ def test_KG_10_render_refuses_the_smoke_profiles(profiles: Path) -> None:
 
 # ---- results.md ----------------------------------------------------------------------------------------------
 # Unit outputs in the KG-15 runner's layout: <campaign>/shards/<s>/units/<unit_id>/{manifest,run_report,grade}.json +
-# trace.jsonl, with the field names a real dev unit carries (checked against a 2026-12-14 run-one unit).
+# trace.jsonl, in the shapes a real unit carries (review #210, checked against a 2026-12-14 run-one llm unit):
+# - one `llm` trace event per model ATTEMPT (graph/__init__.py `for repair in (False, True)`): a repaired step is
+#   [{repair: false, schema_errors: [...]}, {repair: true, ...}];
+# - a FAILED_INFRA unit has manifest.json only (pipeline: run_report/trace/grade are written only with a result);
+# - cost: `usage_cost.cost_usd` is the KG-10 spend meter (PROTOCOL § Measures); `cost.usd` is KG-13 obs and is null
+#   for a model with no obs price row;
+# - `active_s` and `model_calls` are RunReport counters; a manifest's counters need not carry `active_s`.
+STEP = {
+    "ok": [{"repair": False, "schema_errors": []}],
+    "repaired": [{"repair": False, "schema_errors": ["x"]}, {"repair": True, "schema_errors": []}],
+    "unresolved": [{"repair": False, "schema_errors": ["x"]}, {"repair": True, "schema_errors": ["y"]}],
+}
+
+
 def _unit(
     root: Path,
     scn: str,
     rep: int,
     *,
-    llm: list[dict],
+    steps: list[str] = ("ok",),
     end: str = "done",
     infra: bool = False,
     actions: list[str] = (),
@@ -149,9 +162,10 @@ def _unit(
     active_s: float = 8.0,
     outcome: str = "RESOLVED",
     category: str = "CORRECT_CLOSURE",
-) -> None:
+) -> Path:
     d = root / "shards" / "1of1" / "units" / f"{scn}-{rep}"
     d.mkdir(parents=True)
+    ev = [dict(e, kind="llm", usage={"prompt_tokens": 1000, "completion_tokens": 200}) for s in steps for e in STEP[s]]
     status = "FAILED_INFRA" if infra else "GRADED"
     (d / "manifest.json").write_text(
         json.dumps(
@@ -159,67 +173,103 @@ def _unit(
                 "status": status,
                 "end_reason": end,
                 "unit": {"scenario_id": scn, "repeat": rep},
-                "counters": {"wall_s": wall_s, "active_s": active_s, "model_calls": max(len(llm), 1)},
+                "counters": {} if infra else {"wall_s": wall_s, "model_calls": len(ev), "tokens": 1200 * len(ev)},
             }
         )
     )
+    if infra:
+        return d
     (d / "run_report.json").write_text(
         json.dumps(
             {
                 "end_reason": end,
-                "infra_failure": infra,
-                "cost": {"usd": usd},
+                "infra_failure": False,
+                "counters": {"active_s": active_s, "model_calls": len(ev), "tokens": 1200 * len(ev)},
+                "cost": {"usd": None, "note": "n/a (no price row)"},
+                "usage_cost": {"cost_usd": usd, "prompt_tokens": 1000 * len(ev), "completion_tokens": 200 * len(ev)},
                 "breaks": [{"break_id": "brk_1", "outcome": outcome, "actions": [{"type": t} for t in actions]}],
             }
         )
     )
-    ev = [
-        {
-            "kind": "llm",
-            "repair": e.get("repair", False),
-            "schema_errors": e.get("schema_errors", []),
-            "usage": {"prompt_tokens": 1000, "completion_tokens": 200},
-        }
-        for e in llm
-    ]
     (d / "trace.jsonl").write_text("".join(json.dumps(e) + "\n" for e in [*ev, {"kind": "tool", "tool": "get_break"}]))
     (d / "grade.json").write_text(json.dumps({"breaks": {"brk_1": {"category": category}}}))
+    return d
 
 
 def test_KG_10_measures_follow_the_protocol_table(tmp_path: Path) -> None:
-    good = [{}, {}, {}, {"repair": True}]  # 3 first-try valid, 1 repaired (valid after the repair)
-    _unit(tmp_path, "scnA", 0, llm=good, actions=["ADJUSTMENT"])
-    _unit(tmp_path, "scnA", 1, llm=good, actions=["ESCALATE"], category="WRONG_ESCALATION")  # diverges from repeat 0
+    good = ["ok", "ok", "ok", "repaired"]  # 4 steps: 3 first-try valid, 1 valid after its repair
+    _unit(tmp_path, "scnA", 0, steps=good, actions=["ADJUSTMENT"])
+    _unit(tmp_path, "scnA", 1, steps=good, actions=["ESCALATE"], category="WRONG_ESCALATION")  # diverges from rep 0
     _unit(
         tmp_path,
         "scnB",
         0,
-        llm=[{}, {"repair": True, "schema_errors": ["x"]}],
+        steps=["ok", "unresolved"],
         end="budget:max_tool_calls",
         actions=["MATCH"],
         outcome="UNRESOLVED_SCHEMA_ERROR",
         category="UNRESOLVED",
     )
-    _unit(tmp_path, "scnB", 1, llm=[{}], infra=True)  # FAILED_INFRA: excluded, counted
+    _unit(tmp_path, "scnB", 1, infra=True)  # FAILED_INFRA: manifest only; excluded, counted
     m = results.measure(tmp_path)
     assert (m.units, m.excluded_infra) == (3, 1)
-    assert m.first_try_valid == pytest.approx(7 / 10)
-    assert m.valid_after_repair == pytest.approx(9 / 10)
+    assert m.first_try_valid == pytest.approx(7 / 10)  # per step: 10 steps, 7 valid on the first try
+    assert m.valid_after_repair == pytest.approx(9 / 10)  # + 2 of 3 repairs succeeded
     assert m.repair_rate == pytest.approx(3 / 10)
     assert m.unresolved_schema == pytest.approx(1 / 3)
     assert m.budget_exhaustion == pytest.approx(1 / 3)
     assert m.repeat_divergence == pytest.approx(1 / 1)  # scnA diverges; scnB has one usable repeat, not counted
-    assert m.tokens_per_run == pytest.approx((4 * 1200 + 4 * 1200 + 2 * 1200) / 3)
+    assert m.tokens_per_run == pytest.approx((5 + 5 + 3) * 1200 / 3)
     assert str(m.cost_per_run_usd) == "0.01"
     assert m.dev_correctness == pytest.approx(1 / 3)
-    assert m.call_latency_p50_s == pytest.approx(
-        2.0
-    )  # derived: active_s / model_calls (no per-call timing in the trace)
+    assert m.call_latency_p50_s == pytest.approx(8 / 5)  # derived: run_report active_s / model_calls
+
+
+def test_KG_10_validity_is_per_step_so_a_model_whose_repairs_all_succeed_is_fully_valid(tmp_path: Path) -> None:
+    # review #210 (1): one repair on 10% of steps, always successful. Per event this was 100/110 = 90.9% and rule 1
+    # dropped the model, though every step ended valid.
+    for rep in range(10):
+        _unit(tmp_path, "scnA", rep, steps=["ok"] * 9 + ["repaired"])
+    m = results.measure(tmp_path)
+    assert m.valid_after_repair == pytest.approx(1.0)
+    assert m.first_try_valid == pytest.approx(0.9)
+    assert m.repair_rate == pytest.approx(0.1)
+    pick, why = results.choose({"m": m}, {"m": 300})
+    assert pick == "m", why
+
+
+def test_KG_10_failed_infra_unit_with_only_a_manifest_is_excluded_not_a_crash(tmp_path: Path) -> None:
+    # review #210 (2): after the runner's retries a FAILED_INFRA unit has manifest.json only.
+    _unit(tmp_path, "scnA", 0)
+    _unit(tmp_path, "scnA", 1, infra=True)
+    m = results.measure(tmp_path)
+    assert (m.units, m.excluded_infra) == (1, 1)
+
+
+def test_KG_10_a_graded_unit_without_its_run_report_fails_closed(tmp_path: Path) -> None:
+    (_unit(tmp_path, "scnA", 0) / "run_report.json").unlink()
+    with pytest.raises(ValueError, match=r"scnA-0: GRADED unit has no run_report\.json"):
+        results.measure(tmp_path)
+
+
+def test_KG_10_cost_is_the_spend_meter_not_the_obs_block(tmp_path: Path) -> None:
+    # review #210 (3): PROTOCOL names usage_cost.cost_usd. The obs block's usd is null for a model without an obs
+    # price row (a hosted open-weight candidate), which must not make the model unpriced.
+    _unit(tmp_path, "scnA", 0, usd="0.03")
+    _unit(tmp_path, "scnA", 1, usd="0.05")
+    assert results.measure(tmp_path).cost_per_run_usd == Decimal("0.04")
+
+
+def test_KG_10_call_latency_comes_from_the_run_report_counters(tmp_path: Path) -> None:
+    # review #210 (4): active_s is a RunReport counter; the fixture's manifest counters don't carry it.
+    _unit(tmp_path, "scnA", 0, steps=["ok", "ok"], active_s=6.0)
+    m = results.measure(tmp_path)
+    assert (m.call_latency_p50_s, m.call_latency_p95_s) == (pytest.approx(3.0), pytest.approx(3.0))
 
 
 def test_KG_10_cost_is_unknown_when_any_unit_has_no_price(tmp_path: Path) -> None:
-    _unit(tmp_path, "scnA", 0, llm=[{}], usd=None)
-    _unit(tmp_path, "scnA", 1, llm=[{}], usd="0.02")
+    _unit(tmp_path, "scnA", 0, usd=None)
+    _unit(tmp_path, "scnA", 1, usd="0.02")
     assert results.measure(tmp_path).cost_per_run_usd is None  # never an average over a partial set
 
 

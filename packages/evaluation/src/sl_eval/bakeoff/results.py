@@ -35,7 +35,7 @@ class Measures:
     budget_exhaustion: float
     tokens_per_run: float
     wall_p50_s: float
-    call_latency_p50_s: float  # derived: active_s / model_calls per unit (the trace carries no per-call timing)
+    call_latency_p50_s: float  # derived: run_report active_s / model_calls per unit (no per-call timing in the trace)
     call_latency_p95_s: float
     cost_per_run_usd: Decimal | None  # None when any unit has no priced cost (VERIFY), never a partial average
     repeat_divergence: float
@@ -63,7 +63,7 @@ def measure(campaign: Path) -> Measures:
     if not units:
         raise ValueError(f"no unit manifests under {campaign}/shards/*/units/")
     excluded = 0
-    llm_events = first_ok = after_ok = repaired = 0
+    steps = first_ok = repairs = repair_ok = 0
     breaks = schema_breaks = budget = correct = 0
     tokens: list[int] = []
     walls: list[float] = []
@@ -72,8 +72,15 @@ def measure(campaign: Path) -> Measures:
     seqs: dict[str, list[tuple[str, ...]]] = defaultdict(list)
     used = 0
     for u in units:
-        m, rr = _json(u / "manifest.json"), _json(u / "run_report.json")
-        if m.get("status") == "FAILED_INFRA" or rr.get("infra_failure"):
+        m = _json(u / "manifest.json")
+        if m.get("status") == "FAILED_INFRA":  # after the runner's retries it has manifest.json only (review #210)
+            excluded += 1
+            continue
+        for name in ("run_report.json", "trace.jsonl"):
+            if not (u / name).is_file():
+                raise ValueError(f"{u.name}: {m.get('status')} unit has no {name}; refusing a partial measure")
+        rr = _json(u / "run_report.json")
+        if rr.get("infra_failure"):
             excluded += 1
             continue
         used += 1
@@ -82,11 +89,14 @@ def measure(campaign: Path) -> Measures:
             e = json.loads(line)
             if e.get("kind") != "llm":
                 continue
-            llm_events += 1
-            errs = bool(e.get("schema_errors"))
-            first_ok += int(not e.get("repair") and not errs)
-            after_ok += int(not errs)
-            repaired += int(bool(e.get("repair")))
+            # One event per model ATTEMPT: a step is its repair=false event; its repair (if any) is a second event.
+            ok = not e.get("schema_errors")
+            if e.get("repair"):
+                repairs += 1
+                repair_ok += int(ok)
+            else:
+                steps += 1
+                first_ok += int(ok)
             usage = e.get("usage") or {}
             tok += int(usage.get("prompt_tokens") or 0) + int(usage.get("completion_tokens") or 0)
         tokens.append(tok)
@@ -94,11 +104,11 @@ def measure(campaign: Path) -> Measures:
         breaks += len(bs)
         schema_breaks += sum(1 for b in bs if b.get("outcome") == SCHEMA_OUTCOME)
         budget += int(str(rr.get("end_reason") or m.get("end_reason") or "").startswith("budget:"))
-        c = m.get("counters") or {}
-        walls.append(float(c.get("wall_s") or 0.0))
-        if c.get("model_calls"):
-            per_call.append(float(c.get("active_s") or 0.0) / int(c["model_calls"]))
-        usd = (rr.get("cost") or {}).get("usd")
+        walls.append(float((m.get("counters") or {}).get("wall_s") or 0.0))
+        rc = rr.get("counters") or {}  # active_s is a RunReport counter (budgets.py)
+        if rc.get("model_calls"):
+            per_call.append(float(rc.get("active_s") or 0.0) / int(rc["model_calls"]))
+        usd = (rr.get("usage_cost") or {}).get("cost_usd")  # KG-10 spend meter (PROTOCOL § Measures), not KG-13 obs
         costs.append(None if usd in (None, "") else Decimal(str(usd)))
         unit = m.get("unit") or {}
         seqs[str(unit.get("scenario_id"))].append(tuple(str(a.get("type")) for b in bs for a in b.get("actions") or []))
@@ -111,9 +121,9 @@ def measure(campaign: Path) -> Measures:
     return Measures(
         units=used,
         excluded_infra=excluded,
-        first_try_valid=_share(first_ok, llm_events),
-        valid_after_repair=_share(after_ok, llm_events),
-        repair_rate=_share(repaired, llm_events),
+        first_try_valid=_share(first_ok, steps),
+        valid_after_repair=_share(first_ok + repair_ok, steps),
+        repair_rate=_share(repairs, steps),
         unresolved_schema=_share(schema_breaks, breaks),
         budget_exhaustion=_share(budget, used),
         tokens_per_run=sum(tokens) / used if used else math.nan,

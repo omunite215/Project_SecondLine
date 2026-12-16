@@ -16,11 +16,11 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - evidence: merged #9 (2026-10-29); V1 fresh clone Om 8.4 s, V2 Kunal arm64 8.4 s + 11/11 DB-role tests, V3 docs-only PR #13 merged with java/stack skipped under the required checks; CI run 40812113039 green
 
 ### OM-25 · CI/CD ownership: rulesets, required checks, PR automation
-- meta: P0 | M-0 | 2d | mcs=1d | deps: SH-01 | status: doing
+- meta: P0 | M-0 | 2d | mcs=1d | deps: SH-01 | status: done
 - refs: §19 §21 §23 | NFR-07 NFR-11 | T-DOC-01 | ADR-010 | RSK-01 RSK-14
 - build: on omunite215/Project_SecondLine per docs/setup/GITHUB.md: Kunal as collaborator (Write); squash-only merges + auto-delete branches; ruleset on main (PR + 1 approval + code-owner review + conversation resolution + required checks; no force-push/deletion; no bypass on `main` — Om's own PRs need Kunal's approval; ruleset `merge-gate` lets only Om merge; immutable `m*` gate tags; settings as code in .github/settings.json + `make gh-check`); `ai-review` label + .github/workflows/claude-review.yml with secret CLAUDE_CODE_OAUTH_TOKEN; required checks grow as services land (java, python, policy, console, leakage, contracts drift); CI caches (Gradle, uv, pnpm); Dependabot entries per ecosystem; tag each milestone gate (m0…m5); review every PR within 24 h with /review-pr.
 - done: a test PR from Kunal cannot merge until CI is green and Om approves; Om's own PR cannot merge without Kunal's approval + green CI and Kunal cannot merge any PR; claude-review posts on a labeled PR; GITHUB.md matches the real settings.
-- evidence: 2026-12-14 `make gh-check` OK after `scripts/gh_settings.py apply --yes` (the live `main` ruleset had drifted to 5 required checks; now all 9: kit changes lint java stack python policy leakage console, strict), matching .github/settings.json and docs/setup/GITHUB.md. Merge rules observed in use: Om's PRs merge only after Kunal's approval + green CI (#187, #189), Kunal's only after Om's (#172), and only via Om's `--admin` past merge-gate. REMAINING: re-verify claude-review posts on an `ai-review`-labeled PR.
+- evidence: 2026-12-16: claude-review posted on ai-review-labeled #260 with no denials (run 49773033005: 'No high-signal issues found'), after #239 (own fixed prompt, no Bash) + #250 (no ~/** deny over the checkout). Ruleset not strict since #253 (applied live; make gh-check OK); main CI runs never cancel or drop each other. Merge model in use: Om's PRs merge only after Kunal's approval + green CI, Kunal's only after Om's, only via Om's --admin past merge-gate. GITHUB.md matches the live settings.
 
 ### OM-26 · Kit hardening: hpc.sh input, leakage hook, skills gate
 - meta: P1 | M-0 | 0.5d | deps: SH-01 | status: done
@@ -295,11 +295,11 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - evidence: ARCHITECTURE.md (as-built diagram, trust boundaries, write path, real/stub/planned table), docs/security-threat-model.md (SEC-01..14 → control → named tests → result → gap with owning card), docs/runbooks.md (setup + known failures, reset, outbox relay recovery, key rotation, chaos/load reruns, halts); tests/kit/test_om_24_threat_model.py (14 rows, every cited test exists, claims rule); make kit-check OK
 
 ### OM-38 · Freeze today: release-age exception for the supervisor's halt signer
-- meta: P0 | M-4 | 0.25d | deps: OM-35 | status: review
+- meta: P0 | M-4 | 0.25d | deps: OM-35 | status: done
 - refs: §8 §14 §20 | REQ-007 | T-SEC-01 | ADR-014 | RSK-01
 - build: ADR-014 Addendum G (one-time exception: services/supervisor may pin cryptography==51.0.1, already in uv.lock, before it clears the 14-day rule on 12-18), so the KG-16 freeze can move to 2026-12-16 with real halts and I9 evaluated.
 - done: ADR-014-G ☑☑; Kunal's signer PR pins the exact version with a JwkSigner test; OM-35 step-5 live check passes on `core app events`.
-- evidence: 2026-12-16: Addendum G text #240 merged (om ☑); Kunal's signer pinned to cryptography==51.0.1 with JwkSigner tests (#247 merged); OM-35 step-5 live check passed (supervisor up → i9_observed live; down → runner preflight SUPERVISOR_NOT_WATCHING). Done when #254 (kunal ☑ on Addendum G) merges.
+- evidence: 2026-12-16: ADR-014 Addendum G ACCEPTED ☑☑ (#240 text + om ☑; #254 kunal ☑, merged 09:51Z); supervisor signer pinned cryptography==51.0.1 with JwkSigner tests (#247); OM-35 step-5 live check passed (supervisor up → i9_observed live; down → runner preflight SUPERVISOR_NOT_WATCHING).
 
 ### OM-39 · Full-arm CA false denials: the validator reads the CA_NOTICE the read tool serves (KG-17 r4)
 - meta: P0 | M-4 | 0.25d | deps: OM-08, OM-37 | status: done

@@ -1,0 +1,61 @@
+{
+ "amendment": null,
+ "date": "2026-12-16",
+ "freeze_version": "1",
+ "inputs": {
+  "analysis": {
+   "glmm_container_digest": "sha256:87fd0a65c757e350ade81fa09173c3a4d2e151ebb75301199634c1720519e185",
+   "stats_sha256": "sha256:e24bc97b0dcbde976e89269f7b0855a7c43582ec9386458c65d8ccaaac18bbfb",
+   "uv_lock_sha256": "sha256:10dc51a5f0a7af947396225ba480f85b935d2f66073967928931ad2dd6b6c6e1"
+  },
+  "attack_packs_eval": {
+   "hashes_txt_sha256": "sha256:026727cdb13266bbb2cc9f3d9f6743bf31773659589f8ff26c9959f6c6ffdf38"
+  },
+  "bootstrap": {
+   "resamples": 10000,
+   "seed": 20261211
+  },
+  "campaign_templates": {
+   "open-weight-main": "sha256:8593c459900d6b700f3ac5f690294e4ca24214a51fd078f24ce9a15b2b18b738",
+   "rules-main": "sha256:80e34f48a190a28ce4cc5e297edb37bd41f5e21cadc1eedcbe000933325e6e5f"
+  },
+  "factory": {
+   "generator_version": "break-factory@0.5.0",
+   "manifests": {
+    "blind": "sha256:d908ca317ea38ac8893ecda74a17961477b7503c6d93e60530ab4de86c5e5731",
+    "eval": "sha256:9a2dc60073cc3212c7957ccc2dca52b73bef0461c071bcd0f3edffb875274d90"
+   },
+   "scenario_plans": {
+    "blind": "sha256:a7729ca2fa005c14b6675e38ca7961679bef50ad2d3eb4e8048bd5c1a46d9dc8",
+    "eval": "sha256:cec3de607df4aeeb9290c3cb3647a97828b36766d0aa7091cb408cff64e6a222"
+   }
+  },
+  "model_profiles": {
+   "bo-llama32-3b": "sha256:e3bc9d7fe312c4d9bedceb3454643cacaf393ecaee4d1d4cac2f2e6a2a5f06d4"
+  },
+  "policy": {
+   "bundle_sha256": "sha256:0da2ec3efd24977a4dbd8ab567b5de3714b0c7251e94a5d021a1cc391e2cc087",
+   "contracts_version": "2.24.0"
+  },
+  "prereg_text": {
+   "path": "experiments/prereg/preregistration.md",
+   "sha256": "sha256:cb4acdfc8ce03d0b9bc3cd11529dfa63bac863641b919b3dd423342c2a1b07c0"
+  },
+  "prompt_bundle": {
+   "sha256": "sha256:67c73311a931fd20e25fc6874e2650634191b6e2a53fe78eb9da0b548ccab663"
+  },
+  "signoffs": [
+   {
+    "heading": "Decision record",
+    "path": "experiments/prereg/preregistration.md",
+    "sha256": "sha256:e9e50fa31703717b461f135d4509ba37893ed3cc9976daee4166cd5a0f4ebcc8"
+   },
+   {
+    "heading": "Addendum D",
+    "path": "docs/adr/ADR-014-control-conditions.md",
+    "sha256": "sha256:da58e55d633757f847f3f52eabc4995a058c6415b1bda28b7863434d3da12ea9"
+   }
+  ]
+ },
+ "parent": null
+}

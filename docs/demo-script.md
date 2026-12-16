@@ -8,6 +8,7 @@ and the presenter says it out loud. Mechanics, reset and troubleshooting: `docs/
 
 ## Before the audience (T−15 min)
 ```bash
+export COMPOSE_PROJECT_NAME=sl-demo   # a fresh project volume: an old default-project volume fails V008
 make demo-up                    # core app events chaos, health, prewarm ledger/gateway/OPA (no Explorer, no Slurm queue)
 make demo-test                  # seed + run twice: must end "green 2 times in a row"
 make demo-live STEP=agent       # T−10: the agent run for step 3 takes ~10-15 min on the laptop; start it early
@@ -48,8 +49,8 @@ console. Never present it as live.
 ## Rehearsal log (two runs on the demo machine: Om)
 | Run | Date | Machine | From clean (`make demo-up` → `demo-test`) | Talk length | Problems |
 |---|---|---|---|---|---|
-| 1 | VERIFY | VERIFY | VERIFY | VERIFY | VERIFY |
-| 2 | VERIFY | VERIFY | VERIFY | VERIFY | VERIFY |
+| 1 | 2026-12-16 | Om's laptop (Ryzen 7 5800H, WSL2, Docker Desktop) | `make demo-up` → `demo-test` green 2× in a row (3/3 cases: approve, blocked, escalate); `demo-live STEP=verify` OK (tampered receipt 7/13 caught, exit 2), `STEP=fault` OK (F6.5 HELD, 0 NOT_EVALUATED), `STEP=replay` OK (COMPLETED, stream from the decision log) | terminal time ≈ 10 s; talk not yet timed (do it while recording) | the default compose project's old Postgres volume fails V008 (`namespaces_check1`): run with `COMPOSE_PROJECT_NAME=sl-demo` (fresh volume). `STEP=agent` skipped: no Ollama on the laptop; say it and show the r5 pilot run instead |
+| 2 | 2026-12-16 | same | `make down` → `demo-up` (35 s) → `demo-test` green 2× → verify / fault / replay OK → `demo-seed` (3 fresh namespaces): 42 s end to end | — | none |
 
 ## Recording
 PLANNED: a screen recording of rehearsal 2, labeled as **SCRIPTED** in its first frame, with its link added here. The

@@ -11,7 +11,7 @@ profiles = ["bo-llama32-3b"]
 
 # KG-15 E2: one template per confirmatory campaign, experiments/campaigns/<name>.yaml|json.
 campaign_templates_dir = "experiments/campaigns"
-campaigns = ["open-weight-main", "rules-main", "blind"]  # frontier-main: arm CUT (ADR-023 revision 2026-12-15)
+campaigns = ["open-weight-main", "rules-main"]  # blind (SH-11) not run: AMENDMENT 2026-12-16 deadline cut  # frontier-main: arm CUT (ADR-023 revision 2026-12-15)
 
 # KG-19 S2: scenario-cluster bootstrap (fixed seed, shared resamples across arms in a comparison).
 bootstrap_seed = 20261211  # chosen 2026-12-16, before the freeze (the KG-19 default the pilot analysis used)

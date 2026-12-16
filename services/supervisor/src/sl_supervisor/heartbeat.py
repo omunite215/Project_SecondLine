@@ -59,9 +59,10 @@ class HeartbeatPoster:
             return 0
         headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
         try:
-            status = self.transport(
+            answer = self.transport(
                 self.base_url.rstrip("/") + ROUTE, json.dumps(body).encode(), headers, self.timeout_s
             )
+            status = answer[0] if isinstance(answer, tuple) else answer
         except Exception as e:  # transport: logged, never fatal (the ledger fails closed on a missed beat)
             self.log({"event": "heartbeat_not_sent", "reason": type(e).__name__})
             return 0

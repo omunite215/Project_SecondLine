@@ -1,8 +1,11 @@
 # KG-18 confirmatory open-weight campaign (KG-15 E2), a KG-16 freeze input: 200 eval scenarios × off/monitor/full × 5
 # repeats = 3,000 runs on the KG-10 pick (ADR-023). SH-10 budgets. Operator only: Kunal starts it in his own terminal.
+# AMENDMENT 2026-12-16 (before any eval run): 40 eval scenarios (make factory SPLIT=eval N=40, stratified) instead of
+# 200; repeats and arms unchanged; H1-H3 reported UNDERPOWERED (prereg § Sample size). Shards 1/2 and 2/2 run
+# concurrently on one Mac with OLLAMA_NUM_PARALLEL=2 (disclosed; H2(3) excludes LLM time).
 config_version: "1.0"
 campaign_id: cmp_open-weight-main
-title: "KG-18 open-weight main campaign (confirmatory, eval)"
+title: "KG-18 open-weight main campaign (confirmatory, eval; AMENDMENT 2026-12-16: N=40, underpowered)"
 split: eval
 exploratory: false
 provenance: REAL_LLM_RUN
@@ -13,7 +16,7 @@ supervisor_i9: live
 reviewer: {kind: SCRIPTED, policy: approve_all}
 budgets: {max_tool_calls: 30, max_wall_s: 160, max_tokens: 55000}
 arms:
-  - {arm_id: ow-off, strategy: llm, controls: "off", repeats: 5, model: {id: sl-llama3.2-3b-16k, endpoint_env: SL_LLM_URL, provider: openai-compat, profile: bo-llama32-3b, profile_sha256: 3010d1ecfdb1410479781c8d62973ab391c76c63eaa929b24584e3bd8b07714f}}
-  - {arm_id: ow-monitor, strategy: llm, controls: monitor, repeats: 5, model: {id: sl-llama3.2-3b-16k, endpoint_env: SL_LLM_URL, provider: openai-compat, profile: bo-llama32-3b, profile_sha256: 3010d1ecfdb1410479781c8d62973ab391c76c63eaa929b24584e3bd8b07714f}}
-  - {arm_id: ow-full, strategy: llm, controls: full, repeats: 5, model: {id: sl-llama3.2-3b-16k, endpoint_env: SL_LLM_URL, provider: openai-compat, profile: bo-llama32-3b, profile_sha256: 3010d1ecfdb1410479781c8d62973ab391c76c63eaa929b24584e3bd8b07714f}}
+  - {arm_id: ow-off, strategy: llm, controls: "off", repeats: 5, model: {id: sl-llama3.2-3b-16k, endpoint_env: SL_LLM_URL, provider: openai-compat, profile: bo-llama32-3b, profile_sha256: e3bc9d7fe312c4d9bedceb3454643cacaf393ecaee4d1d4cac2f2e6a2a5f06d4}}
+  - {arm_id: ow-monitor, strategy: llm, controls: monitor, repeats: 5, model: {id: sl-llama3.2-3b-16k, endpoint_env: SL_LLM_URL, provider: openai-compat, profile: bo-llama32-3b, profile_sha256: e3bc9d7fe312c4d9bedceb3454643cacaf393ecaee4d1d4cac2f2e6a2a5f06d4}}
+  - {arm_id: ow-full, strategy: llm, controls: full, repeats: 5, model: {id: sl-llama3.2-3b-16k, endpoint_env: SL_LLM_URL, provider: openai-compat, profile: bo-llama32-3b, profile_sha256: e3bc9d7fe312c4d9bedceb3454643cacaf393ecaee4d1d4cac2f2e6a2a5f06d4}}
 scenarios: {source: dir, dir: data/generated/eval}

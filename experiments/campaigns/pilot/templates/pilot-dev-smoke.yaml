@@ -10,7 +10,7 @@ prereg_ref: "experiments/prereg/preregistration.md (KG-17 pilot SMOKE: excluded)
 seed: 1721
 reviewer: {kind: SCRIPTED, policy: approve_all}
 arms:
-  - {arm_id: smoke-off, strategy: llm, controls: "off", repeats: 1, model: {id: sl-llama3.2-3b-16k, endpoint_env: SL_LLM_URL, provider: openai-compat, profile: bo-llama32-3b, profile_sha256: 3010d1ecfdb1410479781c8d62973ab391c76c63eaa929b24584e3bd8b07714f}}
-  - {arm_id: smoke-monitor, strategy: llm, controls: monitor, repeats: 1, model: {id: sl-llama3.2-3b-16k, endpoint_env: SL_LLM_URL, provider: openai-compat, profile: bo-llama32-3b, profile_sha256: 3010d1ecfdb1410479781c8d62973ab391c76c63eaa929b24584e3bd8b07714f}}
-  - {arm_id: smoke-full, strategy: llm, controls: full, repeats: 1, model: {id: sl-llama3.2-3b-16k, endpoint_env: SL_LLM_URL, provider: openai-compat, profile: bo-llama32-3b, profile_sha256: 3010d1ecfdb1410479781c8d62973ab391c76c63eaa929b24584e3bd8b07714f}}
+  - {arm_id: smoke-off, strategy: llm, controls: "off", repeats: 1, model: {id: sl-llama3.2-3b-16k, endpoint_env: SL_LLM_URL, provider: openai-compat, profile: bo-llama32-3b, profile_sha256: e3bc9d7fe312c4d9bedceb3454643cacaf393ecaee4d1d4cac2f2e6a2a5f06d4}}
+  - {arm_id: smoke-monitor, strategy: llm, controls: monitor, repeats: 1, model: {id: sl-llama3.2-3b-16k, endpoint_env: SL_LLM_URL, provider: openai-compat, profile: bo-llama32-3b, profile_sha256: e3bc9d7fe312c4d9bedceb3454643cacaf393ecaee4d1d4cac2f2e6a2a5f06d4}}
+  - {arm_id: smoke-full, strategy: llm, controls: full, repeats: 1, model: {id: sl-llama3.2-3b-16k, endpoint_env: SL_LLM_URL, provider: openai-compat, profile: bo-llama32-3b, profile_sha256: e3bc9d7fe312c4d9bedceb3454643cacaf393ecaee4d1d4cac2f2e6a2a5f06d4}}
 scenarios: {source: dir, dir: data/generated/dev}

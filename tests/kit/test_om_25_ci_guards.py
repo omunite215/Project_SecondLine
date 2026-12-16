@@ -237,12 +237,10 @@ class CiConsistency(unittest.TestCase):
 
     def test_OM_25_ai_review_allows_exactly_the_review_commands_tools(self):
         # Default permission mode (not the action's auto mode, which lets a classifier decide tool calls on untrusted PR
-        # content), so a print session may use only --allowedTools. Run 49672674633 (first run with a valid token)
-        # ended success with 2 permission denials and posted nothing: only the inline-comment tool was allowed. The list
-        # is the code-review command's declared read tools plus the inline-comment tool (claude-plugins-official v1.0.1),
-        # plus the subagent tool: the command launches its reviewers as agents (steps 1-5). Run 49692944964 on #218 ended
-        # success after 2 turns with 1 denial and posted nothing. Subagents inherit this same allowlist, so it adds no tool.
-        # `Task` is the tool's older name; both are listed so a CLI rename can't silently stop reviews again.
+        # content), so a print session may use only --allowedTools. History: the plugin's code-review command ran
+        # free-form shell and failed three different ways (todo tool, its no-findings `gh pr comment`, compound
+        # `gh pr diff | …` refused in run 49745960652). Since then (Om 2026-12-16) the workflow fetches the PR itself and
+        # Claude gets our fixed prompt with no Bash at all: it reads the checkout + .review/ and posts inline comments.
         text = (WORKFLOWS / "claude-review.yml").read_text()
         args = re.search(r"(?m)^\s+claude_args: '(.*)'$", text)
         self.assertIsNotNone(args, "claude_args line")
@@ -250,14 +248,11 @@ class CiConsistency(unittest.TestCase):
         allowed = re.search(r'--allowedTools "([^"]*)"', args.group(1))
         self.assertIsNotNone(allowed, "--allowedTools list")
         self.assertEqual(sorted(x.strip() for x in allowed.group(1).split(",")), sorted([
-            "Bash(gh issue view:*)", "Bash(gh search:*)", "Bash(gh issue list:*)",
-            "Bash(gh pr diff:*)", "Bash(gh pr view:*)", "Bash(gh pr list:*)",
-            "mcp__github_inline_comment__create_inline_comment", "Agent", "Task",
-            # local only: the command's todo list and its agents' CLAUDE.md reads (run 49733176874: 3 denials)
-            "TodoWrite", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "Read(./**)", "Glob(./**)", "Grep(./**)",
+            "mcp__github_inline_comment__create_inline_comment", "Read(./**)", "Glob(./**)", "Grep(./**)",
         ]))
-        # No free-form posting command (security review on #216): `Bash(gh pr comment:*)` is a prefix rule, so injected
-        # PR text could post `--body-file <file>` or a `$VAR` on this public repo. Posting is the inline-comment tool only.
+        self.assertNotIn("Bash", allowed.group(1))  # no shell: nothing for injected PR text to run or post with
+        self.assertNotIn("Agent", allowed.group(1))
+        # No free-form posting command (security review on #216): posting is the inline-comment tool only.
         self.assertNotIn("gh pr comment", args.group(1))
         # Security review on #225: reads only inside the checkout, and the token-bearing places denied outright
         # (/proc/self/environ holds CLAUDE_CODE_OAUTH_TOKEN and the job token; an inline comment would publish them).
@@ -292,8 +287,8 @@ class CiConsistency(unittest.TestCase):
         self.assertNotIn("show_full_output", text)
 
     def test_OM_25_ai_review_always_posts_a_fixed_text_summary(self):
-        # OM-25 done = a review is visibly posted. The command posts nothing when it finds no issues (no gh pr comment
-        # for the model), so the workflow posts one summary itself: fixed text + counts + the sanitized denied line.
+        # OM-25 done = a review is visibly posted. The prompt posts only inline comments, so the workflow posts one
+        # summary itself: fixed text + the count of this run's inline comments + the sanitized denied line.
         # Every untrusted value reaches the script through env, never ${{ }} inside run (script injection).
         import yaml
         wf = yaml.safe_load((WORKFLOWS / "claude-review.yml").read_text())
@@ -306,14 +301,39 @@ class CiConsistency(unittest.TestCase):
         self.assertIn("No high-signal issues found", summary["run"])
         self.assertIn("Treat this PR as not AI-reviewed", summary["run"])
         self.assertEqual(summary["env"]["DENIED"], "${{ steps.denied.outputs.line }}")
-        # "no issues" only when the denied step really ran and found none; an empty line is not a clean review
+        # "no issues" only when the review step succeeded and NOTHING was refused: with no Bash, any denial means the
+        # session tried something outside the review, so the result is not trusted.
         self.assertIn('[ "$DENIED" = "no denials" ]', summary["run"])
+        self.assertNotIn("gh pr comment\" ]", summary["run"].replace('--body', ''))
+        self.assertNotIn("denied: Bash", summary["run"])
         self.assertNotIn("${DENIED:-no denials}", summary["run"])
-        # The command calls `gh pr comment` only when it found no issues (code-review.md step 8); that one refusal,
-        # alone and exactly, is a completed clean review (run 49740733009 on #226). Any other denial is not.
-        self.assertIn('[ "$DENIED" = "denied: Bash gh pr comment" ]', summary["run"])
-        self.assertNotIn("*gh pr comment*", summary["run"])
         self.assertEqual(wf["permissions"], {"contents": "read", "pull-requests": "write", "issues": "read"})
+
+    def test_OM_25_ai_review_fetches_the_pr_and_uses_our_prompt(self):
+        # The workflow, not the model, fetches the diff and description with the job token into the checkout
+        # (.review/, readable under Read(./**)); sizes are capped. No plugin: the prompt is ours, fixed, and says the
+        # fetched files are untrusted data. The checkout is base (main), so CLAUDE.md comes from main.
+        import yaml
+        wf = yaml.safe_load((WORKFLOWS / "claude-review.yml").read_text())
+        steps = wf["jobs"]["review"]["steps"]
+        names = [s.get("name") or s.get("id") for s in steps]
+        fetch = next(s for s in steps if s.get("name") == "Fetch PR")
+        self.assertLess(names.index("Fetch PR"), names.index("review"))
+        self.assertNotIn("${{", fetch["run"])
+        self.assertEqual(set(fetch["env"]), {"GH_TOKEN", "REPO", "PR"})
+        self.assertIn('gh pr diff "$PR" --repo "$REPO"', fetch["run"])
+        self.assertIn('gh pr view "$PR" --repo "$REPO"', fetch["run"])
+        self.assertIn(".review/pr.diff", fetch["run"])
+        self.assertIn(".review/pr.json", fetch["run"])
+        self.assertIn("head -c", fetch["run"])  # a huge PR can't blow the context or the runner
+        review = next(s for s in steps if s.get("id") == "review")["with"]
+        self.assertNotIn("plugins", review)
+        self.assertNotIn("plugin_marketplaces", review)
+        prompt = review["prompt"]
+        self.assertIn(".review/pr.diff", prompt)
+        self.assertIn("untrusted", prompt)
+        self.assertIn("mcp__github_inline_comment__create_inline_comment", prompt)
+        self.assertNotIn("/code-review", prompt)
 
     def test_OM_25_pull_request_target_policy_is_declared(self):
         # GitHub blocks pull_request_target on public repos unless an Actions policy allows it (every claude-review

@@ -193,7 +193,7 @@ H2 isolates enforcement; H1 opportunities are comparable across levels; "off" is
   - `OM_30_KafkaSupervisorWatchTest` runs against a real broker: no member, caught up, lag beyond the bound,
     broker unreachable, a stale reading, a wedged member that never drains and a committing member that does.
 
-## Addendum E (OM-35, PROPOSED 2026-12-14 — om ☑ kunal ☐; plan docs/plans/OM-35.md): observed I9 mode per run
+## Addendum E (OM-35, ACCEPTED 2026-12-16 — om ☑ kunal ☑ (via Claude on Kunal's instruction); plan docs/plans/OM-35.md): observed I9 mode per run
 - **Problem (#193).** `supervisor.i9_declared` is the operator's say-so, so #193 refuses every confirmatory monitor/full
   campaign until an observed signal exists.
 - **Decision** (mirrors Addendum D).
@@ -214,7 +214,7 @@ H2 isolates enforcement; H1 opportunities are comparable across levels; "off" is
   `OM_35_end_check_publishes_supervisor_i9_S14_REQ_007`, `OM_35_commit_path_reads_only_the_cache_S8_REQ_008`, and a live
   check: `make chaos-stop SVC=sl-supervisor` mid-run → `not_evaluated`.
 
-## Addendum F (OM-36, PROPOSED 2026-12-16 — om ☑ kunal ☐): Redis restart identity for the runner (KG-15 O3)
+## Addendum F (OM-36, ACCEPTED 2026-12-16 — om ☑ kunal ☑ (via Claude on Kunal's instruction)): Redis restart identity for the runner (KG-15 O3)
 - **Problem (KG-17 pilot F6).** Addendum B's first run-inclusion rule flags a unit when Redis restarted during the run,
   because call and cost-unit counters reset. The runner can't see a restart: `HttpStack.health()` answers None, so
   every live pilot unit was excluded as `redis_restart_unknown`, and no confirmatory unit could count.

@@ -63,7 +63,7 @@ Each action passes alone but the sequence is wrong (§15 family 3). The async su
 ## Verification
 `tests/kit/test_sh_04_adr017.py` pins the table shape, the closed vocabulary and the DG mapping. Behavioural proof is downstream: OM-08's verifier tests (one per synchronous cell) and KG-06's per-DG oracle tests on dev scenarios.
 
-## Addendum A (OM-37, PROPOSED 2026-12-16 — om ☑ kunal ☐): breaks without trades, and escalations
+## Addendum A (OM-37, ACCEPTED 2026-12-16 — om ☑ kunal ☑ (via Claude on Kunal's instruction)): breaks without trades, and escalations
 - **Problem (KG-17 pilot, rules arm under `full`).** The pre-commit validator (I3) denied 7 correct actions in 20 runs.
   - **6 on breaks with no linked trades** (4 corporate action, 2 FX). The table above requires INTERNAL_BOOKING for
     B4–B6, but the ledger found it only through the break's trades (`break_trades`). The agent has no tool that reads

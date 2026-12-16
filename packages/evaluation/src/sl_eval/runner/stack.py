@@ -51,6 +51,25 @@ def _run_request_validator() -> Any:
 
 
 @lru_cache(maxsize=1)
+def _redis_epoch_validator() -> Any:
+    """`runs/redis_epoch.schema.json` (OM-36, contracts 2.24.0): the gateway's Redis restart identity (KG-15 O3)."""
+    from jsonschema import Draft202012Validator
+    from referencing import Registry, Resource
+
+    common = json.loads((CONTRACTS / "common.schema.json").read_text(encoding="utf-8"))
+    schema = json.loads((CONTRACTS / "runs" / "redis_epoch.schema.json").read_text(encoding="utf-8"))
+    registry: Registry[Any] = Registry().with_resource(common["$id"], Resource.from_contents(common))
+    return Draft202012Validator(schema, registry=registry)
+
+
+def redis_run_id_of(status: int, doc: Any) -> str | None:
+    """The served redis_run_id, or None (fail closed) for anything but a 200 whose body is a valid redis_epoch."""
+    if status != 200 or not isinstance(doc, dict) or any(True for _ in _redis_epoch_validator().iter_errors(doc)):
+        return None
+    return str(doc["redis_run_id"])
+
+
+@lru_cache(maxsize=1)
 def _decision_page_validator() -> Any:
     """`runs/decision_export_page.schema.json` (OM-32, contracts 2.22.0) with every contract schema it references
     (decision_log_entry, proposed_action, error_response, run_request, common), resolved by `$id`. The runner checks
@@ -90,7 +109,7 @@ class RunHandle:
 
 @dataclass(frozen=True)
 class Health:
-    redis_run_id: str | None  # Redis INFO server.run_id; None = signal not available (O3)
+    redis_run_id: str | None  # Redis INFO server.run_id via GET /v1/redis-epoch (OM-36); None = not available
     supervisor_live: bool | None  # heartbeat and consumer lag within bound; None = signal not available (O3)
 
 
@@ -318,7 +337,14 @@ class HttpStack:
         return True
 
     def health(self) -> Health:
-        return Health(redis_run_id=None, supervisor_live=None)  # O3 not contracted: fail closed downstream
+        """O3 (OM-36, ADR-014 Addendum F): Redis's restart identity from the gateway's `GET /v1/redis-epoch` (operator
+        credential). Unreachable, 503, 4xx or an off-contract body all read None, so the unit stays
+        `redis_restart_unknown` (fail closed). Supervisor liveness still comes from :end-check (OM-30), not here."""
+        try:
+            status, doc = self._call("GET", f"{self.gateway}/v1/redis-epoch")
+        except InfraError:
+            return Health(redis_run_id=None, supervisor_live=None)
+        return Health(redis_run_id=redis_run_id_of(status, doc), supervisor_live=None)
 
     def end_check(self, run: RunHandle) -> JSON | None:
         """OM-30 (#126): blocks up to the ledger's drain timeout. None when the route isn't deployed (404)."""

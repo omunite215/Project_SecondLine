@@ -69,7 +69,7 @@ Kunal's decision in session, 2026-12-15, before any bake-off run. He ticks this 
   first on rule 2. The runner resumes the shard (`make bakeoff PROFILE=bo-qwen3-8b`) if anyone wants the full row.
 - Selection used feasibility and cost only, never violation or harm outcomes (PROTOCOL; a test pins it).
 - The **pilot measures G9** over all arms. If it fails, KG-17 P9's shortfall order applies.
-Om's and Kunal's boxes above stay ☐. Each ticks their own.
+Om's and Kunal's boxes above stay ☐. Each ticks their own. Om ticks after the pilot report shows G1/G2 and the per-arm action mix (EXECUTED / ESCALATED / refused), so H1 has events to compare (Om, 2026-12-16).
 
 ## Consequences
 - KG-10: profile `hosted-openweight` (PLANNED, capped, env-only endpoint and key); mutable-alias refusal with tests

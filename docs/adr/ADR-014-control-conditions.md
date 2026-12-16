@@ -241,3 +241,29 @@ H2 isolates enforcement; H1 opportunities are comparable across levels; "off" is
   `OM_36_redis_restart_changes_the_epoch_S12_REQ_007` (real Redis), `OM_36_epoch_is_operator_only_T_SEC_01`,
   `OM_36_redis_down_is_503_never_stale_S8_REQ_007`, and the contract-shape check; live: one `core app` unit carries a
   `redis_run_id` before and after and isn't `redis_restart_unknown`.
+
+## Addendum G (OM-38, PROPOSED 2026-12-16 — om ☑ kunal ☐): one-time release-age exception for the supervisor's halt signer
+- **Why.** Om moved the KG-16 freeze from 2026-12-18 to **2026-12-16**, so the campaigns (~28 Mac-hours, ADR-023)
+  start today. The supervisor can't sign halts until `cryptography` 51.0.1 clears the project's 14-day release-age
+  rule (KG-08 A1, #161) on 12-18. Without a signer, the first halt in a `monitor`/`full` unit stops the supervisor
+  (fail closed, HALT_UNAVAILABLE), and the unit is excluded as `supervisor_gap` (prereg exclusion 5, Addendum D).
+  Attack units would be excluded in bulk, and the campaign could be flagged INCOMPLETE. The `monitor` and `full`
+  arms are the ones H1–H3 compare.
+- **Decision.** One exception, and only this one: `services/supervisor` may pin `cryptography==51.0.1` (exact pin)
+  before 12-18, for the halt `JwkSigner` that reads `SL_SUPERVISOR_JWK_PATH` (services/supervisor/CLAUDE.md).
+  - The version is the one **already in `uv.lock`**. It already signs the SH-08 receipt vectors
+    (`scripts/signature_vectors.py`) and runs in the kit and red-team suites. No new package, version or source
+    enters the lock.
+  - Nothing else changes. The 14-day rule still holds for every other dependency, including any later
+    `cryptography` bump (Dependabot rule, `test_OM_25_python_bumps_respect_the_14_day_rule`).
+  - Signing uses the library's Ed25519. There is still no hand-written crypto, and halts keep failing closed if
+    the key is missing or unreadable.
+- **What it costs.** Two days less age on one widely used PyCA release that's already in our trust base. A
+  compromised 51.0.1 would already reach the receipt-vector scripts, so this exception adds the supervisor's
+  halt path as one more place it could reach, not a new kind of exposure.
+- **What it buys.** Real halts and I9 evaluated (Addendum E, OM-35 heartbeat) in the frozen campaigns, instead of
+  `supervisor_gap` exclusions or an EXPLORATORY I9.
+- **Verification (planned):** Kunal's signer PR adds the pin plus a `JwkSigner` test: a signed halt verifies
+  against the public JWK; a missing or bad key gives HALT_UNAVAILABLE with nothing posted. Live: the OM-35 step-5
+  check on `make up PROFILES="core app events"`, where a heartbeat is recorded, one injected I9 breach halts the
+  run, and `supervisor_i9=live` shows on the run.

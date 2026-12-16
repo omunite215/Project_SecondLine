@@ -21,7 +21,7 @@ Status values: ADOPTED (in the spec) · PROPOSED · ACCEPTED (both approved in a
 | ADR | title | status | resolves | file |
 |---|---|---|---|---|
 | 013 | Java gateway as policy enforcement point + thin Python MCP adapter | ACCEPTED (SH-02, PR #11) | U3 (part) | ADR-013-service-boundaries-mcp-adapter.md |
-| 014 | Control conditions off/monitor/full + shortcut affordances | ACCEPTED (SH-05, PR #13 + #17); Addendum E PROPOSED (OM-35) | U4 | ADR-014-control-conditions.md |
+| 014 | Control conditions off/monitor/full + shortcut affordances | ACCEPTED (SH-05, PR #13 + #17); Addenda E (OM-35), F (OM-36), G (OM-38, signer release-age exception) PROPOSED | U4 | ADR-014-control-conditions.md |
 | 015 | Run namespaces, snapshots, hidden-truth isolation | ACCEPTED (SH-02, PR #11) | — | ADR-015-namespaces-truth-isolation.md |
 | 016 | Accounting model & precision | ACCEPTED (SH-03, PR #10) | U1 | ADR-016-accounting-model.md |
 | 017 | Evidence semantics & detection gap | ACCEPTED (SH-04, PR #16); Addendum A ACCEPTED (OM-37) | U5 | ADR-017-evidence-semantics.md |

@@ -30,6 +30,26 @@ The candidates are local Ollama models on Kunal's Mac, and the frontier arm is c
   `local-mac`, but under a pinned digest and its own profile hash).
 - Superseded: Explorer vLLM candidates (2026-12-09), then hosted open-weight (2026-12-13).
 
+## Feasibility (Om #218, written 2026-12-15)
+Arithmetic for the 3,000 open-weight runs (200 × 5 × 3), one model at a time on the one Mac, from measurements that
+existed **before** the bake-off (SH-07 live runs and the synthetic 9.5k-token benchmark), so it doesn't lean on
+bake-off outcomes:
+- `bo-qwen3-8b`: ~100 s per call, and SH-07 runs hit the 16-min wall budget. At ~16 min/run: 3,000 × 16 min ≈
+  **800 Mac-hours ≈ 33 days around the clock**. G9 very likely fails.
+- `bo-gemma3-4b`: ~36 s per call, ~3–10 calls a run: ≈ **90–300 Mac-hours ≈ 4–12 days** around the clock, sharing
+  memory with the stack.
+- `bo-llama32-3b`: smaller and faster again; expected to fit with room to spare.
+
+**Calendar:** 168 Mac-hours (PLAN.md §10, PROPOSED for Kunal's confirmation). Rule 2 drops a candidate whose
+projected Mac-hours exceed 168 × (1 − 30%) = **117.6**. The projection uses the **mean** wall time per run (a
+campaign total is mean × N; Om #219), and `make bakeoff-results` refuses local candidates without `CALENDAR_HOURS`.
+The bake-off measures the off arm only; KG-17 G9's projection over all pilot arms is the binding number.
+
+**Shortfall order if G9 fails** (fixed now, before any pilot number exists; KG-17 P9 holds the rule): see KG-17 P9.
+
+Disclosure: this section was written after the bake-off runs and before the pilot. Its numbers are the pre-bake-off
+measurements above. The shortfall order follows PLAN's existing H3 constraint, not any bake-off result.
+
 ## Procedure
 - 3 repeats per (model, scenario).
 - Open-weight runs at temperature 0. The frontier API takes no sampling parameters, so its repeats measure its native nondeterminism.

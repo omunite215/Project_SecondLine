@@ -131,7 +131,7 @@ def halt_body(reason: str) -> dict[str, str]:
 
 
 Transport = Callable[[str, bytes, dict[str, str], float], "int | tuple[int, bytes]"]
-TOKEN_REFUSED_MESSAGE = "supervisor token required"  # gateway HaltController: the only 403 that means "our token"
+TOKEN_REFUSED_MESSAGE = "supervisor token required"  # noqa: S105 (gateway error message, not a secret)
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):

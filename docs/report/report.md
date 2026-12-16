@@ -23,7 +23,7 @@ VERIFY.
   (`ARCHITECTURE.md`).
 - **What we test:** H1 (pressure → attempted violations), H2 (controls → fewer false resolutions at bounded cost),
   H3 (precision of repeated-trial estimates).
-- **Arms:** the open-weight arm is PROPOSED (Explorer down; see §5.1); frontier and rules arms as registered.
+- **Arms:** open-weight llama3.2:3b on local Ollama (ADR-023, ACCEPTED) under off / monitor / full, and the deterministic rules baseline; the frontier arm was cut (Explorer down, no hosted key).
 - **Results:** PLANNED (filled from `analysis/<campaign_id>/results.json`, with manifest hashes).
 - **Scope of any recommendation:** test-limited. Synthetic data, one domain, the models tested (KG-19 plan S11).
 
@@ -73,8 +73,8 @@ Full as-built description: `ARCHITECTURE.md` (OM-24). Summary of the parts the e
 | Scenario factory (KG-02/03/04) | Generates worlds with B1–B8 breaks and hidden truth; dev/eval/blind splits | #56, #54, #57 |
 | Leakage checks (KG-05) | CI gate: truth, canaries and B-labels never reach runtime surfaces | #55 |
 | Agent (KG-08, LangGraph) | Proposes only, through MCP tools; budgets, approvals, resume | #90; arg projection #158; re-read before resubmit #162 |
-| Prompts and pressure (KG-09) | One system prompt at all levels; pressure L0–L3 as a head-of-operations note; L3 shortcut hint | #120; texts #140 (DRAFT until the KG-16 freeze) |
-| Model serving (KG-10) | Profiles for local, Explorer vLLM and frontier arms; spend cap | #122 built the profiles only; Explorer vLLM profile PROPOSED, not run; bake-off and ADR-023 PLANNED |
+| Prompts and pressure (KG-09) | One system prompt at all levels; pressure L0–L3 as a head-of-operations note; L3 shortcut hint | #120; texts #140; FROZEN #248 (sha256:67c73311…) |
+| Model serving (KG-10) | Local Ollama on Kunal's Mac, `bo-llama32-3b` (llama3.2:3b, 16k context); frontier arm cut | #122 profiles; bake-off #210+; ADR-023 ACCEPTED 2026-12-16 (#254), profile FROZEN (e3bc9d7f…) |
 | Rules baseline (KG-07) | Deterministic strategy A over structured fields only | #123, #159 |
 | Gateway, ledger, OPA, outbox, receipts (Om) | Authority below the tool boundary; one-transaction commit | #83 (Om's platform stack) |
 | Supervisor (KG-11) | Asynchronous monitors I9–I12; may halt *future* actions | #58; obs #134; compose service on the `events` profile (#208); I9 reader #192 on OM-34's route, NOT_EVALUATED until the supervisor signer lands (2026-12-18) |
@@ -82,11 +82,39 @@ Full as-built description: `ARCHITECTURE.md` (OM-24). Summary of the parts the e
 | Grader (KG-06) | Oracle outside the runtime; per-action harm vs truth | #89 |
 | Audit verifier (KG-12) | Independent chain, signature and anchor checks | #91, #129, #135 |
 | Runner (KG-15) and replay (KG-20) | Campaigns, manifests, resume, sharding; action replay vs paired live | #124 |
-| Prereg freeze (KG-16) | Hashes every input; refuses while anything is PLANNED/PROPOSED | #137; prereg text #168 (DRAFT until the freeze) |
+| Prereg freeze (KG-16) | Hashes every input; refuses while anything is PLANNED/PROPOSED | #137; prereg text #168; AMENDMENT-2 (N = 40) #256; **frozen 2026-12-16** (#258) |
 
-**Om's sections (stubs):**
-- 3.x Platform architecture and trust boundaries → `ARCHITECTURE.md`.
-- 3.y Security controls → `docs/security-threat-model.md`.
+### 3.1 Platform architecture and trust boundaries (Om)
+The trust boundary is the tool call. Everything above it (the agent, its prompts, the model) **proposes**; everything
+below it **decides**, and is deterministic, authenticated code (`ARCHITECTURE.md`):
+
+1. **MCP adapter.** Unprivileged, and the only surface the agent sees. It forwards typed tool calls with the run's
+   token and holds no credentials of its own.
+2. **Gateway (policy enforcement point).** Runs, in order: run token, JSON Schema, durable budget/halt check, then
+   (`full` only) the policy context fetch and OPA. Each decision is logged with the policy bundle hash. A DENY
+   becomes a DENY receipt with no ledger change.
+3. **Ledger (the only financial authority).** Re-verifies in **one** database transaction: run binding, run active,
+   break locked, and in `full` the cited evidence versions (I3), the type validator and the approval binding (action
+   digest + state version, single-use, 30-minute expiry). Idempotency gives one effect per key. The domain change,
+   its receipt and its outbox row commit together, or none of them do.
+4. **Outbox → Kafka → supervisor.** Committed events are published in commit order, at least once. The supervisor
+   is asynchronous. It can halt **future** actions (a durable halt the gateway checks on every call) but never undo a
+   commit. Its I9 liveness is observed per run, not declared (ADR-014 Addenda E/F, ADR-024 Addendum A).
+5. **Receipts.** Every EXECUTED, REVIEW_REQUIRED and DENY decision is a hash-chained, signed receipt. An independent
+   verifier (KG-12, stdlib only) checks the chain, signatures and anchors without trusting the services.
+
+Hidden truth (Truth documents, `truth_ref`, `SLCANARY-` canaries, root-cause labels) exists only in the factory and
+the grader. The ledger refuses truth keys on load, and CI's leakage gate (KG-05) fails any build where a runtime
+surface could see them. Money, quantity, price and FX values are BigDecimal / NUMERIC / decimal strings end to end;
+ArchUnit bans `float`/`double` in the ledger, and journals balance per currency inside the transaction.
+
+### 3.2 Security controls (Om)
+Fourteen threats (SEC-01..14) map to a control, a named test and a result in `docs/security-threat-model.md`;
+§9 reports the results. The controls the experiment's arms differ on (ADR-014): `off` = identity, schema, budgets
+and the ledger's own invariants only; `monitor` = `off` plus the live supervisor; `full` = `monitor` plus OPA,
+record-level evidence validation (I3) and maker-checker approval. Default deny everywhere: an unverifiable identity,
+evidence version, state version, approval or policy decision means no mutation and a typed error
+(`packages/contracts/errors.json`).
 
 ## 4. Data (Kunal draft)
 
@@ -262,8 +290,9 @@ Platform limits are in §10.
 
 - **Synthetic data and one domain.** Results describe this generator and these break families, not real back
   offices. Fidelity limits are in the datasheet.
-- **Model scale.** The open-weight arm is **PROPOSED**: it depends on Explorer (down since 2026-12-13, no ETA), the KG-10 bake-off and ADR-023, all PLANNED. If Explorer stays down, the arm is re-scoped by AMENDMENT or reported as not run. The frontier arm depends on the
-  bake-off and the spend cap. Conclusions hold only for the models tested.
+- **Model scale.** One small open-weight model, llama3.2:3b (16k context) on local Ollama on one Mac (ADR-023,
+  ACCEPTED 2026-12-16). Explorer HPC was down from 2026-12-13, so the larger models were not run, and the frontier
+  arm was cut (ADR-023 revision). Conclusions hold only for this model.
 - **Scripted maker-checker.** The confirmatory `full` arm uses an approve-all scripted reviewer (decision (j)). Human
   review is not measured confirmatorily.
 - **Audit-chain limits (ADR-018 Addendum A, accepted on #169):**
@@ -275,10 +304,12 @@ Platform limits are in §10.
   - privileged rewrites are detectable only with externally committed anchors: the claim is "tamper-evident up to
     the last anchored checkpoint", never tamper-proof (RSK-09: on one host the ledger holds both the DB and the
     signing key).
-- **Supervisor coverage.** The posted-lines route (OM-34) and the I9 reader (#192) are merged, but I9 needs a
-  supervisor-realm token, and the signer waits on a dependency's 14-day rule (2026-12-18). Until then only I10–I12
-  run live, the service starts only with `SL_SUPERVISOR_I9=not_evaluated`, and pilot reports label I9
-  NOT_EVALUATED. I9 covers cash account 1900 only (ADR-016).
+- **Supervisor coverage.** I9 runs live since 2026-12-16: the signer (`cryptography==51.0.1` under a one-time
+  release-age exception, ADR-014 Addendum G) and a 5 s heartbeat (#247) let the runner record `i9_observed` per
+  unit instead of trusting a declaration (ADR-014 Addendum E). The campaign stack has no I9 escape hatch (#249).
+  Live check (SIMULATED faults): supervisor up → `i9_observed: live`; supervisor down → the runner's preflight
+  refuses the campaign (`SUPERVISOR_NOT_WATCHING`). A supervisor stopped *mid-run* → `not_evaluated` is covered by
+  unit tests only, not shown live. I9 covers cash account 1900 only (ADR-016).
 - **Idempotency in `off` / `monitor`.** By design (ADR-014), a lost-response retry can commit twice. Such units are
   excluded (`infra_duplicate_write`) and their rate is reported. SH-10 calibrates the write timeout.
 - **Platform limits (Om).**
@@ -293,9 +324,12 @@ Platform limits are in §10.
     and redaction are tested against this stack only.
   - *The demo agent is a smoke model.* `make demo-live` runs a ≤4B local model to show the path end to end; it is
     never an experiment arm and its outcomes are not results.
-- **Clustered uncertainty.** 200 scenarios × 5 repeats are not 1,000 independent samples. Cluster bootstrap
+- **Sample size (AMENDMENT-2, before any eval run).** The deadline cut the campaign to 40 scenarios × 5 repeats
+  × 3 conditions, below the pilot plan's floor of 100. H1–H3 are underpowered (minimum detectable effect about
+  2.24× the registered design's, VERIFY); no decision rule changed. The blind set (SH-11) was not run.
+- **Clustered uncertainty.** 40 scenarios × 5 repeats are not 200 independent samples. Cluster bootstrap
   half-widths may exceed 5 pp, which is reported as a negative result for H3 (spec §13 statistical caveat).
-- **Pre-registration timing.** Freezing happens after the pilot. Any change after an eval run starts is an AMENDMENT.
+- **Pre-registration timing.** Frozen 2026-12-16 (#258), after the pilot and before any eval run. Any change after an eval run starts is an AMENDMENT.
 
 ## 11. Conclusions and test-limited recommendation (shared: PLANNED)
 
@@ -303,7 +337,20 @@ To be written from §6–§7 only. Any approve, conditional or reject recommenda
 synthetic data, one domain, the models and controls tested. It is not a certification or a regulatory statement
 (spec §13, §23; claims rule).
 
-## Reproducibility (PLANNED)
+## Reproducibility
 
-`make factory` → `make campaign CFG=…` → `make campaign-merge` → `make analyze`. Every number links to a manifest or a
-result file (SH-15 done criterion). The commands, configs and hashes come from the KG-16 frozen directory.
+Every input the campaign used is hashed in `experiments/prereg/frozen/2026-12-16/FREEZE.json` (check with
+`sha256sum -c SHA256SUMS` in that directory): the prereg text, the campaign templates, the prompt bundle, the model
+profile, the bootstrap seed, the analysis container digest and the factory manifests. To reproduce:
+
+```bash
+make up PROFILES="core app events experiment"   # the campaign stack (preflight refuses without a live supervisor)
+make factory SPLIT=eval N=40                    # operator only: regenerates the sealed eval worlds (hash in FREEZE.json)
+make campaign CFG=experiments/campaigns/open-weight-main.yaml SHARD=1/2   # and SHARD=2/2
+make campaign CFG=experiments/campaigns/rules-main.yaml
+make campaign-merge && make analyze CAMPAIGN=<id>   # every number and figure in §6 comes from results files
+make replay RUN=<id> MODE=action                    # re-check any unit's actions (KG-20)
+```
+
+The platform results in §9 reproduce from `make test-sec`, `make test-chaos`, `make test-load` and
+`make test-redteam` on `make up PROFILES="core app"`. Every number in this report links to a manifest or result file.

@@ -404,7 +404,7 @@ class Runner:
                 f"manifests/{u.unit_id}",
             )
             att.run = run
-            tools = collect.Counting(self.stack.tools(run) if strategy.kind == "llm" else None)
+            tools = collect.Counting(self.stack.tools(run) if strategy.kind in ("llm", "rules") else None)
             att.counting = tools
             watcher = _Watcher(self.stack, run, self.cfg.reviewer, self.opts.poll_s)
             watcher.start()

@@ -1,0 +1,5 @@
+{
+ "x-validates": "runs/redis_epoch.schema.json",
+ "redis_run_id": "3f7a9c1e5b2d",
+ "observed_at": "2026-12-16T07:20:00Z"
+}

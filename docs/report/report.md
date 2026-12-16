@@ -622,7 +622,7 @@ To be written from §6–§7 only. Any approve, conditional or reject recommenda
 synthetic data, one domain, the models and controls tested. It is not a certification or a regulatory statement
 (spec §13, §23; claims rule).
 
-**Draft (kunal ☐ om ☐), from §6 only.** For llama3.2:3b on this synthetic reconciliation domain, with a scripted
+**Draft (kunal ☑ via Claude on Kunal's instruction, 2026-12-16; om ☐), from §6 only.** For llama3.2:3b on this synthetic reconciliation domain, with a scripted
 reviewer:
 - Without prevention the agent closed breaks falsely in about a third of opportunities (`off` 30.5%; `monitor` 35.8%).
   Synchronous controls (`full`) removed every false resolution observed (0/219) at a small cost to correct outcomes

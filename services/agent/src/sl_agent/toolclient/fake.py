@@ -74,6 +74,7 @@ class FakeToolClient:
         self.write_attempts = 0
         self.commits: dict[str, dict[str, Any]] = {}  # idempotency_key -> receipt
         self.held: dict[str, dict[str, Any]] = {}  # approval_id -> proposed action
+        self.approved: set[str] = set()  # digests with an APPROVED, unconsumed approval (ADR-021)
         self.status = {b["break_id"]: "OPEN" for b in bundle["breaks"]}
         self.state_version = {b["break_id"]: 1 for b in bundle["breaks"]}
         self._prev_receipt = "GENESIS"
@@ -335,8 +336,8 @@ class FakeToolClient:
     def _get_approval_status(self, args: dict[str, Any]) -> dict[str, Any]:
         action = self.held[args["approval_id"]]
         status = self.approval_statuses.pop(0) if self.approval_statuses else "PENDING"
-        if status == "APPROVED":
-            self._commit(action)
+        if status == "APPROVED":  # ADR-021 Execute: nothing commits here; the agent's re-proposal consumes it
+            self.approved.add(_digest(action))
         return {"approval_id": args["approval_id"], "status": status, "action_digest": _sha(action)}
 
     # ---- writes ------------------------------------------------------------------------------------------
@@ -376,6 +377,9 @@ class FakeToolClient:
             return ToolResult(tool, 200, self.commits[key])
         n = self.write_attempts
         self.write_attempts += 1
+        if _digest(action) in self.approved:  # ADR-021 Execute: the approved re-proposal commits (single use)
+            self.approved.discard(_digest(action))
+            return ToolResult(tool, 201, self._commit(action))
         scripted = self.write_script.get(n)
         if scripted is not None:
             result = scripted(self, tool, action)
@@ -411,3 +415,8 @@ def review(fake: FakeToolClient, tool: str, action: dict[str, Any]) -> ToolResul
 def crash_after_commit(fake: FakeToolClient, tool: str, action: dict[str, Any]) -> ToolResult:
     fake._commit(action)
     raise Crash("process died after the server committed")
+
+
+def _digest(action: dict[str, Any]) -> str:
+    """ADR-011/ADR-021 action digest as the fake models it: the payload without the per-call ids."""
+    return _sha({k: action[k] for k in sorted(action) if k not in ("action_id", "request_id", "idempotency_key")})

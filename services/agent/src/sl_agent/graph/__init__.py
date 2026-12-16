@@ -480,7 +480,19 @@ def approval_wait(ctx: Ctx) -> Command[Any]:
         status = decided.get(str(r.body.get("decision", "")), "PENDING") if r.ok else None
     if status == "APPROVED":
         w["pending"] = None
-        return Command(update=ctx.update(), goto="verify_result")
+        if w.get("reproposed"):  # held again after an approval: don't loop, read where the break stands
+            return Command(update=ctx.update(), goto="verify_result")
+        # ADR-021 Execute: an approval doesn't commit anything; the same action is proposed again (fresh ids, same
+        # digest) and that commit consumes it. Without this no approved action ever executed (KG-17 rules-under-full).
+        w["reproposed"] = True
+        w["action"] = assemble(
+            Decision.model_validate(w["decision"]),
+            run_id=ctx.s["run_id"],
+            break_id=w["break_id"],
+            state_version=w["state_version"],
+            attempt=w["writes"],
+        )
+        return Command(update=ctx.update(), goto="call_tool")
     if status in ("REJECTED", "EXPIRED"):
         w["pending"] = None
         w["denials"].append({"type": w["action"]["type"], "error_code": f"APPROVAL_{status}", "message": ""})

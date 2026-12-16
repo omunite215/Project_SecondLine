@@ -52,6 +52,16 @@ public class SupervisorConfig {
         }
     }
 
+    /**
+     * OM-35 (ADR-024 Addendum A): the supervisor's own I9 heartbeat, cached. Always present: without Kafka no heartbeat
+     * arrives (no supervisor runs), so it reads not live and monitor/full runs are flagged i9_unobserved.
+     */
+    @Bean
+    SupervisorI9Reading supervisorI9Reading(Environment env) {
+        return new SupervisorI9Reading(Clock.systemUTC(),
+                Duration.ofMillis(env.getProperty("ledger.supervisor.stale-after-ms", Long.class, 15_000L)));
+    }
+
     /** Without Kafka no supervisor consumes anything: every monitor/full run with events fails the end-of-run check. */
     @Bean
     @ConditionalOnMissingBean(SupervisorDrain.class)

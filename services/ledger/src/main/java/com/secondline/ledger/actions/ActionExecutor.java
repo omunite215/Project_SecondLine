@@ -65,6 +65,7 @@ public class ActionExecutor {
     private final OutboxWriter outbox;
     private final Map<ActionType, ActionHandler> handlers = new EnumMap<>(ActionType.class);
     private final com.secondline.ledger.supervisor.SupervisorHealth supervisor;
+    private final com.secondline.ledger.supervisor.SupervisorI9 i9;
 
     /** OM-30: the commit was refused because no supervisor was watching; the refusal is counted after the rollback. */
     static final class SupervisorUnavailable extends LedgerException {
@@ -79,8 +80,10 @@ public class ActionExecutor {
                           IdempotencyGuard idempotency, Approvals approvals, ReceiptWriter receipts, OutboxWriter outbox,
                           AdjustmentHandler adjustmentHandler, BookingCorrectionHandler correctionHandler,
                           CorporateActionHandler corporateActionHandler,
-                          com.secondline.ledger.supervisor.SupervisorHealth supervisor) {
+                          com.secondline.ledger.supervisor.SupervisorHealth supervisor,
+                          com.secondline.ledger.supervisor.SupervisorI9 i9) {
         this.supervisor = supervisor;
+        this.i9 = i9;
         this.jdbc = jdbc;
         this.tx = tx;
         this.namespaces = namespaces;
@@ -173,6 +176,8 @@ public class ActionExecutor {
             case NOT_CONFIGURED -> runs.markSupervisorGap(ns, runId); // inside the commit tx: kept with the commit
             case UNHEALTHY -> throw new SupervisorUnavailable(reading.reason());
         }
+        // OM-35 (Addendum A): flag, not refuse; a cached read inside the commit tx, kept (or rolled back) with the commit
+        if (!i9.live()) runs.markI9Unobserved(ns, runId);
     }
 
     private void countRefusal(UUID ns, UUID runId) {

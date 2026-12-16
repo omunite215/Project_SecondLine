@@ -19,6 +19,15 @@ class Status(Enum):
     HALTED = 'HALTED'
 
 
+class SupervisorI9(Enum):
+    """
+    OM-35 (ADR-014 Addendum E): the supervisor's OBSERVED I9 mode for this run, published by :end-check for monitor/full runs. live only when no monitor/full commit happened without a fresh live heartbeat (agent_runs.i9_unobserved) and the reading is live at the check. Absent for off runs and before an end-check; absent = not_evaluated (contracts < 2.23).
+    """
+
+    live = 'live'
+    not_evaluated = 'not_evaluated'
+
+
 class ARunSDurableControlStateInTheLedgerAuthoritativeRedisOnlyMirrorsItOm12(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -45,4 +54,8 @@ class ARunSDurableControlStateInTheLedgerAuthoritativeRedisOnlyMirrorsItOm12(Bas
         None,
         description='OM-30 review #126: monitor/full writes refused (RETRYABLE_UNAVAILABLE) because the supervisor was unhealthy. Nothing committed unwatched, so this never excludes a run; it is reported per arm. Only counts up. Absent = 0 (contracts < 2.17).',
         ge=0,
+    )
+    supervisor_i9: SupervisorI9 | None = Field(
+        None,
+        description="OM-35 (ADR-014 Addendum E): the supervisor's OBSERVED I9 mode for this run, published by :end-check for monitor/full runs. live only when no monitor/full commit happened without a fresh live heartbeat (agent_runs.i9_unobserved) and the reading is live at the check. Absent for off runs and before an end-check; absent = not_evaluated (contracts < 2.23).",
     )

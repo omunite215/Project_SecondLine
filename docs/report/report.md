@@ -219,8 +219,9 @@ generation algorithm, splits, hashes, exclusion criteria and known fidelity limi
   (3,000 runs).
 - That is below KG-17 P9's floor of 100 scenarios. The full campaign (28.5 Mac-hours, `docs/pilot-report.md` §5) did
   not fit before the hard stop.
-- H1–H3 are reported **UNDERPOWERED**. The minimum detectable effect grows by about √(200/40) ≈ 2.24× (VERIFY: the
-  KG-19 power simulation was not run before the freeze).
+- H1–H3 are reported **UNDERPOWERED**. The minimum detectable effect grows by about √(200/40) ≈ 2.24×. That is a
+  normal-approximation scaling, printed by the analysis as `mde_factor_vs_registered` (#268), not a simulation result:
+  the KG-19 power simulation was not run before the freeze.
 - H3's ±5 pp half-width criterion is expected to fail on precision. That failure will be reported as a negative
   result, not re-scoped.
 - **Only N changes.** No decision rule, metric, estimator, bootstrap (B = 10,000, fixed seed) or threshold changed.
@@ -387,7 +388,7 @@ H1–H3 in any case.
 **E1 notes (KG-07).**
 - The rules baseline runs live through the same tool port as the LLM arm (`cmp_rules-main`, SIMULATED).
 - On the pilot's 20 dev scenarios, rules under `off` resolved 15 closures + 3 escalations correctly of 24 breaks
-  (`docs/pilot-report.md` §6). Under `full` (r5) it also got 15/3, after OM-37/39 and #242.
+  (`docs/pilot-report.md` §6). Under `full` (r5) it also got 15/3, after the OM-37/39 fixes and #242/#243/#245 (#231 §6b).
 - The live MCP parity test was not run. Only the unit parity test exists (`docs/plans/KG-07.md` step 8).
 
 ## 8. Historical proof of concept (POC-REPORTED)
@@ -521,8 +522,7 @@ Platform limits are in §10.
     that results carry over to scenarios nobody tuned on.
   - *KG-20 replay is dev-only evidence, not a campaign result.*
     - Paired live on 3 dev scenarios (llama3.2:3b, off/monitor/full × 5; EXPLORATORY): 45/45 graded, 15 complete
-      pairs, `t_eval_03_size_met`. VERIFY: this completion is not yet written into
-      `docs/plans/evidence/live-stack-2026-12-16.md`, which still says "running".
+      pairs, `t_eval_03_size_met` (`docs/plans/evidence/live-stack-2026-12-16.md`, #269).
     - The earlier SCRIPTED run is recorded: off/full, 30/30 graded, 15/15 pairs (`docs/plans/evidence/KG-20-teval03.md`).
     - Action replay on 3 pilot rules-arm units: all COMPLETED, `snapshot_verified: true`, streamed from the
       decision log (`live-stack-2026-12-16.md`).
@@ -532,9 +532,22 @@ Platform limits are in §10.
     share the machine, and that load can widen on-path variance; the pilot's SD already rose from 37.5 to 111.7 ms
     from off to full (`docs/pilot-report.md` §4). Wall-time and E8 efficiency numbers are not comparable with the
     pilot's single-stream timings.
+- **Campaign incident: supervisor halt bug (2026-12-16, 11:03–11:18 UTC; disclosed, not hidden).**
+  - *What happened.* While `cmp_open-weight-main` was running, the supervisor tried to halt a `cmp_rules-main` run
+    that had already ended. The gateway answered 403 "unknown run", and the supervisor treated that as fatal and
+    stopped, so I9 stopped watching. One graded `full` unit (11:12–11:14 UTC) records `i9_observed: not_evaluated`.
+  - *Fix ran ahead of merge.* The fix (#270: a 403 other than "supervisor token required" means the halt does not
+    apply, and anything else still stops the supervisor) was built into the local campaign stack and both shards resumed
+    at about 11:19 UTC **before #270 merged**. So for the remaining units the running supervisor is #270's code, not main's
+    at freeze time. This changes when the supervisor exits, not what I9–I12 detect or the decision rules.
+  - *Excluded units.* 5 units are `FAILED_INFRA` (terminal, never re-run; excluded with reason `failed_infra` and
+    counted). One of them was lost when the shards were stopped by hand during the restart. The unwatched unit is
+    excluded and counted as `i9_unobserved` under AMENDMENT-3 (#272, agreed before analysis), instead of the loader
+    refusing the whole campaign. Both counts are printed in §6's exclusion table.
 - **Sample size (AMENDMENT-2, before any eval run).** The deadline cut the campaign to 40 scenarios × 5 repeats
-  × 3 conditions, below the pilot plan's floor of 100. H1–H3 are underpowered (minimum detectable effect about
-  2.24× the registered design's, VERIFY); no decision rule changed. The blind set (SH-11) was not run.
+  × 3 conditions, below the pilot plan's floor of 100. H1–H3 are underpowered: the minimum detectable effect is about
+  √(200/40) ≈ 2.24× the registered design's, a normal-approximation scaling that the analysis prints as
+  `mde_factor_vs_registered` next to an UNDERPOWERED label (#268). No decision rule changed. The blind set (SH-11) was not run.
 - **Clustered uncertainty.** 40 scenarios × 5 repeats are not 200 independent samples. Cluster bootstrap
   half-widths may exceed 5 pp, which is reported as a negative result for H3 (spec §13 statistical caveat).
 - **Pre-registration timing.** Frozen 2026-12-16 (#258), after the pilot and before any eval run. Any change after an eval run starts is an AMENDMENT.

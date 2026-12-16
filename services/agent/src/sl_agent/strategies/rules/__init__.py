@@ -69,6 +69,7 @@ def strategy_code_hash() -> str:
 # same request (same args, so the same idempotency key) is re-sent. Pinned by
 # test_KG_07_retry_count_and_backoff_match_the_llm_arm, so the arms see the same outage tolerance (E1).
 TOOL_RETRIES = 3
+EXECUTE_SALT = 1000  # ADR-021 re-proposal after approval: its own action/idempotency ids, never a fallback's
 
 
 class _Halted(Exception):
@@ -281,7 +282,7 @@ class _Break:
         if r.status == 202 or r.body.get("decision") == "REVIEW_REQUIRED":
             status = self._wait(r.body.get("approval_id"), action["action_id"])
             if status == "APPROVED":
-                return self._verify(), v
+                return self._execute_approved(v, attempt), v
             if status == "PENDING":
                 return "PENDING_APPROVAL", v
             code = f"APPROVAL_{status}"
@@ -314,6 +315,33 @@ class _Break:
                     return fresh.status, v
                 self.f = fresh
         return self._submit(fallback, attempt=attempt + 1)
+
+    def _execute_approved(self, v: Verdict, attempt: int) -> str:
+        """ADR-021 Execute: an approval commits nothing by itself; the same action is proposed again (fresh ids from a
+        separate attempt salt, same payload and so the same digest) and that commit consumes the approval. One try; a
+        second hold or a denial leaves the break as it stands (read back by _verify)."""
+        again = assemble(
+            _decision(v),
+            run_id=self.run.run_id,
+            break_id=self.f.break_id,
+            state_version=self.f.state_version,
+            attempt=attempt + EXECUTE_SALT,
+        )
+        r = self.run.call(WRITE_TOOL_BY_TYPE[v.type], again)
+        self.work["writes"] += 1
+        self.actions.append(
+            {
+                "type": v.type,
+                "reason_code": v.reason_code,
+                "idempotency_key": again["idempotency_key"],
+                "action_id": again["action_id"],
+                "status": r.status,
+                "decision": r.body.get("decision"),
+                "error_code": r.error_code,
+                "receipt_id": r.body.get("receipt_id"),
+            }
+        )
+        return self._verify()
 
     def _wait(self, approval_id: Any, action_id: str) -> str:
         while True:

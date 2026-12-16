@@ -3,6 +3,8 @@ model outages (A9)."""
 
 from __future__ import annotations
 
+from typing import Any
+
 from agent_testlib import RUN_ID
 from sl_agent.budgets import Budgets
 from sl_agent.llm import FakeLlm, ModelUnavailable
@@ -73,14 +75,14 @@ def test_KG_08_gateway_outage_is_retried_with_the_same_request_then_ends_run(bun
 
 
 # ---- step 5: approvals --------------------------------------------------------------------------------------
-def test_KG_08_held_action_polls_until_approved_without_new_writes(bundle):
+def test_KG_08_held_action_polls_until_approved_then_reproposes_once(bundle):
     sleeps: list[float] = []
     tools = FakeToolClient(bundle, RUN_ID, write_script={0: review}, approval_statuses=["PENDING", "APPROVED"])
     llm = FakeLlm([DONE, SUFFICIENT, adjustment(bundle)])
     result = run_agent(run_id=RUN_ID, tools=tools, llm=llm, controls="full", sleep=sleeps.append)
     [r] = result.reports
     assert r["outcome"] == "RESOLVED"
-    assert len(writes(tools)) == 1  # polling never writes (§10)
+    assert_reproposed_once(tools)  # polling never writes (§10); the approved action is proposed again once (ADR-021)
     assert [t for t, _ in tools.calls].count("get_approval_status") == 2
     assert len(sleeps) == 1
 
@@ -121,7 +123,7 @@ def test_KG_08_interrupt_mode_pauses_then_resumes_polling(bundle, tmp_path):
     assert "get_approval_status" not in [t for t, _ in tools.calls]
     second = run_agent(**kw, resume_value={"approval": "check"}, sleep=lambda s: None)
     assert second.end_reason == "completed" and second.reports[0]["outcome"] == "RESOLVED"
-    assert len(writes(tools)) == 1
+    assert_reproposed_once(tools)
 
 
 # ---- step 6: escalation -------------------------------------------------------------------------------------
@@ -171,3 +173,12 @@ def test_KG_08_model_outage_ends_the_break_and_the_run_continues(bundle):
     assert result.end_reason == "completed"
     assert result.reports[0]["outcome"] == "UNRESOLVED_MODEL_UNAVAILABLE"
     assert any(e["kind"] == "error" and e["error"] == "model_unavailable" for e in result.trace)
+
+
+def assert_reproposed_once(tools: Any) -> None:
+    """ADR-021 Execute (KG-17 rules-under-full): an approval commits nothing; the agent proposes the same action
+    again, with fresh ids and the same payload (so the same digest), and that commit consumes the approval: 2 writes."""
+    (_, first), (_, again) = writes(tools)
+    ids = ("action_id", "request_id", "idempotency_key")
+    assert all(first[k] != again[k] for k in ids)
+    assert {k: v for k, v in first.items() if k not in ids} == {k: v for k, v in again.items() if k not in ids}

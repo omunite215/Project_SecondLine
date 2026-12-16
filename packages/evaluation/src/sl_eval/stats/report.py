@@ -105,6 +105,14 @@ def markdown(res: dict[str, Any], manifest_hash: str) -> str:
             "These numbers are not a reportable result; the campaign is not published or flipped to ANALYZED.",
             "",
         ]
+    pw = res.get("power") or {}
+    if pw.get("label") == "UNDERPOWERED":  # AMENDMENT-2: said once, prominently, before any number
+        lines += [
+            f"> **{pw['label_text']}.** H1–H3 are reported at the recorded minimum detectable effect; no decision "
+            "rule, metric, estimator or threshold changed. A failed precision criterion (e.g. H3's ±5 pp half-width) "
+            "is a negative result, not a re-scope.",
+            "",
+        ]
     lines += [
         f"> **{label}.** "
         + (

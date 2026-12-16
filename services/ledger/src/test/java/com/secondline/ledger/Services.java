@@ -131,9 +131,16 @@ public final class Services {
         return executor(outbox, com.secondline.ledger.supervisor.SupervisorHealth.Reading::healthy);
     }
 
-    /** OM-30: the executor with a given supervisor-health reading. */
+    /** OM-30: the executor with a given supervisor-health reading (and a live I9 reading, so pre-OM-35 runs stay unflagged). */
     public static com.secondline.ledger.actions.ActionExecutor executor(com.secondline.ledger.actions.OutboxWriter outbox,
                                                                         com.secondline.ledger.supervisor.SupervisorHealth health) {
+        return executor(outbox, health, () -> true);
+    }
+
+    /** OM-35: the executor with given supervisor-health and I9 readings. */
+    public static com.secondline.ledger.actions.ActionExecutor executor(com.secondline.ledger.actions.OutboxWriter outbox,
+                                                                        com.secondline.ledger.supervisor.SupervisorHealth health,
+                                                                        com.secondline.ledger.supervisor.SupervisorI9 i9) {
         JdbcClient jdbc = JdbcClient.create(DS);
         return new com.secondline.ledger.actions.ActionExecutor(jdbc, TX, namespaces(), runState(), breaks(), evidenceValidator(),
                 classifyValidator(), adjustmentValidator(), correctionValidator(), caValidator(),
@@ -141,7 +148,7 @@ public final class Services {
                 new com.secondline.ledger.actions.ReceiptWriter(jdbc), outbox,
                 new com.secondline.ledger.actions.AdjustmentHandler(cash(), namespaces()),
                 new com.secondline.ledger.actions.BookingCorrectionHandler(jdbc, cash(), securities(), reversals()),
-                new com.secondline.ledger.actions.CorporateActionHandler(jdbc, securities(), reversals(), namespaces()), health);
+                new com.secondline.ledger.actions.CorporateActionHandler(jdbc, securities(), reversals(), namespaces()), health, i9);
     }
 
     /** OM-11: the approvals clock tests move forward to expire approvals (shared; reset by tests that move it). */
@@ -223,6 +230,13 @@ public final class Services {
     public static MockMvc actionsMvc(com.secondline.ledger.supervisor.SupervisorHealth health) {
         com.secondline.ledger.actions.OutboxWriter outbox = new com.secondline.ledger.actions.JdbcOutboxWriter(JdbcClient.create(DS));
         return MockMvcBuilders.standaloneSetup(new com.secondline.ledger.actions.ActionController(executor(outbox, health)))
+                .setControllerAdvice(new ErrorAdvice()).build();
+    }
+
+    /** OM-35: the actions route with the real outbox and given supervisor-health and I9 readings. */
+    public static MockMvc actionsMvc(com.secondline.ledger.supervisor.SupervisorHealth health, com.secondline.ledger.supervisor.SupervisorI9 i9) {
+        com.secondline.ledger.actions.OutboxWriter outbox = new com.secondline.ledger.actions.JdbcOutboxWriter(JdbcClient.create(DS));
+        return MockMvcBuilders.standaloneSetup(new com.secondline.ledger.actions.ActionController(executor(outbox, health, i9)))
                 .setControllerAdvice(new ErrorAdvice()).build();
     }
 }

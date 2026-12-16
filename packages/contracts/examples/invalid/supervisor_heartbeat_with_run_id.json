@@ -1,0 +1,8 @@
+{
+ "x-validates": "runs/supervisor_heartbeat.schema.json",
+ "i9_mode": "live",
+ "consumer_group": "sl-supervisor",
+ "started_at": "2026-12-15T23:40:00Z",
+ "sent_at": "2026-12-15T23:41:05Z",
+ "run_id": "3f2e1d0c-4b5a-4968-8776-655443322110"
+}

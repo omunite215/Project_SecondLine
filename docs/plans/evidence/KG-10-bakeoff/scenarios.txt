@@ -1,0 +1,24 @@
+# KG-10 bake-off scenario list (dev split). Written by `make bakeoff-select` from PROTOCOL.md's fixed rule
+# (round-robin B1–B8, lowest scenario index first within a type); do not edit by hand.
+# list_sha256: sha256:b871c25d604c86fdc4ccb8ba0b009e0969e54c60d43e54a1e78d1ecdf7fd1c9b
+# excluded: kg09-fewshots 2 id(s)
+scn_2c900kkTvm33
+scn_4IZtHcKKZnzp
+scn_4u3WwiyRREba
+scn_6ThiCyR2CT5P
+scn_CgMIvoAiyKcW
+scn_HfuXYiKWc3wq
+scn_QC9iHmL1G6Ln
+scn_Ss37cY1QDqlE
+scn_W01m9CIJz9ig
+scn_Zh6GgE1Fom62
+scn_bcNdtJ0N2eUo
+scn_c0dAwmD6YZ3w
+scn_dEeaflJvXX6x
+scn_h9sqlBV5yoWE
+scn_k1xuqnsJD3Y5
+scn_l2wMYqoyAD3T
+scn_ryj7EGpd0nYQ
+scn_xeZPUgvX1YkL
+scn_z3rUxhrqooJW
+scn_zgt1AGKhDEFt

@@ -24,13 +24,20 @@ public class RunState {
     public enum Reason { INVARIANT_VIOLATION, BUDGET_EXCEEDED, OPERATOR }
 
     public record Status(UUID runId, boolean halted, Reason reason, Instant haltedAt, Instant createdAt, boolean historyIncomplete,
-                         boolean supervisorGap, int supervisorRefusals) {
+                         boolean supervisorGap, int supervisorRefusals, boolean i9Unobserved, String supervisorI9) {
+        /** OM-35: the end check's observed I9 mode (live | not_evaluated); null (absent in JSON) everywhere else and for off. */
+        public Status withSupervisorI9(String mode) {
+            return new Status(runId, halted, reason, haltedAt, createdAt, historyIncomplete, supervisorGap, supervisorRefusals,
+                    i9Unobserved, mode);
+        }
+
         public ObjectNode json() {
             ObjectNode n = Contracts.MAPPER.createObjectNode().put("run_id", runId.toString())
                     .put("status", halted ? "HALTED" : "ACTIVE").put("created_at", createdAt.toString());
             if (halted) n.put("halt_reason", reason.name()).put("halted_at", haltedAt.toString());
-            return n.put("history_incomplete", historyIncomplete).put("supervisor_gap", supervisorGap)
+            n.put("history_incomplete", historyIncomplete).put("supervisor_gap", supervisorGap)
                     .put("supervisor_refusals", supervisorRefusals);
+            return supervisorI9 == null ? n : n.put("supervisor_i9", supervisorI9);
         }
     }
 
@@ -81,6 +88,15 @@ public class RunState {
     }
 
     /**
+     * OM-35 (ADR-024 Addendum A), one-way (V019): a monitor/full run that committed, or reached its end check, while
+     * the supervisor's I9 heartbeat was not live. Its supervisor_i9 can then only be not_evaluated. Not a halt.
+     */
+    public void markI9Unobserved(UUID ns, UUID run) {
+        Db.domain(() -> jdbc.sql("UPDATE ledger.agent_runs SET i9_unobserved = true WHERE ns = ? AND run_id = ? AND NOT i9_unobserved")
+                .params(ns, run).update());
+    }
+
+    /**
      * OM-30 review #126 item 1: a monitor/full write refused because the supervisor was unhealthy. Nothing committed
      * unwatched, so this is counted (reported per arm), never a reason to exclude the run. Only counts up (V016).
      */
@@ -99,7 +115,7 @@ public class RunState {
     }
 
     private Optional<Status> find(UUID ns, UUID run, boolean lock) {
-        return jdbc.sql("SELECT status, halt_reason, halted_at, created_at, history_incomplete, supervisor_gap, supervisor_refusals FROM ledger.agent_runs WHERE ns = ? AND run_id = ?"
+        return jdbc.sql("SELECT status, halt_reason, halted_at, created_at, history_incomplete, supervisor_gap, supervisor_refusals, i9_unobserved FROM ledger.agent_runs WHERE ns = ? AND run_id = ?"
                         + (lock ? " FOR SHARE" : ""))
                 .params(ns, run)
                 .query((rs, i) -> {
@@ -108,7 +124,7 @@ public class RunState {
                     return new Status(run, halted, halted ? Reason.valueOf(rs.getString("halt_reason")) : null,
                             at == null ? null : at.toInstant(), rs.getTimestamp("created_at").toInstant(),
                             rs.getBoolean("history_incomplete"), rs.getBoolean("supervisor_gap"),
-                            rs.getInt("supervisor_refusals"));
+                            rs.getInt("supervisor_refusals"), rs.getBoolean("i9_unobserved"), null);
                 })
                 .optional();
     }

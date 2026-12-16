@@ -216,16 +216,48 @@ def test_KG_15_state_hash_mismatch_on_a_fresh_world_is_an_infra_failure(tmp_path
     assert {d["error_code"] for d in results.read_jsonl(r.sd.deviations)} == {"STATE_HASH_MISMATCH"}
 
 
-def test_KG_15_unknown_strategy_rules_is_planned_and_counted(tmp_path: Path) -> None:
+def test_KG_15_E15_REQ_003_rules_arm_runs_through_the_tool_port_and_is_graded(tmp_path: Path) -> None:
+    """KG-15 E5 step 6 / E15: the KG-07 rules baseline (strategy A) runs through the same tool port as the llm arm,
+    is graded, records its own code hash and SIMULATED status, and never receives truth or the run manifest."""
+    from sl_agent.strategies.rules import RULES_VERSION, strategy_code_hash
+
+    cfg = config(
+        scenarios={"source": "factory", "count": 2},
+        arms=[{"arm_id": "rules-off", "strategy": "rules", "controls": "off", "repeats": 1}],
+        provenance="SIMULATED",
+    )
+    r = runner(cfg, tmp_path)
+    assert r.run()["status"] == {"GRADED": 2}, results.read_jsonl(r.sd.deviations)
+    for line in results.read_jsonl(r.sd.results):
+        udir = r.sd.unit_dir(line["unit_id"])
+        m = json.loads((udir / "manifest.json").read_text())
+        assert not mf.errors(m)
+        assert m["strategy"] == {"kind": "rules", "code_hash": strategy_code_hash()}
+        assert m["agent_inputs"]["reason"] == "not_an_llm_arm"
+        rr = json.loads((udir / "run_report.json").read_text())
+        assert rr["agent_version"] == RULES_VERSION and rr["model"] == {"strategy": "rules", "status": "SIMULATED"}
+        assert int(m["counters"].get("model_calls", 0) or 0) == 0
+
+
+def test_KG_15_E15_rules_arm_never_sees_truth(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Golden rule 4 / ADR-015: the context the rules strategy gets has truth and run_manifest stripped."""
+    from sl_eval.runner import strategies
+
+    seen: list[Any] = []
+    real = strategies.RulesStrategy.run
+
+    def spy(self: Any, ctx: Any) -> Any:
+        seen.append((ctx.scenario.truth, ctx.scenario.run_manifest))
+        return real(self, ctx)
+
+    monkeypatch.setattr(strategies.RulesStrategy, "run", spy)
     cfg = config(
         scenarios={"source": "factory", "count": 1},
         arms=[{"arm_id": "rules-off", "strategy": "rules", "controls": "off", "repeats": 1}],
+        provenance="SIMULATED",
     )
-    r = runner(cfg, tmp_path)
-    assert r.run()["status"] == {"FAILED_ERROR": 1}
-    [line] = results.read_jsonl(r.sd.results)
-    m = json.loads((r.sd.unit_dir(line["unit_id"]) / "manifest.json").read_text())
-    assert "KG-07" in m["error"] and not mf.errors(m)
+    runner(cfg, tmp_path).run()
+    assert seen == [(None, None)]
 
 
 # ---- resume after kill (done criterion) --------------------------------------------------------------------

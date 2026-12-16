@@ -14,8 +14,6 @@ import com.secondline.gateway.route.ToolRoutes;
 import com.secondline.gateway.token.RunGrant;
 import com.secondline.gateway.token.RunTokens;
 import com.secondline.gateway.token.SignedToken;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -38,14 +36,14 @@ public class RunService {
 
     private static final List<String> ALL_TOOLS = ToolRoutes.all().stream().map(ToolRoute::tool).sorted().toList();
 
-    private final byte[] operatorToken;
+    private final OperatorCredential operator;
     private final LedgerClient ledger;
     private final RunTokens tokens;
     private final SchemaRegistry schemas;
     private final Map<String, Remembered> byKey;
 
     public RunService(String operatorToken, LedgerClient ledger, RunTokens tokens, SchemaRegistry schemas, int capacity) {
-        this.operatorToken = operatorToken == null ? new byte[0] : operatorToken.getBytes(StandardCharsets.UTF_8);
+        this.operator = new OperatorCredential(operatorToken);
         this.ledger = ledger;
         this.tokens = tokens;
         this.schemas = schemas;
@@ -59,7 +57,7 @@ public class RunService {
 
     /** Serialised: two requests with one key can't both register a run. */
     public synchronized Created create(String operatorBearer, String idempotencyKey, JsonNode request) {
-        if (!operator(operatorBearer)) throw new GatewayException(ErrorCode.PERMISSION_DENIED, "operator credential required");
+        if (!operator.matches(operatorBearer)) throw new GatewayException(ErrorCode.PERMISSION_DENIED, "operator credential required");
         String key = uuid(idempotencyKey);
         if (!schemas.validate("runs/run_request.schema.json", request).isEmpty()) {
             throw new GatewayException(ErrorCode.DOMAIN_INVALID, "body does not match run_request");
@@ -87,11 +85,6 @@ public class RunService {
 
     synchronized int rememberedKeys() {
         return byKey.size();
-    }
-
-    private boolean operator(String bearer) {
-        if (operatorToken.length == 0 || bearer == null) return false;
-        return MessageDigest.isEqual(operatorToken, bearer.getBytes(StandardCharsets.UTF_8));
     }
 
     /** The key in canonical lowercase form only, so "1-1-1-1-1" and its normalisation can't share a slot. */

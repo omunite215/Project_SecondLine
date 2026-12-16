@@ -3,7 +3,7 @@
 openapi: 3.1.0
 info:
   title: Second-Line gateway tools
-  version: 1.0.0
+  version: 1.1.0
   description: "Every tool body's run_id must match the run bound to the bearer token (taken from the token); a mismatch is PERMISSION_DENIED (fail closed, golden rule 7)."
 components:
   parameters:
@@ -20,6 +20,13 @@ paths:
         '409': {description: '409', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '403': {description: '403', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '503': {description: '503', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+  /v1/redis-epoch:
+    get:
+      summary: Redis restart identity for the harness (operator credential, the same as POST /v1/runs; OM-36, ADR-014 Addendum F). Read per request, never cached; no state is written.
+      responses:
+        '200': {description: ok, content: {application/json: {schema: {$ref: '../runs/redis_epoch.schema.json'}}}}
+        '403': {description: '403', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '503': {description: Redis unreachable or its run_id malformed (RETRYABLE_UNAVAILABLE), content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
   /v1/runs/{runId}/tools/escalate_break:
     post:
       summary: 'escalate_break (restricted)'

@@ -9,10 +9,12 @@ import com.secondline.gateway.guard.DurableRunGuard;
 import com.secondline.gateway.token.SupervisorTokens;
 import com.secondline.gateway.token.SupervisorTrust;
 import com.secondline.gateway.guard.LedgerDurableRuns;
+import com.secondline.gateway.guard.RedisEpoch;
 import com.secondline.gateway.guard.RedisRunStore;
 import com.secondline.gateway.guard.RunLimits;
 import com.secondline.gateway.guard.RunGuard;
 import com.secondline.gateway.pipeline.ToolPipeline;
+import com.secondline.gateway.runs.OperatorCredential;
 import com.secondline.gateway.runs.RunService;
 import com.secondline.gateway.schema.InputSchemas;
 import com.secondline.gateway.token.RunTokens;
@@ -155,10 +157,20 @@ public class GatewayConfig {
     RunService runService(@Value("${gateway.operator-token:}") String operatorToken, LedgerClient ledger, RunTokens tokens,
                           SchemaRegistry schemas, @Value("${gateway.idempotency.capacity:10000}") int capacity) {
         // insecure-defaults: a set-but-short operator secret is guessable; make bootstrap generates 32 random bytes.
-        if (!operatorToken.isEmpty() && operatorToken.length() < 32) {
-            throw new IllegalStateException("gateway.operator-token (GATEWAY_OPERATOR_TOKEN) must be at least 32 characters");
-        }
+        OperatorCredential.configured(operatorToken);
         return new RunService(operatorToken, ledger, tokens, schemas, capacity);
+    }
+
+    /** OM-36: the same operator secret guards GET /v1/redis-epoch (unset = nobody; short = no start). */
+    @Bean
+    OperatorCredential operatorCredential(@Value("${gateway.operator-token:}") String operatorToken) {
+        return OperatorCredential.configured(operatorToken);
+    }
+
+    /** OM-36 (ADR-014 Addendum F): Redis's restart identity, read per request through the run store's connection. */
+    @Bean
+    RedisEpoch redisEpoch(RedisRunStore store) {
+        return new RedisEpoch(store);
     }
 
     @Bean

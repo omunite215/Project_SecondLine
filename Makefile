@@ -65,10 +65,10 @@ bootstrap: ## One-time dependency install (OM-01 + KG-01)
 	@java services/gateway/src/main/java/com/secondline/gateway/token/KeyGen.java secrets/receipt-signing.jwk sl-receipt-local-v1
 	@$(PY) scripts/receipt_keys.py secrets/receipt-signing.pub.jwk secrets/receipt-public-keys.json
 	@if [ ! -f .pre-commit-config.yaml ]; then :; elif command -v uv >/dev/null; then uvx pre-commit install --allow-missing-config; else echo "install uv, then: uvx pre-commit install --allow-missing-config"; fi
-up: ## Start profiles, e.g. make up PROFILES="core app" (core app events obs ui chaos)
+up: ## Start profiles, e.g. make up PROFILES="core app" (core app events obs ui chaos; experiment = campaign stack, OM-37)
 	$(need_env)
 	@python3 scripts/check_secrets.py
-	SL_OTLP_ENABLED=$(if $(filter obs,$(PROFILES)),true,false) $(if $(filter events,$(PROFILES)),LEDGER_KAFKA_BOOTSTRAP=$${LEDGER_KAFKA_BOOTSTRAP:-kafka:29092}) $(COMPOSE) $(if $(filter chaos,$(PROFILES)),-f infra/compose/chaos.yml) $(foreach p,$(PROFILES),--profile $(p)) up -d --wait --wait-timeout 120
+	SL_OTLP_ENABLED=$(if $(filter obs,$(PROFILES)),true,false) $(if $(filter events,$(PROFILES)),LEDGER_KAFKA_BOOTSTRAP=$${LEDGER_KAFKA_BOOTSTRAP:-kafka:29092}) $(COMPOSE) $(if $(filter chaos,$(PROFILES)),-f infra/compose/chaos.yml) $(if $(filter experiment,$(PROFILES)),-f infra/compose/experiment.yml) $(foreach p,$(filter-out experiment,$(PROFILES)),--profile $(p)) up -d --wait --wait-timeout 120
 obs-check: ## OM-17: verify a running "core app obs" stack (dashboards provisioned, metrics, one gateway→ledger trace)
 	$(need_env)
 	python3 scripts/obs_check.py

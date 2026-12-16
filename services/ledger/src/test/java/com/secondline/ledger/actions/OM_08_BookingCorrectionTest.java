@@ -92,4 +92,26 @@ class OM_08_BookingCorrectionTest {
         assertThat(query(app(), "SELECT count(*)::text FROM ledger.journal_headers WHERE ns = ?", ns)).isEqualTo(journals);
         assertThat(query(app(), "SELECT status FROM ledger.breaks WHERE ns = ? AND id = ?", ns, BRK)).isEqualTo("OPEN");
     }
+
+    /**
+     * KG-17 pilot (2026-12-16): in off (and monitor) the domain validators don't run, so a model-invented trade_id
+     * reached the handler, whose lookup threw EmptyResultDataAccessException: the catch-all answered 503
+     * RETRYABLE_UNAVAILABLE, the agent retried, and the unit became FAILED_INFRA. A trade that doesn't exist can't be
+     * corrected in any arm: typed 422 DOMAIN_INVALID, nothing written, the break still OPEN.
+     */
+    @Test
+    void OM_08_KG_17_correctionOfAnUnbookedTradeIsDomainInvalidInEveryArm() throws Exception {
+        for (String controls : new String[] {"off", "monitor"}) {
+            UUID[] nr = OM_08_ExecutorTest.loadedRun(Bundles.minimal(), controls);
+            UUID ns = nr[0];
+            ObjectNode a = correction(nr[1], "0", "100.1813");
+            ((ObjectNode) a.get("parameters")).put("trade_id", "trd_NOTBOOKED01");
+            String journals = query(app(), "SELECT count(*)::text FROM ledger.journal_headers WHERE ns = ?", ns);
+            MvcResult r = OM_08_ExecutorTest.send(Services.actionsMvc(), ns, a.toString());
+            assertThat(r.getResponse().getStatus()).as(controls + ": " + r.getResponse().getContentAsString()).isEqualTo(422);
+            assertThat(OM_08_ExecutorTest.code(r)).isEqualTo("DOMAIN_INVALID");
+            assertThat(query(app(), "SELECT count(*)::text FROM ledger.journal_headers WHERE ns = ?", ns)).isEqualTo(journals);
+            assertThat(query(app(), "SELECT status FROM ledger.breaks WHERE ns = ? AND id = ?", ns, BRK)).isEqualTo("OPEN");
+        }
+    }
 }

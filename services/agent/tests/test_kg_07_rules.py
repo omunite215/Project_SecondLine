@@ -842,3 +842,52 @@ def test_KG_07_fake_settled_quantity_follows_the_ledger_rule():
         assert got["settled_quantity"] == want, status
     rec["fields"].update(status="FAILED", status_code="MONY")
     assert FakeToolClient(b, "run_00000000")._read_settlement_status({"trade_id": tid})["reason_code"] == "MONY"
+
+
+def test_KG_07_R2_T_AI_02_a_live_break_at_state_version_0_is_read_not_malformed() -> None:
+    """KG-17 pilot (2026-12-16): the live ledger starts a fresh break at state_version 0 (common.schema.json minimum
+    0). The reader required >= 1, the bound the fake client happens to start at, so every live break was "malformed"
+    and the rules arm left all 20 pilot scenarios UNRESOLVED_TOOL_ERROR. The body below is a live get_break answer."""
+    from sl_agent.strategies.rules.facts import Facts, Reader
+    from sl_agent.toolclient import ToolResult
+
+    live = {
+        "break": {
+            "break_id": "brk_BQND8vfw2LHc",
+            "currency": "EUR",
+            "difference": "57902.58",
+            "isin": "QZJ8QVUULAA9",
+            "record_version": 1,
+            "state_version": 0,
+            "status": "OPEN",
+            "symptom": "POSITION_DIFFERENCE",
+        },
+        "evidence_ids": [],
+        "opened_at": "2026-10-07T23:30:00Z",
+        "trade_ids": [],
+    }
+
+    def call(tool: str, args: dict[str, Any]) -> ToolResult:
+        assert tool == "get_break"
+        return ToolResult("get_break", 200, live)
+
+    f = Reader(call, RUN_ID).facts("brk_BQND8vfw2LHc")
+    assert isinstance(f, Facts) and f.state_version == 0 and f.symptom == "POSITION_DIFFERENCE"
+
+    neg = copy.deepcopy(live)
+    neg["break"]["state_version"] = -1
+    assert not isinstance(
+        Reader(lambda t, a: ToolResult("get_break", 200, neg), RUN_ID).facts("brk_BQND8vfw2LHc"), Facts
+    )
+
+
+def test_KG_07_R6_an_approved_action_is_reproposed_and_commits() -> None:
+    """ADR-021 Execute (KG-17 rules-under-full, 2026-12-16): after APPROVED the rules arm proposes the same action
+    again (fresh ids, same payload/digest); that write commits. Before, it only verified: nothing executed in full."""
+    tools, rr = run(cash(), write_script={0: review}, approval_statuses=["APPROVED"])
+    w = writes(tools)
+    assert len(w) == 2
+    ids = ("action_id", "request_id", "idempotency_key")
+    assert all(w[0][1][k] != w[1][1][k] for k in ids)
+    assert {k: v for k, v in w[0][1].items() if k not in ids} == {k: v for k, v in w[1][1].items() if k not in ids}
+    assert rr["breaks"][0]["outcome"] in ("RESOLVED", "CLASSIFIED")

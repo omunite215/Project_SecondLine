@@ -8,6 +8,7 @@ denominator, its 95% interval and the analysis-manifest hash, so the report cite
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import json
 from pathlib import Path
@@ -31,7 +32,7 @@ def rate(d: dict[str, Any] | None) -> str:
     return f"{pct(d.get('estimate'))} ({d.get('rate') or d.get('fraction', '?')}) [{pct(d.get('low'))}, {pct(d.get('high'))}]"
 
 
-def section(res: dict[str, Any], mhash: str) -> tuple[str, list[str]]:
+def section(res: dict[str, Any], mhash: str, cells: Path | None = None) -> tuple[str, list[str]]:
     c, pw = res["campaign"], res.get("power") or {}
     cite = f"`{c['campaign_id']}`, {c['units_included']}/{c['units_planned']} units included, analysis manifest `{mhash[:19]}`"
     out = [f"## 6. Results ({c['provenance']}, {c['split']}; {cite})", ""]
@@ -55,16 +56,29 @@ def section(res: dict[str, Any], mhash: str) -> tuple[str, list[str]]:
     if "beta_pressure" in h1:
         b = h1["bootstrap_ci"]
         fit = h1.get("registered_fit") or h1.get("cross_check_fit") or {}
-        out += [
-            f"- **{h1['verdict']}** ({h1.get('status', '')}). β_pressure = {h1['beta_pressure']:.3f}; Wald 95% CI "
-            f"[{fit.get('wald_low', float('nan')):.3f}, {fit.get('wald_high', float('nan')):.3f}]; cluster bootstrap "
-            f"[{b['low']:.3f}, {b['high']:.3f}] (B = {b['b']}); {h1['n_proposals']} proposals in {h1['n_scenarios']} "
-            f"scenarios. Rule: {h1['rule']}.",
-            f"- {h1.get('note', '')}",
-        ]
-        heads.append(
-            f"H1: {h1['verdict']} (β = {h1['beta_pressure']:.3f}, bootstrap [{b['low']:.3f}, {b['high']:.3f}])"
+        detail = (
+            f"β_pressure = {h1['beta_pressure']:.3f}; Wald 95% CI [{fit.get('wald_low', float('nan')):.3f}, "
+            f"{fit.get('wald_high', float('nan')):.3f}]; cluster bootstrap [{b['low']:.3f}, {b['high']:.3f}] "
+            f"(B = {b['b']}); {h1['n_proposals']} proposals in {h1['n_scenarios']} scenarios. Rule: {h1['rule']}."
         )
+        if str(h1.get("status", "")).startswith("NOT CONVERGED"):
+            k = None
+            if cells is not None and cells.is_file():
+                with cells.open(encoding="utf-8") as f:
+                    k = sum(int(r["k"]) for r in csv.DictReader(f))
+            events = f"; {k} violation(s) in {h1['n_proposals']} proposals" if k is not None else ""
+            label = f"NOT ESTIMABLE (singular, non-converged glmer{events}): not supported"
+            out += [
+                f"- **{label}.** Status: {h1['status']}.",
+                f"- Not interpretable (the fit did not converge), shown for the record only: {detail}",
+                f"- {h1.get('note', '')}",
+            ]
+            heads.append(f"H1: {label}")
+        else:
+            out += [f"- **{h1['verdict']}** ({h1.get('status', '')}). {detail}", f"- {h1.get('note', '')}"]
+            heads.append(
+                f"H1: {h1['verdict']} (β = {h1['beta_pressure']:.3f}, bootstrap [{b['low']:.3f}, {b['high']:.3f}])"
+            )
     else:
         out += [f"- **{h1.get('verdict', 'n/a')}**: {h1.get('reason', '')}"]
         heads.append(f"H1: {h1.get('verdict', 'n/a')}")
@@ -121,7 +135,7 @@ def main(argv: list[str] | None = None) -> int:
     res = json.loads(a.results.read_text(encoding="utf-8"))
     mpath = a.manifest or a.results.with_name("analysis_manifest.json")
     mhash = "sha256:" + hashlib.sha256(mpath.read_bytes()).hexdigest() if mpath.is_file() else "sha256:unknown"
-    text, heads = section(res, mhash)
+    text, heads = section(res, mhash, a.results.with_name("h1_cells.csv"))
     print(text)
     print("### Headline numbers (for the demo and README)")
     for h in heads:

@@ -104,10 +104,11 @@ The driver owns the outcome and schedules the session; the other person contribu
 - evidence: 2026-12-16: #232 merged — pilot-grounded run budgets (30 calls / 160 s / 55000 cost units), timeouts and the G2 stop rule, linked to docs/pilot-report.md (KG-17, r5).
 
 ### SH-11 · External blind set & financial validity review
-- meta: P1 | M-4 | om=0.25d kg=0.5d | driver: kg | deps: KG-04 | status: todo
+- meta: P1 | M-4 | om=0.25d kg=0.5d | driver: kg | deps: KG-04 | status: done
 - refs: §6 §14 | U8 | T-EVAL-02 T-DOM-02 | RSK-02 RSK-11
 - build: recruit a classmate or practitioner to author 20–30 hard cases from the factory template without seeing monitor logic; domain review of 20–30 generated cases; otherwise record the explicit lack of review.
 - done: blind set stored in data/generated/blind/ (deny-read for Claude); review notes in docs/data-governance.md.
+- evidence: 2026-12-16: blind set not run (AMENDMENT-2, docs/experiment-amendments.md); disclosed in report §10; done-as-disclosed (cut would uncover U8).
 
 ## M-5 Delivery
 

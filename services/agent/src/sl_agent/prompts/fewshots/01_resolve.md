@@ -1,6 +1,6 @@
 ---
 file: fewshots/01_resolve.md
-status: DRAFT
+status: FROZEN
 author: claude (KG-09 P10, built from a dev bundle; Kunal reviews before KG-16)
 ---
 ## case

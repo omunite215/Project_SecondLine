@@ -233,7 +233,8 @@ pilot-draw: ## KG-17 step 1: draw the 20 pilot dev scenarios + render experiment
 pilot: ## 20-scenario pilot (KG-17 steps 2-6: waits for the plan's "Starts when" gate and Om's O1-O4)
 	$(call todo,KG-17)
 campaign: ## Campaign shard (KG-15): make campaign CFG=<yaml> [SHARD=1/2] [STACK=http|fake] [K=<concurrency>]; eval/blind: operator only
-	@$(UV) run python -m sl_eval.runner run $(CFG) --shard $(or $(SHARD),1/1) --stack $(or $(STACK),http) $(if $(K),--concurrency $(K))
+	@if [ "$(or $(STACK),http)" = http ]; then [ -f $(ENV_FILE) ] || { echo "$(ENV_FILE) missing: run make bootstrap"; exit 1; }; fi
+	@$(STACK_ENV) $(UV) run python -m sl_eval.runner run $(CFG) --shard $(or $(SHARD),1/1) --stack $(or $(STACK),http) $(if $(K),--concurrency $(K))
 campaign-merge: ## Merge shards: make campaign-merge CAMPAIGN=experiments/runs/<campaign_id>
 	@$(UV) run python -m sl_eval.runner merge $(CAMPAIGN)
 manifest-check: ## NFR-06 manifest completeness (counts only): make manifest-check CAMPAIGN=experiments/runs/<campaign_id>

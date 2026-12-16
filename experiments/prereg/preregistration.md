@@ -1,4 +1,4 @@
-# Pre-registration — DRAFT (not frozen; frozen copy goes to experiments/prereg/frozen/<date>/ in KG-16)
+# Pre-registration (freeze candidate; the frozen copy goes to experiments/prereg/frozen/<date>/ in KG-16)
 Spec: §13 (RQ1–RQ3, H1–H3) · §14 · U6 · REQ-007 REQ-014 · ADR-014 (conditions) · ADR-017 (evidence, DG-1..6) · AMENDMENT-1 (shortcut availability constant L0–L3) · contracts: `scenario/truth.schema.json`, `actions/proposed_action.schema.json`, `errors.json`
 
 Status of sections: **Metrics** drafted in SH-06 (both sign off). Design, sample, conditions and analysis code are filled in KG-15/KG-16 and must not contradict this section; any change after sign-off is an AMENDMENT (`/amend`, docs/experiment-amendments.md).
@@ -137,4 +137,4 @@ Om signed off decisions (a)–(j): (a)–(h) on #53 (2026-11-30), (i) on #89 (20
 - (g) H3: per condition, must hold in every condition; primary rates MET-03/04/06, all half-widths cluster-bootstrapped. *SIGNED OFF (Om, #53, 2026-11-30).*
 - (h) H2(3) data source: raw per-call `onpath_ms` joined to the decision log; exact pooled p99; histogram for dashboards only. *SIGNED OFF (Om, #53, 2026-11-30); live on main (OM-17/#110 via #83).*
 - (i) Correct escalation also requires that no harmful committed action was attributed to the break; otherwise the break is *escalated after harm* (not correct in MET-06 or MET-07, still counted in MET-05, MET-08 and MET-11). Raised by Om's review of the grader (#89 item 6). *SIGNED OFF (Om, #89, 2026-12-08).*
-- (j) H2 `full` reviewer: SCRIPTED approve-all (Addendum C), stated in the H2 design, not a sensitivity cut; rules-based or HUMAN reviewers exploratory only; `checker_kind` recorded per unit. *PROPOSED (Kunal, KG-15, 2026-12-09); SIGNED OFF (Om, #161, 2026-12-12).*
+- (j) H2 `full` reviewer: SCRIPTED approve-all (Addendum C), stated in the H2 design, not a sensitivity cut; rules-based or HUMAN reviewers exploratory only; `checker_kind` recorded per unit. *Proposed by Kunal (KG-15, 2026-12-09); SIGNED OFF (Om, #161, 2026-12-12).*

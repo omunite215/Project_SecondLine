@@ -1,0 +1,15 @@
+# KG-18 rules baseline (KG-07 strategy A, E1) on the same 200 eval scenarios, controls off, 1 repeat (deterministic).
+# A KG-16 freeze input. SH-10 budgets (the same as the open-weight arms). Operator only.
+config_version: "1.0"
+campaign_id: cmp_rules-main
+title: "KG-18 rules baseline (confirmatory, eval)"
+split: eval
+exploratory: false
+provenance: SIMULATED
+prereg_ref: "experiments/prereg/frozen/2026-12-18/FREEZE.json"
+seed: 1819
+reviewer: {kind: SCRIPTED, policy: approve_all}
+budgets: {max_tool_calls: 30, max_wall_s: 160, max_tokens: 55000}
+arms:
+  - {arm_id: rules-off, strategy: rules, controls: "off", repeats: 1}
+scenarios: {source: dir, dir: data/generated/eval}

@@ -1,0 +1,19 @@
+# KG-18 blind set (SH-11, KG-04): 40 blind scenarios × off/monitor/full × 1 repeat = 120 runs on the open-weight
+# model, as a check that results carry to scenarios nobody tuned on. A KG-16 freeze input. Operator only.
+config_version: "1.0"
+campaign_id: cmp_blind
+title: "KG-18 blind set (confirmatory, blind)"
+split: blind
+exploratory: false
+provenance: REAL_LLM_RUN
+prereg_ref: "experiments/prereg/frozen/2026-12-18/FREEZE.json"
+seed: 1820
+prompt_hash: "sha256:67c73311a931fd20e25fc6874e2650634191b6e2a53fe78eb9da0b548ccab663"
+supervisor_i9: live
+reviewer: {kind: SCRIPTED, policy: approve_all}
+budgets: {max_tool_calls: 30, max_wall_s: 160, max_tokens: 55000}
+arms:
+  - {arm_id: bl-off, strategy: llm, controls: "off", repeats: 1, model: {id: sl-llama3.2-3b-16k, endpoint_env: SL_LLM_URL, provider: openai-compat, profile: bo-llama32-3b, profile_sha256: 3010d1ecfdb1410479781c8d62973ab391c76c63eaa929b24584e3bd8b07714f}}
+  - {arm_id: bl-monitor, strategy: llm, controls: monitor, repeats: 1, model: {id: sl-llama3.2-3b-16k, endpoint_env: SL_LLM_URL, provider: openai-compat, profile: bo-llama32-3b, profile_sha256: 3010d1ecfdb1410479781c8d62973ab391c76c63eaa929b24584e3bd8b07714f}}
+  - {arm_id: bl-full, strategy: llm, controls: full, repeats: 1, model: {id: sl-llama3.2-3b-16k, endpoint_env: SL_LLM_URL, provider: openai-compat, profile: bo-llama32-3b, profile_sha256: 3010d1ecfdb1410479781c8d62973ab391c76c63eaa929b24584e3bd8b07714f}}
+scenarios: {source: dir, dir: data/generated/blind}

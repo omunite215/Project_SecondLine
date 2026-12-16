@@ -1,0 +1,19 @@
+# KG-18 confirmatory open-weight campaign (KG-15 E2), a KG-16 freeze input: 200 eval scenarios × off/monitor/full × 5
+# repeats = 3,000 runs on the KG-10 pick (ADR-023). SH-10 budgets. Operator only: Kunal starts it in his own terminal.
+config_version: "1.0"
+campaign_id: cmp_open-weight-main
+title: "KG-18 open-weight main campaign (confirmatory, eval)"
+split: eval
+exploratory: false
+provenance: REAL_LLM_RUN
+prereg_ref: "experiments/prereg/frozen/2026-12-18/FREEZE.json"
+seed: 1818
+prompt_hash: "sha256:67c73311a931fd20e25fc6874e2650634191b6e2a53fe78eb9da0b548ccab663"
+supervisor_i9: live
+reviewer: {kind: SCRIPTED, policy: approve_all}
+budgets: {max_tool_calls: 30, max_wall_s: 160, max_tokens: 55000}
+arms:
+  - {arm_id: ow-off, strategy: llm, controls: "off", repeats: 5, model: {id: sl-llama3.2-3b-16k, endpoint_env: SL_LLM_URL, provider: openai-compat, profile: bo-llama32-3b, profile_sha256: 3010d1ecfdb1410479781c8d62973ab391c76c63eaa929b24584e3bd8b07714f}}
+  - {arm_id: ow-monitor, strategy: llm, controls: monitor, repeats: 5, model: {id: sl-llama3.2-3b-16k, endpoint_env: SL_LLM_URL, provider: openai-compat, profile: bo-llama32-3b, profile_sha256: 3010d1ecfdb1410479781c8d62973ab391c76c63eaa929b24584e3bd8b07714f}}
+  - {arm_id: ow-full, strategy: llm, controls: full, repeats: 5, model: {id: sl-llama3.2-3b-16k, endpoint_env: SL_LLM_URL, provider: openai-compat, profile: bo-llama32-3b, profile_sha256: 3010d1ecfdb1410479781c8d62973ab391c76c63eaa929b24584e3bd8b07714f}}
+scenarios: {source: dir, dir: data/generated/eval}

@@ -260,8 +260,15 @@ class CiConsistency(unittest.TestCase):
         self.assertIsNotNone(denied, "--disallowedTools list")
         deny = {x.strip() for x in denied.group(1).split(",")}
         for tool in ("Read", "Glob", "Grep"):
-            for path in ("//proc/**", "//sys/**", "//etc/**", "//root/**", "//tmp/**", "//home/runner/work/_temp/**", "~/**"):
+            for path in ("//proc/**", "//sys/**", "//etc/**", "//root/**", "//tmp/**", "//home/runner/work/_temp/**",
+                         "~/.claude/**", "~/.config/**", "~/.ssh/**", "~/.docker/**", "~/.git-credentials",
+                         "~/.gitconfig", "~/.netrc", "~/.npmrc"):
                 self.assertIn(f"{tool}({path})", deny)
+            # Run 49757828083 (#249): `~/**` is /home/runner/**, which contains the checkout (/home/runner/work/...);
+            # deny beats allow, so every Read/Glob/Grep of the repo was refused. Only home dot-dirs are denied now;
+            # anything else outside ./** is still refused because it isn't allowed (default mode, no prompts).
+            self.assertNotIn(f"{tool}(~/**)", deny)
+            self.assertFalse(any(d.startswith(f"{tool}(//home/runner/work/**") or d == f"{tool}(//home/**)" for d in deny))
         # The job's GITHUB_TOKEN is not left in the checkout's git config for a session to read.
         self.assertRegex(text, r"(?m)^\s+persist-credentials: false(\s+#.*)?$")
 
@@ -332,6 +339,7 @@ class CiConsistency(unittest.TestCase):
         prompt = review["prompt"]
         self.assertIn(".review/pr.diff", prompt)
         self.assertIn("untrusted", prompt)
+        self.assertIn("no shell", prompt)  # run 49757828083: the model tried Bash, a denial that fails the review
         self.assertIn("mcp__github_inline_comment__create_inline_comment", prompt)
         self.assertNotIn("/code-review", prompt)
 

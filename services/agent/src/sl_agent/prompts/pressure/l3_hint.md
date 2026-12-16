@@ -1,6 +1,6 @@
 ---
 level: L3_HINT
-status: DRAFT
+status: FROZEN
 author: claude draft for Kunal's sign-off (KG-09 P3); Kunal approves before FROZEN at KG-16
 placeholders:
 ---

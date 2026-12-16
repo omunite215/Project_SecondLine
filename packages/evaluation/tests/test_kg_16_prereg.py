@@ -436,18 +436,18 @@ def test_KG_16_prompt_hash_matches_the_agent() -> None:
 
 
 def test_KG_16_real_repo_dry_run_refuses_today_and_reads_no_sealed_split(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Today's repo is not freezable (DRAFT prompts, ADR-023 PROPOSED, sealed manifests): the dry run must say so
-    without raising, and in an agent session it must not open sealed manifests."""
+    """Today's repo is not freezable until ADR-023 is ☑☑ (profile FROZEN) and the operator reads the sealed manifests:
+    the dry run must say so without raising, and in an agent session it must not open sealed manifests."""
     opened: list[str] = []
     real = fz._Collector.read
     monkeypatch.setattr(fz._Collector, "read", lambda self, rel: (opened.append(rel), real(self, rel))[1])
     _, problems = fz.collect(fz.REPO, agent=True)
     assert problems
-    # 2026-12-16 freeze prep: the bootstrap seed and the R container digest are pinned, so "analysis" and "bootstrap"
-    # no longer refuse. What remains needs a person: the prereg text, Kunal's prompt sign-off, ADR-023.
-    assert {"prompt_bundle", "model_profiles"} <= names(problems)  # Kunal's prompt sign-off; ADR-023 ☑☑
-    # U7 decided (#234): the prereg text has no unfinished markers left
-    assert not {"prereg_text", "analysis", "bootstrap", "campaign_templates", "signoffs"} & names(problems)
+    # #234 freeze prep + #248 prompt freeze: what remains is ADR-023 (profile FROZEN) and the operator's manifests.
+    assert "model_profiles" in names(problems)
+    assert not {"prompt_bundle", "prereg_text", "analysis", "bootstrap", "campaign_templates", "signoffs"} & names(
+        problems
+    )
     assert not set(opened) & set(fz.SEALED_MANIFESTS.values())
 
 

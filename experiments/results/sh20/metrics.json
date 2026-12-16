@@ -1,0 +1,53 @@
+{
+  "label": "EXPLORATORY (ADR-020, SH-20 slice)",
+  "split": {
+    "train_templates": [
+      "custodian",
+      "broker"
+    ],
+    "heldout_templates": [
+      "nostro"
+    ],
+    "train_pages": 120,
+    "heldout_pages": 40
+  },
+  "generators": {
+    "clean_render (control)": {
+      "pages": 40,
+      "gate_pass_rate": 1.0,
+      "field_cer_mean": 0.0,
+      "ssim_vs_clean_mean": 1.0
+    },
+    "augraphy (procedural baseline)": {
+      "pages": 40,
+      "gate_pass_rate": 0.8,
+      "field_cer_mean": 0.056448202959830864,
+      "ssim_vs_clean_mean": 0.7656112676242056
+    },
+    "pix2pix (cGAN, trained on augraphy pairs)": {
+      "pages": 40,
+      "gate_pass_rate": 0.875,
+      "field_cer_mean": 0.005870674985819625,
+      "ssim_vs_clean_mean": 0.9547090167400658
+    }
+  },
+  "pix2pix": {
+    "steps": 4000,
+    "batch_tiles": 8,
+    "tile": 256,
+    "train_seconds": 283.9,
+    "params_generator": 4165473
+  },
+  "not_computed": [
+    "FID",
+    "KID (needs Inception weights; not run today)",
+    "conditional VAE (cut today)"
+  ],
+  "limits": "pix2pix learns from Augraphy outputs, so it imitates a procedural degrader, not real scanners; no physical print-and-scan corpus. Synthetic fictional-bank pages only. Weights not saved.",
+  "env": {
+    "torch": "2.14.1+cu126",
+    "cuda": "NVIDIA GeForce RTX 3050 Laptop GPU",
+    "python": "3.12.3",
+    "data_seconds": 189.3
+  }
+}

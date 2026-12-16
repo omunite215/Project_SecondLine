@@ -1,0 +1,27 @@
+# SH-20 image track (ADR-020, EXPLORATORY): render → degrade → fail-closed OCR gate, plus a small pix2pix generator.
+# Deliberately NOT a workspace member: torch (~2.5 GB) must never enter CI or the agent's environment.
+[project]
+name = "sl-image"
+version = "0.0.0"
+description = "Generated scanned evidence: renderer, Augraphy baseline, pix2pix generator, fail-closed OCR gate"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pillow==13.0.0",
+    "numpy==2.5.5",
+    "scikit-image==0.26.0",
+    "augraphy==8.2.6",
+    "rapidocr-onnxruntime==1.4.4",
+]
+
+[project.optional-dependencies]
+train = ["torch==2.14.1"]   # install from the cu126 index: see packages/image-track/README.md
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling>=1.33.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sl_image"]

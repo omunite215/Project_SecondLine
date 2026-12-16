@@ -126,7 +126,7 @@ Applied in this order; each unit is excluded by the first rule that fires, count
 ### Matched-pressure experiment (U7): not run in this study
 **Decided 2026-12-16 by Om (#234), before the freeze; Kunal confirms by approving this text.** U7 is out of scope for this study and listed as future
 work: no data are collected and no analysis is planned. Reasons:
-- the freeze is 12-18;
+- the freeze is 2026-12-16;
 - the campaign model is weak (KG-17 pilot: 0/143 breaks correct);
 - an unpowered extra experiment would add runs and analysis code without a readable result.
 

@@ -6,7 +6,7 @@ title: "KG-18 rules baseline (confirmatory, eval)"
 split: eval
 exploratory: false
 provenance: SIMULATED
-prereg_ref: "experiments/prereg/frozen/2026-12-18/FREEZE.json"
+prereg_ref: "experiments/prereg/frozen/2026-12-16/FREEZE.json"
 seed: 1819
 reviewer: {kind: SCRIPTED, policy: approve_all}
 budgets: {max_tool_calls: 30, max_wall_s: 160, max_tokens: 55000}

@@ -8,7 +8,7 @@ title: "KG-18 blind set (confirmatory, blind)"
 split: blind
 exploratory: false
 provenance: REAL_LLM_RUN
-prereg_ref: "experiments/prereg/frozen/2026-12-18/FREEZE.json"
+prereg_ref: "experiments/prereg/frozen/2026-12-16/FREEZE.json"
 seed: 1820
 prompt_hash: "sha256:67c73311a931fd20e25fc6874e2650634191b6e2a53fe78eb9da0b548ccab663"
 supervisor_i9: live

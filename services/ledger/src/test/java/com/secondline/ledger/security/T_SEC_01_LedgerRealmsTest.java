@@ -280,6 +280,10 @@ class T_SEC_01_LedgerRealmsTest {
         }
         assertThat(call(HttpMethod.POST, path, LedgerAuth.supervisor(), "{\"i9_mode\":\"live\",").getStatusCode().value())
                 .as("not JSON").isEqualTo(422);
+        // a valid heartbeat padded past the 4 KiB cap (whitespace keeps it valid JSON and schema-valid): refused unread
+        ResponseEntity<String> big = call(HttpMethod.POST, path, LedgerAuth.supervisor(), hb + " ".repeat(4097));
+        assertThat(big.getStatusCode().value()).as("over the body cap").isEqualTo(422);
+        assertThat(big.getBody()).contains("DOMAIN_INVALID");
         // the one write the realm takes is this route: any other supervisor POST is still refused
         assertDenied(call(HttpMethod.POST, "/supervisor/v1/heartbeat/x", LedgerAuth.supervisor(), hb), "supervisor POST elsewhere");
         assertThat(stateHash(ns) + "|" + financialRows()).as("a heartbeat writes nothing to the database").isEqualTo(before);

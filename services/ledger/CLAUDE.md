@@ -73,7 +73,7 @@ com.secondline.ledger
                  TransactionLinesController (OM-34, ADR-024, I9): GET /supervisor/v1/ns/{ns}/runs/{run}/transactions/{tx}/lines =
                  every line of the EXECUTED action whose receipt names tx, grouped by (ns, run_id, action_id) (V017); 403 unresolved,
                  422 malformed; opaque entry refs only · OM-35 (ADR-024 Addendum A): SupervisorHeartbeatController POST
-                 /supervisor/v1/heartbeat (runs/supervisor_heartbeat, 204 / 422; nothing stored but memory) → SupervisorI9Reading
+                 /supervisor/v1/heartbeat (runs/supervisor_heartbeat, body read bounded at 4 KiB, 204 / 422; nothing stored but memory) → SupervisorI9Reading
                  (port SupervisorI9; live = last beat says live and ≤ ledger.supervisor.stale-after-ms, 15 s; clock-injected).
                  ActionExecutor: monitor/full commit with I9 not live → agent_runs.i9_unobserved (flag, not refuse);
                  RunEndCheck flags it too and publishes run_status.supervisor_i9 live | not_evaluated (absent for off) [built]

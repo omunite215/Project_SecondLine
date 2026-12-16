@@ -1,7 +1,7 @@
 # services/ledger — financial authority (owner: Om)
 Spring Boot · Java 21 · PostgreSQL 17 via Flyway · Testcontainers. The ONLY component that mutates financial state (ADR-002).
 
-## Layout (keep updated — part of DoD). Built = OM-03 + OM-04 + OM-07 + OM-08 + OM-09 + OM-11 + OM-13 + OM-14 + OM-17 + OM-20 + OM-30 + OM-32 + OM-34 (+ OM-12 runs/); the rest is planned.
+## Layout (keep updated — part of DoD). Built = OM-03 + OM-04 + OM-07 + OM-08 + OM-09 + OM-11 + OM-13 + OM-14 + OM-17 + OM-20 + OM-30 + OM-32 + OM-34 + OM-35 ledger side (+ OM-12 runs/); the rest is planned.
 ```text
 com.secondline.ledger
   LedgerException  typed failure (contracts ErrorCode; grader-only codes refused); nothing was written
@@ -72,7 +72,11 @@ com.secondline.ledger
                  runs/RunEndCheck + RunEndController POST /admin/v1/ns/{ns}/runs/{run}:end-check (review #126) ·
                  TransactionLinesController (OM-34, ADR-024, I9): GET /supervisor/v1/ns/{ns}/runs/{run}/transactions/{tx}/lines =
                  every line of the EXECUTED action whose receipt names tx, grouped by (ns, run_id, action_id) (V017); 403 unresolved,
-                 422 malformed; opaque entry refs only [built]
+                 422 malformed; opaque entry refs only · OM-35 (ADR-024 Addendum A): SupervisorHeartbeatController POST
+                 /supervisor/v1/heartbeat (runs/supervisor_heartbeat, 204 / 422; nothing stored but memory) → SupervisorI9Reading
+                 (port SupervisorI9; live = last beat says live and ≤ ledger.supervisor.stale-after-ms, 15 s; clock-injected).
+                 ActionExecutor: monitor/full commit with I9 not live → agent_runs.i9_unobserved (flag, not refuse);
+                 RunEndCheck flags it too and publishes run_status.supervisor_i9 live | not_evaluated (absent for off) [built]
   review/        OM-20 (ADR-022 PROPOSED): ReviewUsers (infra/review/users.json, synthetic) · ReviewTokens (ephemeral EdDSA,
                  typ sl-review+jwt, 1 h) · ReviewController (login with LEDGER_REVIEW_LOGIN_SECRET; keyset pages of runs /
                  receipts / decisions / breaks / approvals; checker-only decision with checker_id = reviewer) · ReviewEvents
@@ -82,7 +86,7 @@ com.secondline.ledger
                  GatewayTrust = PUBLIC half of the gateway's service key, typ sl-svc+jwt, iss/sub/aud, 30 s skew,
                  ≤ 5 min life, ns claim == path ns) · /admin/** OperatorCredential (LEDGER_OPERATOR_TOKEN, ≥ 32,
                  constant time) + gateway JWT on POST /admin/v1/runs for its own ns · health open · /review/**
-                 reviewer tokens (ReviewRealmFilter, OM-20) · /supervisor/** GET only, supervisor service JWT (SupervisorTokenVerifier:
+                 reviewer tokens (ReviewRealmFilter, OM-20) · /supervisor/** GET only + POST /supervisor/v1/heartbeat (OM-35), supervisor service JWT (SupervisorTokenVerifier:
                  aud ledger-supervisor, no ns claim; SupervisorTrust = PUBLIC key at LEDGER_SUPERVISOR_JWK_PATH, unset = admits
                  nobody, bad key = no start; OM-34, ADR-024) · the rest closed. Unset key/token = no start (not in profile migrate)        [built]
 resources/db/migration/   V###__*.sql (.claude/rules/migrations.md)
@@ -93,13 +97,13 @@ resources/db/migration/   V###__*.sql (.claude/rules/migrations.md)
   transitions forward-only, write-once namespaces.scenario_id · V009 idempotency_records (append-only) · V010 approval_requests / _decisions / _consumptions
   (immutable; checker ≠ maker trigger), receipts.decision + unique EXECUTED receipt per action_id · V011 partial
   index on pending outbox rows (OM-13) · V012 DENY receipts + receipt_checkpoints (FK to the exact receipt; immutable) · V015 agent_runs.supervisor_gap (one-way, OM-30) · V016 agent_runs.supervisor_refusals (count up only) · V017 journal_headers / securities_entries run_id + action_id, stamped by
-  stamp_version() from transaction-local ledger.run_id / ledger.action_id (ActionExecutor sets them before the handler; OM-34) · V018 policy_decisions.seq (OM-32; legacy rows backfilled by (recorded_at, at, decision_id); UNIQUE (ns, run_id, seq))
+  stamp_version() from transaction-local ledger.run_id / ledger.action_id (ActionExecutor sets them before the handler; OM-34) · V018 policy_decisions.seq (OM-32; legacy rows backfilled by (recorded_at, at, decision_id); UNIQUE (ns, run_id, seq)) · V019 agent_runs.i9_unobserved (one-way, OM-35)
 ```
 ## DB roles (ADR-019)
 `ledger_migrator` owns schema `ledger`; Flyway runs only in the one-shot `ledger-migrate` compose service
 (profile `migrate`). The running ledger is `ledger_svc` (role `ledger_app`): SELECT/INSERT everywhere,
 UPDATE only on `breaks(status, state_version)`, `positions`, `namespaces(snapshot_id, status, loaded_at,
-state_version)` and `agent_runs(status, halt_*, halted_at, history_incomplete, supervisor_gap, supervisor_refusals)` (both guarded by trigger), never DELETE/CREATE. Retiring a namespace keeps its rows (ADR-019 Addendum A). Tests use
+state_version)` and `agent_runs(status, halt_*, halted_at, history_incomplete, supervisor_gap, supervisor_refusals, i9_unobserved)` (both guarded by trigger), never DELETE/CREATE. Retiring a namespace keeps its rows (ADR-019 Addendum A). Tests use
 `LedgerDb` (one Testcontainers Postgres initialised with the shipped `infra/db/init`), `Services` (real
 services + standalone MockMvc for the read/admin routes) and `Bundles` (the contracts WorldBundle example). Booted contexts also need `LedgerAuth.register(r)` (OM-07 test
 credentials; `LedgerAuth.service(ns)` / `operator()` for requests).

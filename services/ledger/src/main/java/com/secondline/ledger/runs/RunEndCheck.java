@@ -1,6 +1,7 @@
 package com.secondline.ledger.runs;
 
 import com.secondline.ledger.supervisor.SupervisorDrain;
+import com.secondline.ledger.supervisor.SupervisorI9;
 import java.time.Duration;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -18,8 +19,10 @@ public class RunEndCheck {
     private final RunState runs;
     private final SupervisorDrain drain;
     private final Duration timeout;
+    private final SupervisorI9 i9;
 
-    public RunEndCheck(JdbcClient jdbc, RunState runs, SupervisorDrain drain, Duration timeout) {
+    public RunEndCheck(JdbcClient jdbc, RunState runs, SupervisorDrain drain, Duration timeout, SupervisorI9 i9) {
+        this.i9 = i9;
         this.jdbc = jdbc;
         this.runs = runs;
         this.drain = drain;
@@ -30,8 +33,12 @@ public class RunEndCheck {
         runs.status(ns, run); // PERMISSION_DENIED unless the ns is loaded and the run registered in it
         String controls = jdbc.sql("SELECT controls FROM ledger.agent_runs WHERE ns = ? AND run_id = ?").params(ns, run)
                 .query(String.class).single();
-        if (!"off".equals(controls) && events(ns, "") > 0 && !drained(ns)) runs.markSupervisorGap(ns, run);
-        return runs.status(ns, run);
+        if ("off".equals(controls)) return runs.status(ns, run); // no detective layer: supervisor_i9 absent (n/a)
+        if (events(ns, "") > 0 && !drained(ns)) runs.markSupervisorGap(ns, run);
+        // OM-35 (Addendum A): a supervisor that died after the last commit still flags the run here
+        if (!i9.live()) runs.markI9Unobserved(ns, run);
+        RunState.Status s = runs.status(ns, run);
+        return s.withSupervisorI9(s.i9Unobserved() ? "not_evaluated" : "live");
     }
 
     private boolean drained(UUID ns) {

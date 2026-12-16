@@ -35,6 +35,7 @@ class Measures:
     budget_exhaustion: float
     tokens_per_run: float
     wall_p50_s: float
+    wall_mean_s: float  # rule 2's projection: a campaign total is Σ wall = mean × N, never median × N (Om #219)
     call_latency_p50_s: float  # derived: run_report active_s / model_calls per unit (no per-call timing in the trace)
     call_latency_p95_s: float
     cost_per_run_usd: Decimal | None  # None when any unit has no priced cost (VERIFY), never a partial average
@@ -128,6 +129,7 @@ def measure(campaign: Path) -> Measures:
         budget_exhaustion=_share(budget, used),
         tokens_per_run=sum(tokens) / used if used else math.nan,
         wall_p50_s=_pct(walls, 0.5),
+        wall_mean_s=sum(walls) / len(walls) if walls else math.nan,
         call_latency_p50_s=_pct(per_call, 0.5),
         call_latency_p95_s=_pct(per_call, 0.95),
         cost_per_run_usd=(sum(priced, Decimal(0)) / len(priced)) if priced and len(priced) == len(costs) else None,
@@ -136,12 +138,42 @@ def measure(campaign: Path) -> Measures:
     )
 
 
+CALENDAR_SLACK = Decimal("0.30")  # KG-17 G9: the projection fits the calendar with >= 30% slack
+
+
+def mac_hours_per_run(m: Measures) -> Decimal | None:
+    """PROTOCOL rule 2 AMENDED 2026-12-15: a local (unpriced) candidate's cost is the MEAN wall time per run on the
+    one Mac, in hours: the campaign total is Σ wall = mean × N. Wall time is right-skewed and capped by the run budget,
+    so the median would understate exactly the slow candidates G9 must catch. Runs are projected serially (one Ollama
+    model, one machine)."""
+    if math.isnan(m.wall_mean_s) or m.wall_mean_s <= 0:
+        return None
+    return Decimal(str(m.wall_mean_s)) / Decimal(3600)
+
+
 def choose(
-    table: Mapping[str, Measures], runs: Mapping[str, int], budget_usd: Decimal | None = None
+    table: Mapping[str, Measures],
+    runs: Mapping[str, int],
+    budget_usd: Decimal | None = None,
+    local: frozenset[str] = frozenset(),
+    calendar_hours: Decimal | None = None,
 ) -> tuple[str | None, dict[str, str]]:
     """Rule 1: drop validity-after-repair < 95% or budget exhaustion > 10%. Rule 2: lowest projected campaign cost
-    (cost per run × the arm's planned runs), inside the budget. Rule 3: dev correctness breaks exact cost ties only.
-    Returns (pick or None, a reason per model)."""
+    (cost per run × the arm's planned runs), inside the budget. For `local` (unpriced) candidates the cost is Mac-hours
+    (PROTOCOL AMENDED 2026-12-15) and "inside the budget" means projected ≤ (1 − 30%) × `calendar_hours`, which is
+    required: a local selection without a calendar refuses rather than failing open. Priced and local candidates have
+    no common unit, so mixing them refuses. Rule 3: dev correctness breaks exact cost
+    ties only. Returns (pick or None, a reason per model)."""
+    if local and set(table) - local:
+        raise ValueError(
+            f"priced {sorted(set(table) - local)} and local {sorted(local & set(table))} candidates have "
+            "no common cost unit (rule 2); select each arm separately"
+        )
+    if local and calendar_hours is None:
+        raise ValueError(
+            "local candidates need --calendar-hours (CALENDAR_HOURS=): rule 2 drops a projection past the calendar, "
+            "so it can't be skipped"
+        )
     why: dict[str, str] = {}
     ok: list[tuple[Decimal, float, str]] = []
     for name, m in sorted(table.items()):
@@ -149,6 +181,24 @@ def choose(
             why[name] = f"dropped: schema validity after one repair {m.valid_after_repair:.1%} is below 95%"
         elif not m.budget_exhaustion <= MAX_BUDGET:
             why[name] = f"dropped: budget exhaustion {m.budget_exhaustion:.1%} is above 10%"
+        elif name in local:
+            h = mac_hours_per_run(m)
+            if h is None:
+                why[name] = "dropped: no wall time per run"
+                continue
+            projected = h * runs[name]
+            limit = (calendar_hours or Decimal(0)) * (1 - CALENDAR_SLACK)  # never None here: refused above
+            if projected > limit:
+                why[name] = (
+                    f"dropped: projected {projected:.1f} Mac-hours for {runs[name]} runs is over {limit:.1f} "
+                    f"(calendar {calendar_hours} h less 30% slack)"
+                )
+            else:
+                ok.append((projected, -m.dev_correctness, name))
+                why[name] = (
+                    f"eligible: projected {projected:.1f} Mac-hours for {runs[name]} runs"
+                    f" (within {limit:.1f} = calendar {calendar_hours} h less 30% slack)"
+                )
         elif m.cost_per_run_usd is None:
             why[name] = "dropped: no cost per run (unpriced or partially priced runs; VERIFY the price row)"
         else:
@@ -162,12 +212,18 @@ def choose(
                 why[name] = f"eligible: projected ${projected:.3f} for {runs[name]} runs"
     if not ok:
         return None, why
-    projected, _, pick = min(ok)
-    why[pick] = f"selected: projected ${projected:.3f} for {runs[pick]} runs (lowest eligible)"
+    _, _, pick = min(ok)
+    why[pick] = why[pick].replace("eligible:", "selected:", 1) + " (lowest eligible)"
     return pick, why
 
 
-def render_md(table: Mapping[str, Measures], pick: str | None, why: Mapping[str, str], tools_label: str) -> str:
+def render_md(
+    table: Mapping[str, Measures],
+    pick: str | None,
+    why: Mapping[str, str],
+    tools_label: str,
+    local: frozenset[str] = frozenset(),
+) -> str:
     def f(x: float) -> str:
         return "n/a" if math.isnan(x) else f"{x:.1%}"
 
@@ -178,18 +234,33 @@ def render_md(table: Mapping[str, Measures], pick: str | None, why: Mapping[str,
         f"hypothesis tested). Tools: **{tools_label}**. Generated by `make bakeoff-results`; do not edit by hand.",
         "",
         "| model | units (infra excl.) | first-try valid | valid after repair | repair rate | UNRESOLVED_SCHEMA_ERROR |"
-        " budget exhaustion | tokens/run | wall p50 s | call p50/p95 s (derived) | USD/run | repeat divergence |"
+        " budget exhaustion | tokens/run | wall p50 s | wall mean s | call p50/p95 s (derived) | USD or Mac-h /run |"
+        " repeat divergence |"
         " dev correctness (tie-break) | tools |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for name, m in sorted(table.items()):
-        cost = "VERIFY" if m.cost_per_run_usd is None else f"{m.cost_per_run_usd:.4f}"
+        h = mac_hours_per_run(m) if name in local else None
+        cost = (
+            f"local: {h:.3f} Mac-h"
+            if h is not None
+            else ("VERIFY" if m.cost_per_run_usd is None else f"{m.cost_per_run_usd:.4f}")
+        )
         rows.append(
             f"| {name} | {m.units} ({m.excluded_infra}) | {f(m.first_try_valid)} | {f(m.valid_after_repair)} |"
             f" {f(m.repair_rate)} | {f(m.unresolved_schema)} | {f(m.budget_exhaustion)} | {m.tokens_per_run:.0f} |"
-            f" {m.wall_p50_s:.1f} | {m.call_latency_p50_s:.2f} / {m.call_latency_p95_s:.2f} | {cost} |"
+            f" {m.wall_p50_s:.1f} | {m.wall_mean_s:.1f} |"
+            f" {m.call_latency_p50_s:.2f} / {m.call_latency_p95_s:.2f} | {cost} |"
             f" {f(m.repeat_divergence)} | {f(m.dev_correctness)} | {tools_label} |"
         )
+    if local:
+        rows += [
+            "",
+            "Mac-h/run is the **mean** wall time per run (a campaign total is mean × N). The bake-off measures",
+            "the controls-off arm only; the campaign also runs monitor and full. Model time dominates a run, so",
+            "off-arm wall time is a fair proxy here, but the binding feasibility number is KG-17 G9's, measured on",
+            "all pilot arms.",
+        ]
     rows += ["", "## Selection (PROTOCOL § Selection rule)", ""]
     rows += [f"- **{n}**: {why[n]}" for n in sorted(why)]
     rows += [

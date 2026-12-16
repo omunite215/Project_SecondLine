@@ -293,6 +293,7 @@ def M(valid: float, budget: float, cost: str | None, correct: float = 0.5) -> re
         budget_exhaustion=budget,
         tokens_per_run=1000.0,
         wall_p50_s=1.0,
+        wall_mean_s=1.0,
         call_latency_p50_s=0.5,
         call_latency_p95_s=0.9,
         cost_per_run_usd=None if cost is None else Decimal(cost),
@@ -328,6 +329,67 @@ def test_KG_10_selection_respects_the_budget_and_breaks_cost_ties_on_dev_correct
     assert pick == "b"  # equal projected cost: dev correctness breaks the tie, and only then
     pick, why = results.choose({"a": table["a"]}, runs={"a": 3000}, budget_usd=Decimal("1"))
     assert pick is None and "over the budget" in why["a"]
+
+
+def _wall(m: results.Measures, wall_s: float) -> results.Measures:
+    import dataclasses
+
+    return dataclasses.replace(m, wall_p50_s=wall_s, wall_mean_s=wall_s, cost_per_run_usd=None)
+
+
+def test_KG_10_S7_local_candidates_project_mac_hours() -> None:
+    """PROTOCOL rule 2 AMENDED 2026-12-15: unpriced local candidates aren't dropped for having no USD; they rank by
+    mean wall time per run × 3,000 (Mac-hours), and the calendar (less 30% slack, KG-17 G9) bounds them."""
+    table = {
+        "bo-slow": _wall(M(0.99, 0.0, None), 600.0),  # 10 min/run -> 500 Mac-h
+        "bo-fast": _wall(M(0.97, 0.05, None), 300.0),  # 5 min/run -> 250 Mac-h
+        "bo-invalid": _wall(M(0.90, 0.0, None), 60.0),
+    }
+    loc = frozenset(table)
+    pick, why = results.choose(table, runs={k: 3000 for k in table}, local=loc, calendar_hours=Decimal("1000"))
+    assert pick == "bo-fast" and "250.0 Mac-hours" in why["bo-fast"] and "below 95%" in why["bo-invalid"]
+    pick, why = results.choose(table, runs={k: 3000 for k in table}, local=loc, calendar_hours=Decimal("300"))
+    assert pick is None and "over 210.0" in why["bo-fast"]  # 300 h less 30% = 210 < 250
+    pick, _ = results.choose(table, runs={k: 3000 for k in table}, local=loc, calendar_hours=Decimal("400"))
+    assert pick == "bo-fast"  # 250 <= 280
+
+
+def test_KG_10_S7_priced_and_local_candidates_refuse_to_mix() -> None:
+    with pytest.raises(ValueError, match="no common cost unit"):
+        results.choose(
+            {"bo-a": _wall(M(0.99, 0.0, None), 300.0), "hosted": M(0.99, 0.0, "0.01")},
+            runs={"bo-a": 3000, "hosted": 3000},
+            local=frozenset({"bo-a"}),
+            calendar_hours=Decimal("1000"),
+        )
+
+
+def test_KG_10_S7_local_cost_renders_in_mac_hours() -> None:
+    m = _wall(M(0.99, 0.0, None), 360.0)
+    pick, why = results.choose(
+        {"bo-a": m}, runs={"bo-a": 3000}, local=frozenset({"bo-a"}), calendar_hours=Decimal("1000")
+    )
+    md = results.render_md({"bo-a": m}, pick, why, "LIVE", frozenset({"bo-a"}))
+    assert "local: 0.100 Mac-h" in md and "Pick: **bo-a**" in md
+    assert "**mean** wall time" in md and "controls-off arm only" in md  # Om #219: proxy disclosed, G9 binds
+
+
+def test_KG_10_S7_projection_uses_the_mean_not_the_median() -> None:
+    """Om #219 must-fix 1: Σ wall = mean × N. A right-skewed candidate whose median fits the calendar but whose mean
+    doesn't is dropped."""
+    import dataclasses
+
+    skewed = dataclasses.replace(_wall(M(0.99, 0.0, None), 120.0), wall_mean_s=480.0)  # p50 100 Mac-h, mean 400
+    pick, why = results.choose(
+        {"bo-skew": skewed}, runs={"bo-skew": 3000}, local=frozenset({"bo-skew"}), calendar_hours=Decimal("300")
+    )  # limit 210: median would pass, mean must not
+    assert pick is None and "projected 400.0 Mac-hours" in why["bo-skew"]
+
+
+def test_KG_10_S7_local_selection_refuses_without_a_calendar() -> None:
+    """Om #219 must-fix 2: local candidates don't fail open; no calendar means no selection."""
+    with pytest.raises(ValueError, match="calendar-hours"):
+        results.choose({"bo-a": _wall(M(0.99, 0.0, None), 60.0)}, runs={"bo-a": 3000}, local=frozenset({"bo-a"}))
 
 
 def test_KG_10_results_never_read_harm_or_violation_outcomes() -> None:

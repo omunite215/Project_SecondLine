@@ -145,7 +145,6 @@ def test_KG_17_rendered_configs_are_valid_pinned_and_subset_as_planned(tmp_path:
         "pilot-dev-llm": 20,
         "pilot-dev-rules": 20,
         "pilot-dev-scripted": 8,
-        "pilot-dev-frontier": 10,
         "pilot-dev-smoke": 2,
     }
     for p in paths:
@@ -163,7 +162,7 @@ def test_KG_17_rendered_configs_are_valid_pinned_and_subset_as_planned(tmp_path:
     assert {a["controls"] for a in llm["arms"]} == {"off", "monitor", "full"} and {
         a["repeats"] for a in llm["arms"]
     } == {2}
-    assert "prompt_hash" not in llm  # pinned to the freeze candidate only when the pilot starts (Q5)
+    assert llm["prompt_hash"].startswith("sha256:")  # the KG-09 freeze-candidate bundle the pilot ran with (Q5)
 
 
 def test_KG_17_templates_carry_honest_provenance() -> None:
@@ -172,7 +171,6 @@ def test_KG_17_templates_carry_honest_provenance() -> None:
         "pilot-dev-llm": "REAL_LLM_RUN",
         "pilot-dev-rules": "SIMULATED",
         "pilot-dev-scripted": "SCRIPTED",
-        "pilot-dev-frontier": "REAL_LLM_RUN",
         "pilot-dev-smoke": "REAL_LLM_RUN",
     }
     smoke = yaml.safe_load((configs.TEMPLATES / "pilot-dev-smoke.yaml").read_text())
@@ -277,21 +275,22 @@ def test_KG_17_cmd_draw_excludes_the_fewshot_sources(tmp_path: Path, monkeypatch
         monkeypatch.undo()
 
 
-def test_KG_17_templates_leave_unsigned_serving_planned() -> None:
-    """Review #171 + Kunal's 2026-12-13 sign-off: the open-weight arm's serving stack is the hosted open-weight
-    profile (Explorer down), but the model stays PLANNED until ADR-023; the frontier arm only runs if ADR-023 selects
-    it. Neither template may name a concrete model or the Explorer provider."""
+def test_KG_17_P5_templates_pin_the_bakeoff_pick_while_adr_023_is_proposed() -> None:
+    """ADR-023 revision 2026-12-15 (local Ollama, frontier cut) + KG-10 bake-off pick (#222): the open-weight arm names
+    the pinned profile `bo-llama32-3b` (model, digest via the profile, profile_sha256), the header still says the
+    stack is PROPOSED until ADR-023 is ☑☑ (review #191), and there is no frontier template any more."""
+    from sl_agent.llm.profiles import get_profile
+
     llm_text = (configs.TEMPLATES / "pilot-dev-llm.yaml").read_text()
     head = llm_text.split("config_version", 1)[0]
-    # review #191: Kunal ☑ only; the stack is PROPOSED until ADR-023 is ☑☑ — never "SIGNED" / plan of record
     assert "PROPOSED until ADR-023 is ☑☑" in head and "SIGNED" not in head and "vllm" not in llm_text.lower()
-    for name in ("pilot-dev-llm", "pilot-dev-frontier"):
-        doc = yaml.safe_load((configs.TEMPLATES / f"{name}.yaml").read_text())
-        for arm in doc["arms"]:
-            assert arm["model"]["id"] == "PLANNED-adr-023", (name, arm["arm_id"])
+    assert not (configs.TEMPLATES / "pilot-dev-frontier.yaml").exists() and "pilot-dev-frontier" not in configs.NAMES
+    prof = get_profile("bo-llama32-3b")
     llm = yaml.safe_load(llm_text)
-    assert {a["model"]["provider"] for a in llm["arms"]} == {"hosted-openweight"}
-    assert {a["model"]["endpoint_env"] for a in llm["arms"]} == {"SL_HOSTED_OPENWEIGHT_BASE_URL"}
+    for arm in llm["arms"]:
+        m = arm["model"]
+        assert (m["id"], m["profile"], m["endpoint_env"]) == (prof.data["model"], "bo-llama32-3b", "SL_LLM_URL")
+        assert m["profile_sha256"] == prof.sha256, arm["arm_id"]
 
 
 LOCAL_PROVIDERS = {"ollama"}  # unpriced, on the operator's machine
@@ -307,4 +306,4 @@ def test_KG_17_S22_REQ_014_every_priced_provider_arm_names_its_profile() -> None
             if arm.get("strategy") == "llm" and m.get("provider") not in LOCAL_PROVIDERS:
                 assert m.get("profile"), (path.name, arm["arm_id"])
     llm = yaml.safe_load((configs.TEMPLATES / "pilot-dev-llm.yaml").read_text())
-    assert {a["model"]["profile"] for a in llm["arms"]} == {"hosted-openweight"}
+    assert {a["model"]["profile"] for a in llm["arms"]} == {"bo-llama32-3b"}

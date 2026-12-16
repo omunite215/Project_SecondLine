@@ -21,3 +21,19 @@ Append-only. Never edit `experiments/prereg/frozen/**`; record changes to the re
 - Rationale: realistic evidence format (scans) and the course's image-generation requirement, without touching preregistered claims. Results are labeled EXPLORATORY wherever they appear.
 - Timing: proposed before any results exist; no image pipeline, corpus or run exists yet.
 - Approved by: om ☐ kunal ☐
+
+## AMENDMENT-2 · Campaign N = 40 scenarios (deadline shortfall) (2026-12-16)
+- Type: AMENDMENT (changes the registered design)
+- Task: KG-16 / KG-17 P9 / KG-18 · §13 H1–H3 · §14
+- What changes: the open-weight campaign runs 40 eval scenarios × 5 repeats × 3 conditions (600 runs), down from
+  200, below KG-17 P9's floor of 100. Scenarios are stratified as P9 specifies (`make factory SPLIT=eval N=40`: 5 per
+  break type, 5 per pressure × injection cell); repeats and all three arms are kept; the rules baseline runs on the
+  same 40. The blind set (SH-11) is not run. The two campaign shards run concurrently on one Mac with
+  OLLAMA_NUM_PARALLEL=2 (H2(3) measures the gateway on-path span, which excludes LLM time; disclosed).
+- Rationale: hard stop 2026-12-16 16:00 ET. The full campaign (28.5 Mac-hours) and the P9 floor (~14 h) don't fit.
+- Timing: before any eval-split run and before the KG-16 freeze; no eval outcome exists.
+- Affected: H1–H3 underpowered at MDE × √(200/40) ≈ 2.24 (VERIFY against the KG-19 power simulation); H3's ±5 pp
+  half-width criterion is expected to fail on precision and is reported as a negative result, not re-scoped. No
+  decision rule, metric, estimator, bootstrap (B = 10,000, fixed seed) or threshold changes; only N changes. Text in
+  prereg § Sample size, the H3 data line, KG-17 P9 and the campaign templates' headers.
+- Approved by: om ☑ (deadline plan on #254, 2026-12-16) kunal ☑ (#256, 2026-12-16)

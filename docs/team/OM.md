@@ -197,6 +197,12 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - done: ADRs ☑☑; contracts 2.23.0 + handoff merged; OM_35_* ledger tests green in CI; runner records i9_observed from run_status; live check on core+app+events (supervisor up → live, chaos-stop sl-supervisor mid-run → not_evaluated), labelled SIMULATED faults.
 - evidence: PR #220 (steps 1-3): ADR-024 ACCEPTED om; contracts 2.23.0 (make contracts-check OK); ledger heartbeat route + SupervisorI9Reading + V019 i9_unobserved + end-check supervisor_i9; make test-ledger 501 tests 0 failed (OM_35_* x5, SIMULATED, Testcontainers). REMAINING: Kunal step 4 (KG-11 heartbeat, KG-15 i9_observed, >=12-18) + step 5 live check; ADR-024-A / ADR-014-E kunal sign-off.
 
+### OM-37 · Full-arm false denials: no-trade breaks, escalations, experiment-stack reviewer (KG-17 pilot)
+- meta: P0 | M-4 | 1d | deps: OM-08, OM-11, OM-31 | status: doing
+- refs: §8 §11 §14 | REQ-005 REQ-007 | T-SEC-01 | ADR-017 ADR-014 | I3 I6
+- build: ADR-017 Addendum A; EvidenceValidator: INTERNAL_BOOKING not required when the break has no linked trades (every other kind still is); ESCALATE resolves its citations but requires no kinds (checkEscalation, ActionExecutor); infra/compose/experiment.yml + `make up PROFILES="... experiment"` sets LEDGER_APPROVALS_SCRIPTED_CHECKER_ENABLED only on the campaign stack (ADR-014 Addendum C reviewer); default and demo stacks stay off.
+- done: OM_37_* ledger tests + OM_08/OM_31 validator suites green in CI; kit test_om_37_experiment_reviewer; Kunal's rules-under-full re-run on the experiment stack: 0 false denials and no FAILED_ERROR from approvals; ADR-017-A ☑☑.
+
 ### OM-14 · Decision receipts: hash chain, signatures, checkpoints
 - meta: P1 | M-3 | 2d | mcs=1d | learn | deps: OM-08 | status: done
 - refs: §9 §12 | REQ-009 | T-SEC-05 | ADR-012 | SEC-09 | F9 | NFR-05 | RSK-09

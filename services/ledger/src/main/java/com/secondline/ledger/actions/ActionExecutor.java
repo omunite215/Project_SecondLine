@@ -213,7 +213,11 @@ public class ActionExecutor {
             CauseRules.check(action.type(), c.reasonCode(), brk);
             List<EvidenceValidator.Ref> refs = action.evidenceRefs().stream()
                     .map(r -> new EvidenceValidator.Ref(r.recordId(), Math.toIntExact(r.version()))).toList();
-            c = new ActionContext(ns, runId, run[0], run[1], action, raw, brk, evidence.check(ns, brk.id(), c.reasonCode(), refs));
+            // OM-37: ESCALATE is always allowed (I6), so its citations must resolve but no kinds are required.
+            List<EvidenceValidator.Resolved> resolved = action.type() == ActionType.ESCALATE
+                    ? evidence.checkEscalation(ns, brk.id(), refs)
+                    : evidence.check(ns, brk.id(), c.reasonCode(), refs);
+            c = new ActionContext(ns, runId, run[0], run[1], action, raw, brk, resolved);
             validate(c);
         }
         // OM-11 (ADR-021): every check above passed; a review-required action commits only on a usable approval.

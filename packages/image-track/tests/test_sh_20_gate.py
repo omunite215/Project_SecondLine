@@ -1,13 +1,19 @@
 """SH-20 (ADR-020, EXPLORATORY): the fail-closed OCR gate and the renderer. §6 §10 §13 §15."""
+
 from __future__ import annotations
 
 import numpy as np
 import pytest
-
 from sl_image import gate, render
 
-REC = {"template": "custodian", "isin": "SLX0000A1B2", "quantity": "290", "price": "101.2500",
-       "amount": "29362.50", "settle_date": "2026-12-14"}
+REC = {
+    "template": "custodian",
+    "isin": "SLX0000A1B2",
+    "quantity": "290",
+    "price": "101.2500",
+    "amount": "29362.50",
+    "settle_date": "2026-12-14",
+}
 
 
 def test_SH_20_render_is_deterministic_and_watermarked() -> None:
@@ -23,7 +29,7 @@ def test_SH_20_gate_passes_an_exact_page() -> None:
 
 def test_SH_20_gate_rejects_one_changed_digit_and_serves_the_baseline() -> None:
     """ADR-020 step 3: any numeric mismatch rejects the page; the baseline page is served instead."""
-    tampered = render.page({**REC, "quantity": "291"})          # the page shows 291, the record says 290
+    tampered = render.page({**REC, "quantity": "291"})  # the page shows 291, the record says 290
     baseline = render.page(REC)
     served, v = gate.serve(np.asarray(tampered), np.asarray(baseline), REC)
     assert not v.ok and any("quantity" in r for r in v.reasons)

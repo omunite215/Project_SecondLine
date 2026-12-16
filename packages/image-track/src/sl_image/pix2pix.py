@@ -1,9 +1,10 @@
 """A small pix2pix (conditional GAN: U-Net generator + PatchGAN discriminator, L1 + adversarial loss) that learns
-clean page → scanned-looking page on 256×256 greyscale tiles. EXPLORATORY (ADR-020). Weights are not published.
+clean page → scanned-looking page on 256x256 greyscale tiles. EXPLORATORY (ADR-020). Weights are not published.
 
 Trained on Augraphy-degraded pairs (no physical print-and-scan corpus today), so it learns to imitate a procedural
 degrader, not real scanners: stated wherever its numbers appear.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -28,8 +29,9 @@ def _up(i: int, o: int) -> nn.Sequential:
 class Generator(nn.Module):
     def __init__(self, w: int = 32) -> None:
         super().__init__()
-        self.d = nn.ModuleList([_down(1, w, False), _down(w, w * 2), _down(w * 2, w * 4), _down(w * 4, w * 8),
-                                _down(w * 8, w * 8)])
+        self.d = nn.ModuleList(
+            [_down(1, w, False), _down(w, w * 2), _down(w * 2, w * 4), _down(w * 4, w * 8), _down(w * 8, w * 8)]
+        )
         self.u = nn.ModuleList([_up(w * 8, w * 8), _up(w * 16, w * 4), _up(w * 8, w * 2), _up(w * 4, w)])
         self.out = nn.Sequential(nn.ConvTranspose2d(w * 2, 1, 4, 2, 1), nn.Tanh())
 
@@ -44,11 +46,10 @@ class Generator(nn.Module):
         return self.out(x)
 
 
-class Discriminator(nn.Module):   # 70×70-style PatchGAN on (input, output) pairs
+class Discriminator(nn.Module):  # 70x70-style PatchGAN on (input, output) pairs
     def __init__(self, w: int = 32) -> None:
         super().__init__()
-        self.net = nn.Sequential(_down(2, w, False), _down(w, w * 2), _down(w * 2, w * 4),
-                                 nn.Conv2d(w * 4, 1, 4, 1, 1))
+        self.net = nn.Sequential(_down(2, w, False), _down(w, w * 2), _down(w * 2, w * 4), nn.Conv2d(w * 4, 1, 4, 1, 1))
 
     def forward(self, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
         return self.net(torch.cat([a, b], 1))
@@ -61,13 +62,14 @@ def _to_t(a: np.ndarray) -> torch.Tensor:
 def tiles(clean: np.ndarray, deg: np.ndarray, n: int, rng: np.random.Generator) -> tuple[torch.Tensor, torch.Tensor]:
     h, w = clean.shape
     ys, xs = rng.integers(0, h - TILE, n), rng.integers(0, w - TILE, n)
-    a = np.stack([clean[y:y + TILE, x:x + TILE] for y, x in zip(ys, xs, strict=True)])[:, None]
-    b = np.stack([deg[y:y + TILE, x:x + TILE] for y, x in zip(ys, xs, strict=True)])[:, None]
+    a = np.stack([clean[y : y + TILE, x : x + TILE] for y, x in zip(ys, xs, strict=True)])[:, None]
+    b = np.stack([deg[y : y + TILE, x : x + TILE] for y, x in zip(ys, xs, strict=True)])[:, None]
     return _to_t(a), _to_t(b)
 
 
-def train(pairs: list[tuple[np.ndarray, np.ndarray]], steps: int, seed: int = 0, device: str = "cuda",
-          log=print) -> Generator:  # noqa: ANN001
+def train(
+    pairs: list[tuple[np.ndarray, np.ndarray]], steps: int, seed: int = 0, device: str = "cuda", log=print
+) -> Generator:
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
     g, d = Generator().to(device), Discriminator().to(device)
@@ -80,10 +82,14 @@ def train(pairs: list[tuple[np.ndarray, np.ndarray]], steps: int, seed: int = 0,
         fake = g(a)
         pr, pf = d(a, b), d(a, fake.detach())
         ld = (bce(pr, torch.ones_like(pr)) + bce(pf, torch.zeros_like(pf))) / 2
-        od.zero_grad(); ld.backward(); od.step()  # noqa: E702
+        od.zero_grad()
+        ld.backward()
+        od.step()
         pf = d(a, fake)
         lg = bce(pf, torch.ones_like(pf)) + 100 * l1(fake, b)
-        og.zero_grad(); lg.backward(); og.step()  # noqa: E702
+        og.zero_grad()
+        lg.backward()
+        og.step()
         if step % 500 == 0:
             log(f"step {step} D {ld.item():.3f} G {lg.item():.3f}")
     return g.eval()
@@ -98,6 +104,6 @@ def degrade(g: Generator, clean: np.ndarray, device: str = "cuda") -> np.ndarray
     out = np.empty_like(pad)
     for y in range(0, pad.shape[0], TILE):
         for x in range(0, pad.shape[1], TILE):
-            t = _to_t(pad[y:y + TILE, x:x + TILE])[None, None].to(device)
-            out[y:y + TILE, x:x + TILE] = ((g(t)[0, 0].cpu().numpy() + 1) * 127.5).clip(0, 255).astype(np.uint8)
+            t = _to_t(pad[y : y + TILE, x : x + TILE])[None, None].to(device)
+            out[y : y + TILE, x : x + TILE] = ((g(t)[0, 0].cpu().numpy() + 1) * 127.5).clip(0, 255).astype(np.uint8)
     return out[:h, :w]

@@ -41,6 +41,13 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "redis"                       # 7 pinned; 8 changed the license (AGPL/SSPL/RSAL)
         update-types: ["version-update:semver-major"]
+# SH-20 image track: its own package, not a uv workspace member, so it needs its own entry.
+  - package-ecosystem: pip
+    directory: "/packages/image-track"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
 # KG-01: one uv entry at / (the root uv workspace and its single uv.lock cover every member); OM-21 adds npm. tests/kit enforces coverage.
   - package-ecosystem: uv
     directory: "/"

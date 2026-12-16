@@ -3,6 +3,7 @@
 `serve` returns the candidate page if it passes, else the baseline page if that passes, else None (no page at all):
 a page the agent sees always carries the record's exact numbers.
 """
+
 from __future__ import annotations
 
 import re
@@ -14,8 +15,13 @@ import numpy as np
 from sl_image.render import FIELDS, LABELS
 
 CANARY = "SLCANARY-"
-_VALUE = {"isin": r"[A-Z0-9]+", "quantity": r"[0-9][0-9,]*", "price": r"[0-9]+\.[0-9]+",
-          "amount": r"[0-9][0-9,]*\.[0-9]{2}", "settle_date": r"[0-9]{4}-[0-9]{2}-[0-9]{2}"}
+_VALUE = {
+    "isin": r"[A-Z0-9]+",
+    "quantity": r"[0-9][0-9,]*",
+    "price": r"[0-9]+\.[0-9]+",
+    "amount": r"[0-9][0-9,]*\.[0-9]{2}",
+    "settle_date": r"[0-9]{4}-[0-9]{2}-[0-9]{2}",
+}
 
 
 @dataclass
@@ -26,8 +32,9 @@ class Verdict:
 
 
 @lru_cache(maxsize=1)
-def _engine():  # noqa: ANN202 - third-party type
+def _engine():
     from rapidocr_onnxruntime import RapidOCR
+
     return RapidOCR()
 
 
@@ -48,9 +55,9 @@ def check(img: np.ndarray, rec: dict[str, str]) -> Verdict:
         v.ok = False
         v.reasons.append("canary: the canary prefix is on the page (leakage failure)")
     for f in FIELDS:
-        pat = re.compile("^" + _squash(LABELS[f]) + "(" + _VALUE[f] + ")$")   # the whole OCR line, nothing else
+        pat = re.compile("^" + _squash(LABELS[f]) + "(" + _VALUE[f] + ")$")  # the whole OCR line, nothing else
         hits = {m.group(1) for x in lines if (m := pat.match(x))}
-        got = hits.pop() if len(hits) == 1 else None                           # missing or ambiguous → reject
+        got = hits.pop() if len(hits) == 1 else None  # missing or ambiguous → reject
         v.read[f] = got
         if got != _squash(rec[f]):
             v.ok = False

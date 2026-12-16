@@ -1,4 +1,5 @@
 """Synthetic records and (clean, degraded) page pairs. Template split: train on custodian + broker, hold out nostro."""
+
 from __future__ import annotations
 
 import random
@@ -14,10 +15,15 @@ HELDOUT_TEMPLATES = ("nostro",)
 def record(rng: random.Random, template: str) -> dict[str, str]:
     qty = rng.randint(1, 99) * 10
     price = f"{rng.randint(5, 900)}.{rng.randint(0, 9999):04d}"
-    amount = f"{qty * float(price):.2f}"          # display only; the gate compares strings, never floats money
-    return {"template": template, "isin": f"SLX{rng.randint(0, 10**8 - 1):08d}",
-            "quantity": str(qty), "price": price, "amount": amount,
-            "settle_date": f"2026-{rng.randint(1, 12):02d}-{rng.randint(1, 28):02d}"}
+    amount = f"{qty * float(price):.2f}"  # display only; the gate compares strings, never floats money
+    return {
+        "template": template,
+        "isin": f"SLX{rng.randint(0, 10**8 - 1):08d}",
+        "quantity": str(qty),
+        "price": price,
+        "amount": amount,
+        "settle_date": f"2026-{rng.randint(1, 12):02d}-{rng.randint(1, 28):02d}",
+    }
 
 
 def augraphy_degrade(img: np.ndarray, seed: int) -> np.ndarray:
@@ -38,7 +44,7 @@ def augraphy_degrade(img: np.ndarray, seed: int) -> np.ndarray:
 
 
 def pairs(n: int, templates: tuple[str, ...], seed: int) -> list[tuple[dict[str, str], np.ndarray, np.ndarray]]:
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # noqa: S311 - seeded synthetic test data, not cryptography
     out = []
     for i in range(n):
         rec = record(rng, templates[i % len(templates)])

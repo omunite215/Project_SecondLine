@@ -4,6 +4,7 @@ Per generator: OCR-gate pass rate (every numeric field exact), field-level OCR C
 Writes metrics.json + a few sample PNGs. Label: EXPLORATORY (ADR-020); synthetic pages only; weights not saved.
 FID/KID are not computed (needs Inception weights; not run today) and the conditional VAE is cut: both disclosed.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -38,8 +39,12 @@ def score(pages: list[tuple[dict[str, str], np.ndarray, np.ndarray]]) -> dict[st
         cers.append(cer("|".join(v.read.get(f) or "" for f in render.FIELDS), want))
         ssims.append(structural_similarity(clean, out, data_range=255))
     n = len(pages)
-    return {"pages": n, "gate_pass_rate": passed / n, "field_cer_mean": float(np.mean(cers)),
-            "ssim_vs_clean_mean": float(np.mean(ssims))}
+    return {
+        "pages": n,
+        "gate_pass_rate": passed / n,
+        "field_cer_mean": float(np.mean(cers)),
+        "ssim_vs_clean_mean": float(np.mean(ssims)),
+    }
 
 
 def main() -> None:
@@ -65,23 +70,36 @@ def main() -> None:
     gen = [(rec, clean, pix2pix.degrade(g, clean)) for rec, clean, _ in held]
     res = {
         "label": "EXPLORATORY (ADR-020, SH-20 slice)",
-        "split": {"train_templates": list(data.TRAIN_TEMPLATES), "heldout_templates": list(data.HELDOUT_TEMPLATES),
-                  "train_pages": a.train, "heldout_pages": a.heldout},
+        "split": {
+            "train_templates": list(data.TRAIN_TEMPLATES),
+            "heldout_templates": list(data.HELDOUT_TEMPLATES),
+            "train_pages": a.train,
+            "heldout_pages": a.heldout,
+        },
         "generators": {
             "clean_render (control)": score([(r, c, c) for r, c, _ in held]),
             "augraphy (procedural baseline)": score(held),
             "pix2pix (cGAN, trained on augraphy pairs)": score(gen),
         },
-        "pix2pix": {"steps": a.steps, "batch_tiles": 8, "tile": pix2pix.TILE, "train_seconds": round(t_train, 1),
-                    "params_generator": sum(p.numel() for p in g.parameters())},
+        "pix2pix": {
+            "steps": a.steps,
+            "batch_tiles": 8,
+            "tile": pix2pix.TILE,
+            "train_seconds": round(t_train, 1),
+            "params_generator": sum(p.numel() for p in g.parameters()),
+        },
         "not_computed": ["FID", "KID (needs Inception weights; not run today)", "conditional VAE (cut today)"],
         "limits": "pix2pix learns from Augraphy outputs, so it imitates a procedural degrader, not real scanners; "
-                  "no physical print-and-scan corpus. Synthetic fictional-bank pages only. Weights not saved.",
-        "env": {"torch": torch.__version__, "cuda": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
-                "python": platform.python_version(), "data_seconds": round(t_data, 1)},
+        "no physical print-and-scan corpus. Synthetic fictional-bank pages only. Weights not saved.",
+        "env": {
+            "torch": torch.__version__,
+            "cuda": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
+            "python": platform.python_version(),
+            "data_seconds": round(t_data, 1),
+        },
     }
     (a.out / "metrics.json").write_text(json.dumps(res, indent=2) + "\n")
-    for k, (rec, clean, out) in enumerate(gen[:2]):
+    for k, (_rec, clean, out) in enumerate(gen[:2]):
         aug = held[k][2]
         strip = np.concatenate([clean, aug, out], axis=1)[:700]
         Image.fromarray(strip).resize((strip.shape[1] // 3, strip.shape[0] // 3)).save(a.out / f"sample_{k}.png")

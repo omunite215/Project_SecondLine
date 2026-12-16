@@ -27,6 +27,8 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false  # the job token isn't left in .git/config for the session to read
+      - id: start  # inline comments created after this instant are this run's (summary step below)
+        run: echo "at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
       - id: review
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
@@ -38,19 +40,46 @@ jobs:
           # Default permission mode, not the action's auto mode (v1.0.273+), which lets a classifier decide tool calls on
           # untrusted PR content. So --allowedTools is the whole set: the code-review command's read tools, the
           # inline-comment tool, and the subagent tool (Agent; Task is its older name): the command runs its reviewers as
-          # agents, which inherit this same list (run 49692944964: 1 denial, nothing posted). No `gh pr comment`: a prefix rule would let injected PR text post --body-file/$VAR on a
+          # agents, which inherit this same list (run 49692944964: 1 denial, nothing posted). The command also says
+          # "Create a todo list before starting" (TodoWrite; Task* in newer CLIs) and its agents read CLAUDE.md files
+          # (Read/Glob/Grep, over the base checkout): all local, no network, no write (run 49733176874: 3 denials). No `gh pr comment`: a prefix rule would let injected PR text post --body-file/$VAR on a
           # public repo. Runs before 2026-12-15 failed on an invalid OAuth token (401), not on this.
-          claude_args: '--permission-mode default --allowedTools "Bash(gh issue view:*),Bash(gh search:*),Bash(gh issue list:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr list:*),mcp__github_inline_comment__create_inline_comment,Agent,Task"'
+          claude_args: '--permission-mode default --allowedTools "Bash(gh issue view:*),Bash(gh search:*),Bash(gh issue list:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr list:*),mcp__github_inline_comment__create_inline_comment,Agent,Task,TodoWrite,TaskCreate,TaskUpdate,TaskList,TaskGet,Read,Glob,Grep"'
       # OM-25: which tools did default mode refuse? Tool names only, and for Bash at most the first two command words,
       # each printed only if it is a plain lowercase word (^[a-z][a-z-]{0,15}$), else "?". The command is model-written
       # under untrusted PR text: no token, path, digit, colon or workflow command (::) can reach this public log.
       - name: Denied tools
+        id: denied
         if: always() && steps.review.outputs.execution_file != ''
         env:
           EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
         run: >-
-          jq -r 'def word: if test("^[a-z][a-z-]{0,15}$") then . else "?" end;
+          line=$(jq -r 'def word: if test("^[a-z][a-z-]{0,15}$") then . else "?" end;
           def name: if test("^[A-Za-z0-9_]{1,64}$") then . else "?" end;
           [.[] | select(.type == "result") | .permission_denials[]? | (.tool_name // "" | tostring | name) as $t |
           $t + (if $t == "Bash" then " " + ((.tool_input.command // "") | tostring | split(" ") | map(select(. != "")) | .[0:2] | map(word) | join(" ")) else "" end)]
-          | if length == 0 then "no denials" else "denied: " + (unique | join(" | ")) end' "$EXECUTION_FILE"
+          | if length == 0 then "no denials" else "denied: " + (unique | join(" | ")) end' "$EXECUTION_FILE")
+          && echo "$line" && echo "line=$line" >> "$GITHUB_OUTPUT"
+      # OM-25: the review always leaves one visible result. The command posts nothing when it finds no issues (its
+      # `gh pr comment` path is not allowed here), so this step posts a FIXED-TEXT summary with the job token: the
+      # count of this run's inline comments, the sanitized denied-tools line and the run link. No model text.
+      - name: Summary comment
+        if: always() && steps.start.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          STARTED: ${{ steps.start.outputs.at }}
+          OUTCOME: ${{ steps.review.outcome }}
+          DENIED: ${{ steps.denied.outputs.line }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          n=$(gh api "repos/$REPO/pulls/$PR/comments" --paginate \
+            --jq "[.[] | select(.user.login == \"github-actions[bot]\" and .created_at >= \"$STARTED\")] | length" \
+            | awk '{s += $1} END {print s + 0}')
+          if [ "$OUTCOME" = success ] && [ "$DENIED" = "no denials" ]; then  # empty = no execution file: not reviewed
+            if [ "$n" -gt 0 ]; then result="$n inline comment(s) above."; else result="No high-signal issues found (bugs, CLAUDE.md compliance)."; fi
+          else
+            result="The review did not complete (step outcome: $OUTCOME; ${DENIED:-no denials list}). Treat this PR as not AI-reviewed."
+          fi
+          gh pr comment "$PR" --repo "$REPO" --body "**claude-review** ([run]($RUN_URL)): $result"

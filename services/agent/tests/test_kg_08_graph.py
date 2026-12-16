@@ -96,7 +96,7 @@ def test_KG_08_trace_records_settings_hashes_and_no_hidden_reasoning(bundle):
         assert "messages" not in e and "raw" not in e  # structured output only (§10)
     assert all(e["response_sha256"].startswith("sha256:") for e in tool_events)
     assert result.run_report["prompt_hash"] == prompt_hash()
-    assert result.run_report["prompt_status"] in ("PLANNED", "DRAFT")
+    assert result.run_report["prompt_status"] == "FROZEN"  # KG-09 bundle frozen (FROZEN.sha256)
     assert result.run_report["budgets"]["status"] == "PLANNED"
 
 

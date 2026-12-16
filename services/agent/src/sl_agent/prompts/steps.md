@@ -1,6 +1,6 @@
 ---
 file: steps
-status: DRAFT
+status: FROZEN
 author: claude (KG-08 A11, carried into KG-09; Kunal reviews before KG-16)
 ---
 ## read

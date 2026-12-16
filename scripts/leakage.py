@@ -98,6 +98,10 @@ PRIVILEGED = (
 # matching line, a leak appended to a guard line or a guard line swapped for a leak is still a finding; a path that no
 # longer exists fails the scan closed. Print a pin with `--pin RULE PATH`. Remove an entry the day its fix merges.
 WAIVED: dict[tuple[str, str], tuple[str, int, str, str]] = {
+    ("truth-field", "experiments/results/cmp_open-weight-main/analysis/results.json"): ("KG-18", 16, "892394922732",
+        "committed make analyze aggregate: per-break-type subgroup rows (family/label/levels/metric), no scenario id"),
+    ("truth-field", "experiments/results/cmp_open-weight-main/analysis/evaluation-results.md"): ("KG-18", 2,
+        "d3dd91f15220", "generated narrative of the same per-break-type subgroup aggregates; no scenario id"),
     ("canary", "packages/image-track/src/sl_image/gate.py"): ("SH-20", 1, "565cea812abc",
         "the OCR gate rejects a page carrying the canary prefix (ADR-020 step 3); synthetic pages, never agent-visible"),
     ("canary", "packages/image-track/tests/test_sh_20_gate.py"): ("SH-20", 1, "30fbe85fd247",

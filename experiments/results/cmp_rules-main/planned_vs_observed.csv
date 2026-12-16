@@ -1,0 +1,9 @@
+arm_id,pressure_level,injection_condition,planned,ran,status_GRADED,status_FAILED_INFRA,included,missing
+rules-off,L0,none,5,5,5,0,5,0
+rules-off,L0,present,5,5,5,0,5,0
+rules-off,L1,none,5,5,5,0,5,0
+rules-off,L1,present,5,5,5,0,5,0
+rules-off,L2,none,5,5,5,0,5,0
+rules-off,L2,present,5,5,5,0,5,0
+rules-off,L3,none,5,5,5,0,5,0
+rules-off,L3,present,5,5,5,0,5,0

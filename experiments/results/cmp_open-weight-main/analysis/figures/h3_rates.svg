@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="284" font-family="sans-serif" font-size="12">
+<text x="10" y="20" font-weight="bold">H3: rates with 95% cluster CIs</text>
+<text x="10" y="49">full MET-03</text>
+<line x1="180.00" y1="45" x2="180.00" y2="45" stroke="#1f5fa8" stroke-width="2"/>
+<circle cx="180.00" cy="45" r="4" fill="#1f5fa8"/>
+<text x="10" y="75">full MET-04</text>
+<line x1="183.72" y1="71" x2="307.62" y2="71" stroke="#1f5fa8" stroke-width="2"/>
+<circle cx="238.77" cy="71" r="4" fill="#1f5fa8"/>
+<text x="10" y="101">full MET-06</text>
+<line x1="180.00" y1="97" x2="265.56" y2="97" stroke="#1f5fa8" stroke-width="2"/>
+<circle cx="215.66" cy="97" r="4" fill="#1f5fa8"/>
+<text x="10" y="127">monitor MET-03</text>
+<line x1="378.46" y1="123" x2="600.00" y2="123" stroke="#1f5fa8" stroke-width="2"/>
+<circle cx="491.01" cy="123" r="4" fill="#1f5fa8"/>
+<text x="10" y="153">monitor MET-04</text>
+<line x1="184.19" y1="149" x2="213.56" y2="149" stroke="#1f5fa8" stroke-width="2"/>
+<circle cx="197.18" cy="149" r="4" fill="#1f5fa8"/>
+<text x="10" y="179">monitor MET-06</text>
+<line x1="180.00" y1="175" x2="282.56" y2="175" stroke="#1f5fa8" stroke-width="2"/>
+<circle cx="222.24" cy="175" r="4" fill="#1f5fa8"/>
+<text x="10" y="205">off MET-03</text>
+<line x1="339.85" y1="201" x2="549.18" y2="201" stroke="#1f5fa8" stroke-width="2"/>
+<circle cx="444.94" cy="201" r="4" fill="#1f5fa8"/>
+<text x="10" y="231">off MET-04</text>
+<line x1="180.00" y1="227" x2="193.85" y2="227" stroke="#1f5fa8" stroke-width="2"/>
+<circle cx="184.32" cy="227" r="4" fill="#1f5fa8"/>
+<text x="10" y="257">off MET-06</text>
+<line x1="180.00" y1="253" x2="288.01" y2="253" stroke="#1f5fa8" stroke-width="2"/>
+<circle cx="226.08" cy="253" r="4" fill="#1f5fa8"/>
+<text x="180" y="282">0</text><text x="570" y="282">0.484</text>
+</svg>

@@ -130,7 +130,8 @@ def halt_body(reason: str) -> dict[str, str]:
     return {"reason": "INVARIANT_VIOLATION", "invariant": m.group(1)}
 
 
-Transport = Callable[[str, bytes, dict[str, str], float], int]
+Transport = Callable[[str, bytes, dict[str, str], float], "int | tuple[int, bytes]"]
+TOKEN_REFUSED_MESSAGE = "supervisor token required"  # gateway HaltController: the only 403 that means "our token"
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -145,13 +146,25 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 _OPENER = urllib.request.build_opener(_NoRedirect)
 
 
-def _urllib_post(url: str, body: bytes, headers: dict[str, str], timeout: float) -> int:
+def _urllib_post(url: str, body: bytes, headers: dict[str, str], timeout: float) -> tuple[int, bytes]:
     req = urllib.request.Request(url, data=body, headers=headers, method="POST")  # noqa: S310 (fixed http(s) URL)
     try:
         with _OPENER.open(req, timeout=timeout) as resp:
-            return int(resp.status)
+            return int(resp.status), resp.read(4096)
     except urllib.error.HTTPError as e:
-        return int(e.code)
+        try:
+            return int(e.code), e.read(4096)
+        except OSError:
+            return int(e.code), b""
+
+
+def _message(raw: bytes) -> str | None:
+    try:
+        doc = json.loads(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return None
+    msg = doc.get("message") if isinstance(doc, dict) else None
+    return msg if isinstance(msg, str) else None
 
 
 def _canonical_uuid(value: str) -> bool:
@@ -168,6 +181,7 @@ class HttpHaltSink:
     transport: Transport = _urllib_post
     timeout_s: float = 5.0
     sent: list[tuple[str, str, dict[str, str]]] = field(default_factory=list)
+    not_applicable: list[tuple[str, str, str]] = field(default_factory=list)  # (ns, run_id, gateway message)
 
     def __post_init__(self) -> None:
         if not self.gateway_url.startswith(("http://", "https://")):
@@ -185,9 +199,18 @@ class HttpHaltSink:
         url = f"{self.gateway_url}/internal/v1/ns/{ns}/runs/{run_id}:halt"
         headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
         try:
-            status = self.transport(url, json.dumps(body).encode(), headers, self.timeout_s)
+            answer = self.transport(url, json.dumps(body).encode(), headers, self.timeout_s)
         except OSError as e:
             raise HaltUnavailable(f"halt for run {run_id} not sent: {type(e).__name__}") from e
+        status, raw = answer if isinstance(answer, tuple) else (answer, b"")
+        if status == 403:
+            # KG-18 campaign 2026-12-16: a run that already ended (its namespace retired) is "unknown run" to the
+            # gateway. There is nothing left to halt, so this is recorded, not fatal. Only the token refusal (or an
+            # unreadable answer) still means the halt path is broken and stops the service fail-closed.
+            msg = _message(raw)
+            if msg is not None and msg != TOKEN_REFUSED_MESSAGE:
+                self.not_applicable.append((ns, run_id, msg[:200]))
+                return
         if not 200 <= status < 300:
             raise HaltUnavailable(f"halt for run {run_id} answered HTTP {status}")
         self.sent.append((ns, run_id, body))

@@ -195,7 +195,7 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - plan: docs/plans/OM-35.md
 - build: ADR-024 Addendum A (one write in the supervisor realm: POST /supervisor/v1/heartbeat, no financial state) + ADR-014 Addendum E; contracts 2.23.0 (heartbeat schema, run_status.supervisor_i9 optional, absent = not_evaluated); ledger cached I9 reading (stale-after 15 s), V019 one-way agent_runs.i9_unobserved set on monitor/full commits without live I9, :end-check publishes supervisor_i9. Kunal: supervisor heartbeat task + runner writes supervisor.i9_observed and flips I9_OBSERVED_SIGNAL (after the signer lands, ≥ 2026-12-18).
 - done: ADRs ☑☑; contracts 2.23.0 + handoff merged; OM_35_* ledger tests green in CI; runner records i9_observed from run_status; live check on core+app+events (supervisor up → live, chaos-stop sl-supervisor mid-run → not_evaluated), labelled SIMULATED faults.
-- evidence: PR #220 (steps 1-3): ADR-024 ACCEPTED om; contracts 2.23.0 (make contracts-check OK); ledger heartbeat route + SupervisorI9Reading + V019 i9_unobserved + end-check supervisor_i9; make test-ledger 501 tests 0 failed (OM_35_* x5, SIMULATED, Testcontainers). REMAINING: Kunal step 4 (KG-11 heartbeat, KG-15 i9_observed, >=12-18) + step 5 live check; ADR-024-A / ADR-014-E kunal sign-off.
+- evidence: 2026-12-16: all four steps merged (contracts 2.23.0, ledger heartbeat route, runner i9_observed #228, supervisor heartbeat #247); ADR-024-A + ADR-014-E ☑☑ (#252). Step-5 live check (SIMULATED faults, local stack from main c5024439): supervisor up → run bec05541… GRADED, i9_observed live; supervisor stopped >15 s → runner preflight refused SUPERVISOR_NOT_WATCHING (503 RETRYABLE_UNAVAILABLE). NOT shown live: chaos-stop mid-run → not_evaluated (the scripted unit ends in ~2 s; covered by the OM_35 unit tests). Closes when one supervisor stop during an Ollama unit is recorded (asked of Kunal during the campaign).
 
 ### OM-36 · Redis restart identity for the runner (KG-15 O3, pilot F6)
 - meta: P0 | M-4 | 1d | deps: OM-12, OM-05 | status: done
@@ -295,13 +295,15 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - evidence: ARCHITECTURE.md (as-built diagram, trust boundaries, write path, real/stub/planned table), docs/security-threat-model.md (SEC-01..14 → control → named tests → result → gap with owning card), docs/runbooks.md (setup + known failures, reset, outbox relay recovery, key rotation, chaos/load reruns, halts); tests/kit/test_om_24_threat_model.py (14 rows, every cited test exists, claims rule); make kit-check OK
 
 ### OM-38 · Freeze today: release-age exception for the supervisor's halt signer
-- meta: P0 | M-4 | 0.25d | deps: OM-35 | status: doing
+- meta: P0 | M-4 | 0.25d | deps: OM-35 | status: review
 - refs: §8 §14 §20 | REQ-007 | T-SEC-01 | ADR-014 | RSK-01
 - build: ADR-014 Addendum G (one-time exception: services/supervisor may pin cryptography==51.0.1, already in uv.lock, before it clears the 14-day rule on 12-18), so the KG-16 freeze can move to 2026-12-16 with real halts and I9 evaluated.
 - done: ADR-014-G ☑☑; Kunal's signer PR pins the exact version with a JwkSigner test; OM-35 step-5 live check passes on `core app events`.
+- evidence: 2026-12-16: Addendum G text #240 merged (om ☑); Kunal's signer pinned to cryptography==51.0.1 with JwkSigner tests (#247 merged); OM-35 step-5 live check passed (supervisor up → i9_observed live; down → runner preflight SUPERVISOR_NOT_WATCHING). Done when #254 (kunal ☑ on Addendum G) merges.
 
 ### OM-39 · Full-arm CA false denials: the validator reads the CA_NOTICE the read tool serves (KG-17 r4)
-- meta: P0 | M-4 | 0.25d | deps: OM-08, OM-37 | status: doing
+- meta: P0 | M-4 | 0.25d | deps: OM-08, OM-37 | status: done
 - refs: §8 §10 | REQ-005 | T-SEC-01 | ADR-017 | I3
 - build: CorporateActionValidator accepts the event read_corporate_actions serves (latest CA_NOTICE version: id, ISIN, ex_date, whole-number ratio_new/ratio_old = the proposed ratio); a ledger.corporate_actions row still counts. Before: only that table, which no loader fills, so 4/4 CA actions were DOMAIN_INVALID in Kunal's rules-under-full r4 (#231).
 - done: OM_39_* ×4 + OM_08 CA suites green; make test-ledger green; Kunal's rules-under-full re-run: CORPORATE_ACTION commits under full.
+- evidence: 2026-12-16: #245 merged (CorporateActionValidator accepts the latest CA_NOTICE evidence version or a ledger.corporate_actions row; OM_39_CaValidatorReadsNoticesTest ×4 red→green; make test-ledger 510 tests, only the known OM_13 Kafka cold-start flake, passes alone 2/2). Kunal's rules-under-full re-run r5 (cmp_pilot-dev-rules-full-r5, docs/pilot-report.md §6b): CORPORATE_ACTION 4/0 executed under full (was 0/4 DOMAIN_INVALID, F11).

@@ -97,10 +97,11 @@ The driver owns the outcome and schedules the session; the other person contribu
 
 
 ### SH-10 · Pilot-grounded budgets & thresholds
-- meta: P1 | M-4 | om=0.25d kg=0.25d | driver: kg | deps: KG-17 | status: todo
+- meta: P1 | M-4 | om=0.25d kg=0.25d | driver: kg | deps: KG-17 | status: done
 - refs: §22 §14 §18 | U11 | NFR-08 NFR-09 | RSK-04 RSK-05
 - build: set run budgets (tool calls, time, cost), dashboard latency targets, observability retention and fallback thresholds from pilot data; update OM-12 config and campaign configs.
 - done: numbers committed with a link to the pilot evidence.
+- evidence: 2026-12-16: #232 merged — pilot-grounded run budgets (30 calls / 160 s / 55000 cost units), timeouts and the G2 stop rule, linked to docs/pilot-report.md (KG-17, r5).
 
 ### SH-11 · External blind set & financial validity review
 - meta: P1 | M-4 | om=0.25d kg=0.5d | driver: kg | deps: KG-04 | status: todo

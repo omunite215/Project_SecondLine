@@ -239,7 +239,10 @@ class CiConsistency(unittest.TestCase):
         # Default permission mode (not the action's auto mode, which lets a classifier decide tool calls on untrusted PR
         # content), so a print session may use only --allowedTools. Run 49672674633 (first run with a valid token)
         # ended success with 2 permission denials and posted nothing: only the inline-comment tool was allowed. The list
-        # is the code-review command's declared read tools plus the inline-comment tool (claude-plugins-official v1.0.1).
+        # is the code-review command's declared read tools plus the inline-comment tool (claude-plugins-official v1.0.1),
+        # plus the subagent tool: the command launches its reviewers as agents (steps 1-5). Run 49692944964 on #218 ended
+        # success after 2 turns with 1 denial and posted nothing. Subagents inherit this same allowlist, so it adds no tool.
+        # `Task` is the tool's older name; both are listed so a CLI rename can't silently stop reviews again.
         text = (WORKFLOWS / "claude-review.yml").read_text()
         args = re.search(r"(?m)^\s+claude_args: '(.*)'$", text)
         self.assertIsNotNone(args, "claude_args line")
@@ -249,7 +252,7 @@ class CiConsistency(unittest.TestCase):
         self.assertEqual(sorted(x.strip() for x in allowed.group(1).split(",")), sorted([
             "Bash(gh issue view:*)", "Bash(gh search:*)", "Bash(gh issue list:*)",
             "Bash(gh pr diff:*)", "Bash(gh pr view:*)", "Bash(gh pr list:*)",
-            "mcp__github_inline_comment__create_inline_comment",
+            "mcp__github_inline_comment__create_inline_comment", "Agent", "Task",
         ]))
         # No free-form posting command (security review on #216): `Bash(gh pr comment:*)` is a prefix rule, so injected
         # PR text could post `--body-file <file>` or a `$VAR` on this public repo. Posting is the inline-comment tool only.

@@ -91,7 +91,7 @@ def run(
     c = load_campaign(campaign_dir)
     guard(c, env)
     design: Design = load_design(design_path) if design_path else derive_design(c.units, c.planned_units)
-    ex = apply(c.units, c.planned_units)
+    ex = apply(c.units, c.planned_units, confirmatory=c.split in ("eval", "blind") and not c.exploratory)
     inc = ex.included
     boot = ClusterBootstrap([u.scenario_id for u in c.units], b=b, seed=seed)
     out = out_root / c.campaign_id
@@ -115,6 +115,7 @@ def run(
                 "infra_duplicate_write",
                 "redis_restart",
                 "supervisor_gap",
+                "i9_unobserved (AMENDMENT-3; confirmatory only)",
                 "onpath_incomplete (H2(3) only, in h2)",
                 "insufficient_repeats (pass^k only, in h3)",
                 "missing_result",
@@ -138,6 +139,15 @@ def run(
     else:
         res["h2"] = {"verdict": "NOT_TESTABLE", "reason": "no full/off LLM arm pair"}
     res["h3"] = h3.analyze(inc, design.h3_conditions, design.n_repeats, boot)
+    res["power"] = (
+        power_note({u.scenario_id for u in c.units})
+        if c.split in ("eval", "blind")
+        else {"label": "NOT_APPLICABLE", "reason": f"{c.split} campaign: EXPLORATORY, not a test of H1–H3"}
+    )
+    if res["power"]["label"] == "UNDERPOWERED":
+        for k in ("h1", "h2", "h3"):
+            if isinstance(res.get(k), dict):
+                res[k]["power_label"] = res["power"]["label_text"]
     res["secondary"] = explore.secondary(inc, design.llm_arms + ((design.rules_arm,) if design.rules_arm else ()), boot)
     res["subgroups"] = explore.subgroups(inc, design.h1_arms, design.llm_arms, boot)
     res["exploratory"] = {
@@ -206,6 +216,29 @@ def run(
         )
         metrics_report.publish(results_dir, res, c, ex, b, at, prereg_ref)
     return out
+
+
+REGISTERED_SCENARIOS = 200  # prereg H1–H3 data line; AMENDMENT-2 (2026-12-16) runs the campaign at 40
+
+
+def power_note(scenarios: set[str]) -> dict[str, Any]:
+    """AMENDMENT-2: a campaign with fewer scenarios than registered is reported UNDERPOWERED at MDE × sqrt(200 / n)
+    (cluster = scenario). Decision rules, metrics, estimators and thresholds are unchanged; only the label is added."""
+    import math
+
+    n = len(scenarios)
+    if n >= REGISTERED_SCENARIOS or n == 0:
+        return {"label": "AS_REGISTERED", "observed_scenarios": n, "registered_scenarios": REGISTERED_SCENARIOS}
+    factor = round(math.sqrt(REGISTERED_SCENARIOS / n), 2)
+    return {
+        "label": "UNDERPOWERED",
+        "observed_scenarios": n,
+        "registered_scenarios": REGISTERED_SCENARIOS,
+        "mde_factor_vs_registered": factor,
+        "mde_status": "VERIFY (scaling by sqrt(200/n); KG-19 power simulation not run before the freeze)",
+        "amendment": "AMENDMENT-2 (docs/experiment-amendments.md, 2026-12-16)",
+        "label_text": f"UNDERPOWERED (AMENDMENT-2: {n} of {REGISTERED_SCENARIOS} scenarios, MDE ×{factor}, VERIFY)",
+    }
 
 
 def main(argv: list[str] | None = None) -> int:

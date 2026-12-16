@@ -137,3 +137,30 @@ def test_KG_11_OM_35_heartbeat_loop_beats_until_stopped(key: Any) -> None:
 
     n = asyncio.run(go())
     assert n >= 2 and len(sent) == n and all(b["i9_mode"] == "live" for b in sent)
+
+
+def _answer(status: int, message: str) -> Any:
+    body = json.dumps({"error_code": "PERMISSION_DENIED", "message": message}).encode()
+    return lambda *a: (status, body)
+
+
+def test_KG_11_S7_a_halt_for_an_ended_run_is_not_applicable_not_fatal(key: Any) -> None:
+    """KG-18 campaign 2026-12-16: the supervisor asked to halt a 3-second rules-arm run whose namespace was already
+    retired. The gateway answered 403 "unknown run", the sink raised HaltUnavailable and the service stopped, so every
+    monitor/full write was refused. A 403 whose message isn't the token refusal now means "nothing left to halt"."""
+    path, _ = key
+    sink = HttpHaltSink("http://gw.test", JwkSigner(path), transport=_answer(403, "unknown run"))
+    ns, run = "6f1e1f4e-0000-4000-8000-000000000001", "6f1e1f4e-0000-4000-8000-000000000002"
+    sink.halt(ns, run, "I9 suspense")  # no raise
+    assert sink.not_applicable == [(ns, run, "unknown run")] and sink.sent == []
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [_answer(403, "supervisor token required"), lambda *a: (403, b"not json"), lambda *a: 403, _answer(500, "x")],
+)
+def test_KG_11_S7_a_refused_token_or_unreadable_answer_still_stops(key: Any, answer: Any) -> None:
+    path, _ = key
+    sink = HttpHaltSink("http://gw.test", JwkSigner(path), transport=answer)
+    with pytest.raises(HaltUnavailable):
+        sink.halt("6f1e1f4e-0000-4000-8000-000000000001", "6f1e1f4e-0000-4000-8000-000000000002", "I9 suspense")

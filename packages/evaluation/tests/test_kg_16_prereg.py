@@ -470,8 +470,15 @@ def test_KG_16_cli_real_freeze_refuses_in_this_agent_session(monkeypatch: pytest
     from sl_eval.prereg.__main__ import main
 
     monkeypatch.setenv("CLAUDECODE", "1")
+    frozen = fz.REPO / fz.FROZEN
+    before = sorted(p.name for p in frozen.iterdir()) if frozen.exists() else []
+    latest = (frozen / "LATEST").read_text() if (frozen / "LATEST").exists() else None
     assert main(["freeze", "--date", "2026-12-15"]) == 1
-    assert not (fz.REPO / fz.FROZEN).exists()
+    # Since the real freeze (#258, 2026-12-16) frozen/ exists: the agent-session refusal must write nothing new and
+    # leave LATEST unchanged (before #258 it simply asserted frozen/ didn't exist).
+    assert (sorted(p.name for p in frozen.iterdir()) if frozen.exists() else []) == before
+    assert ((frozen / "LATEST").read_text() if (frozen / "LATEST").exists() else None) == latest
+    assert not (frozen / "2026-12-15").exists()
 
 
 def test_KG_16_make_target_maps_dry_run_and_date() -> None:

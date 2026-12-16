@@ -24,7 +24,7 @@ com.secondline.ledger
                  X-Policy-Bundle-Hash) → ActionExecutor (ONE transaction: binding, run FOR SHARE, break FOR UPDATE,
                  full-only I7/I6/I3/type validator/approval, handler, versions, receipt, outbox) · validators:
                  Evidence (OM-37, ADR-017 Addendum A: INTERNAL_BOOKING required only when the break has linked trades;
-                 ESCALATE → checkEscalation: citations resolve, no kinds required), Adjustment (B3 nets the break's trades (booked gross HALF_EVEN to minor units), each confirm price within ½ tick of the booked price; FX needs no trade_id, OM-31), Classify, BookingCorrection (quantity 0 = proven B5 duplicate only, OM-31), CorporateAction, CauseRules · handlers:
+                 ESCALATE → checkEscalation: citations resolve, no kinds required), Adjustment (B3 nets the break's trades (booked gross HALF_EVEN to minor units), each confirm price within ½ tick of the booked price; FX needs no trade_id, OM-31), Classify, BookingCorrection (quantity 0 = proven B5 duplicate only, OM-31), CorporateAction (OM-39: the event read_corporate_actions serves = latest CA_NOTICE version with that id, same ISIN, ex_date, whole-number ratio_new/ratio_old; a ledger.corporate_actions row still counts), CauseRules · handlers:
                  StatusOnly (CLASSIFY/ESCALATE), Adjustment, BookingCorrection (reverse + rebook), CorporateAction
                  (reverse earlier CA entries, S100/S200 × ratio vs S900, whole shares only) · ReceiptWriter (unsigned
                  per-run chain; evidence_validation NOT_CHECKED outside full) · JdbcOutboxWriter (one event_type per

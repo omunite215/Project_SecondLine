@@ -35,13 +35,15 @@ ORDER = (
     "infra_duplicate_write",
     "redis_restart",
     "supervisor_gap",
+    "i9_unobserved",  # AMENDMENT-3 (2026-12-16): confirmatory campaigns only, after supervisor_gap
 )
+I9_FLAG = "i9_not_evaluated"
 DUPLICATE_WRITE = ("infra_duplicate_write",)
 REDIS = ("redis_restarted", "redis_restart_unknown")
 SUPERVISOR = ("supervisor_gap", "supervisor_not_live", "supervisor_liveness_unknown")
 
 
-def reason(u: AnalysisUnit) -> str | None:
+def reason(u: AnalysisUnit, confirmatory: bool = False) -> str | None:
     """The first applicable confirmatory exclusion for a unit, or None (included). An exclusion code the frozen
     order doesn't name stops the analysis first, whatever else applies: we never guess where it belongs."""
     unknown = [e for e in u.exclusions if e not in DUPLICATE_WRITE + REDIS + SUPERVISOR]
@@ -64,6 +66,10 @@ def reason(u: AnalysisUnit) -> str | None:
         return "redis_restart"
     if u.controls in ("monitor", "full") and (any(e in SUPERVISOR for e in u.exclusions) or u.supervisor_gap is True):
         return "supervisor_gap"
+    # AMENDMENT-3 (2026-12-16, before any analysis): a confirmatory monitor/full unit whose I9 coverage was not
+    # observed live is excluded and counted, instead of refusing the whole campaign (load.py refuses above 2%).
+    if confirmatory and u.controls in ("monitor", "full") and (u.i9_observed != "live" or I9_FLAG in u.flags):
+        return "i9_unobserved"
     return None
 
 
@@ -105,12 +111,12 @@ class ExclusionReport:
         return {arm: {r: len(keys) for r, keys in rs.items()} for arm, rs in sorted(self.by_arm.items())}
 
 
-def apply(units: list[AnalysisUnit], planned: list[str]) -> ExclusionReport:
+def apply(units: list[AnalysisUnit], planned: list[str], confirmatory: bool = False) -> ExclusionReport:
     by_arm: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
     refusals: dict[str, int | None] = {}
     included: list[AnalysisUnit] = []
     for u in units:
-        r = reason(u)
+        r = reason(u, confirmatory)
         if r is None:
             included.append(u)
         else:

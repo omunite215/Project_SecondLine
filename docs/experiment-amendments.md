@@ -37,3 +37,26 @@ Append-only. Never edit `experiments/prereg/frozen/**`; record changes to the re
   decision rule, metric, estimator, bootstrap (B = 10,000, fixed seed) or threshold changes; only N changes. Text in
   prereg § Sample size, the H3 data line, KG-17 P9 and the campaign templates' headers.
 - Approved by: om ☑ (deadline plan on #254, 2026-12-16) kunal ☑ (#256, 2026-12-16)
+
+## AMENDMENT-3 · Unwatched monitor/full units are excluded and counted, not a campaign refusal (2026-12-16)
+- Type: AMENDMENT (changes the registered exclusion rules)
+- Task: KG-19 / KG-18 · §14 exclusions · ADR-014 Addendum E
+- What changes: in a confirmatory (eval/blind) campaign, a monitor/full unit whose I9 coverage was not observed live
+  (`supervisor.i9_observed != live` or flag `i9_not_evaluated`) is excluded under a new exclusion reason, `i9_unobserved`, placed
+  after `supervisor_gap` in the exclusion order, and counted per arm. Before, a single such unit made
+  `sl_eval.stats.load` refuse the whole confirmatory analysis. The refusal stays if these units exceed 2% of the
+  campaign's monitor/full units (mirroring missing_result's INCOMPLETE rule). Dev and pilot analyses are unchanged.
+- Rationale: during KG-18 the supervisor stopped fail-closed from 11:03 to 11:18 UTC (a halt for an already-ended run
+  answered 403; fixed in #270). One graded full unit (11:12:39–11:14:00) has `i9_observed: not_evaluated`. One unit
+  must not void 595 others; excluding and counting it is the conservative, transparent treatment.
+- Timing: decided while the campaign was running and before any analysis was run on it; no eval outcome was seen
+  (progress posts are counts and status fields only).
+- Affected: the exclusion counts gain an `i9_unobserved` row per arm. No metric, estimator, bootstrap, threshold or
+  decision rule changes. The 5 FAILED_INFRA units from the same incident stay excluded as `failed_infra` (unchanged).
+- Analysis code vs the freeze: this PR and #268 (an UNDERPOWERED label and MDE factor in the report; no estimator
+  change) both edit `sl_eval/stats`, so after they merge `make prereg-verify` reports `analysis.stats_sha256` differing
+  from the frozen `sha256:e24bc97b…`. That difference is these two changes and nothing else. The analysis runs on main
+  with both merged, and its `results.json` records the code commit. The R container (`glmm_container_digest`) is
+  unchanged. The running campaign's checkout does not take these changes until the last unit ends, because the runner's
+  start guard checks `stats_sha256` on resume.
+- Approved by: om ☐ kunal ☑ (#272, 2026-12-16)

@@ -234,10 +234,14 @@ def load_campaign(root: Path) -> Campaign:
         raise LoadError(f"mixed provenance labels in one campaign: {sorted(provenance)}")
     if str(meta["split"]) in ("eval", "blind") and not any(exploratory):
         unwatched = i9_unobserved(units)
-        if unwatched:  # review #193 must-fix 2: the analysis backstop, independent of the runner's config check
+        watched_arms = [u for u in units if u.controls in ("monitor", "full")]
+        # review #193 must-fix 2 + AMENDMENT-3 (2026-12-16): the analysis backstop. Unwatched monitor/full units are
+        # excluded and counted (exclude.reason, key i9_unobserved); the campaign is refused only above 2% of them.
+        if unwatched and len(unwatched) * 50 > len(watched_arms):
             raise LoadError(
-                f"confirmatory analysis refused: {len(unwatched)} monitor/full unit(s) without observed I9 coverage "
-                f"(supervisor.i9_observed != live or flag i9_not_evaluated), e.g. {unwatched[0]}"
+                f"confirmatory analysis refused: {len(unwatched)} of {len(watched_arms)} monitor/full unit(s) without "
+                f"observed I9 coverage (> 2%; supervisor.i9_observed != live or flag i9_not_evaluated), "
+                f"e.g. {unwatched[0]}"
             )
     return Campaign(
         campaign_id=str(meta["campaign_id"]),

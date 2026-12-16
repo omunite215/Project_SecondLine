@@ -253,12 +253,62 @@ class CiConsistency(unittest.TestCase):
             "Bash(gh issue view:*)", "Bash(gh search:*)", "Bash(gh issue list:*)",
             "Bash(gh pr diff:*)", "Bash(gh pr view:*)", "Bash(gh pr list:*)",
             "mcp__github_inline_comment__create_inline_comment", "Agent", "Task",
+            # local only: the command's todo list and its agents' CLAUDE.md reads (run 49733176874: 3 denials)
+            "TodoWrite", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "Read(./**)", "Glob(./**)", "Grep(./**)",
         ]))
         # No free-form posting command (security review on #216): `Bash(gh pr comment:*)` is a prefix rule, so injected
         # PR text could post `--body-file <file>` or a `$VAR` on this public repo. Posting is the inline-comment tool only.
         self.assertNotIn("gh pr comment", args.group(1))
+        # Security review on #225: reads only inside the checkout, and the token-bearing places denied outright
+        # (/proc/self/environ holds CLAUDE_CODE_OAUTH_TOKEN and the job token; an inline comment would publish them).
+        denied = re.search(r'--disallowedTools "([^"]*)"', args.group(1))
+        self.assertIsNotNone(denied, "--disallowedTools list")
+        deny = {x.strip() for x in denied.group(1).split(",")}
+        for tool in ("Read", "Glob", "Grep"):
+            for path in ("//proc/**", "//sys/**", "//etc/**", "//root/**", "//tmp/**", "//home/runner/work/_temp/**", "~/**"):
+                self.assertIn(f"{tool}({path})", deny)
         # The job's GITHUB_TOKEN is not left in the checkout's git config for a session to read.
         self.assertRegex(text, r"(?m)^\s+persist-credentials: false(\s+#.*)?$")
+
+    def test_OM_25_ai_review_reports_denied_tools_by_name_only(self):
+        # Runs 49692944964 and 49733176874 ended success with permission denials and posted nothing; the action hides
+        # its output (show_full_output stays off on this public repo), so a step prints which tools were refused:
+        # the tool name and, for Bash, at most two plain lowercase command words, never tool input or model text.
+        text = (WORKFLOWS / "claude-review.yml").read_text()
+        self.assertRegex(text, r"(?m)^\s+(- )?id: review$")
+        step = text[text.index("name: Denied tools"):]
+        self.assertIn("if: always()", step)
+        self.assertIn("steps.review.outputs.execution_file", step)
+        self.assertIn(".permission_denials[]?", step)
+        self.assertIn(".tool_name", step)
+        self.assertIn(".tool_input.command", step)
+        # Model-written command text is untrusted (security review on #225): at most two words, each a plain
+        # lowercase word or "?", and the tool name is charset-checked, so no token or "::" workflow command is printed.
+        self.assertIn("[0:2]", step)
+        self.assertIn('test("^[a-z][a-z-]{0,15}$")', step)
+        self.assertIn('test("^[A-Za-z0-9_]{1,64}$")', step)
+        self.assertNotIn("[0:3]", step)
+        self.assertNotIn("show_full_output", text)
+
+    def test_OM_25_ai_review_always_posts_a_fixed_text_summary(self):
+        # OM-25 done = a review is visibly posted. The command posts nothing when it finds no issues (no gh pr comment
+        # for the model), so the workflow posts one summary itself: fixed text + counts + the sanitized denied line.
+        # Every untrusted value reaches the script through env, never ${{ }} inside run (script injection).
+        import yaml
+        wf = yaml.safe_load((WORKFLOWS / "claude-review.yml").read_text())
+        steps = {s.get("name") or s.get("id"): s for s in wf["jobs"]["review"]["steps"]}
+        summary = steps["Summary comment"]
+        self.assertIn("always()", summary["if"])
+        self.assertNotIn("${{", summary["run"])
+        self.assertNotIn("${{", steps["Denied tools"]["run"])
+        self.assertIn('gh pr comment "$PR" --repo "$REPO" --body', summary["run"])
+        self.assertIn("No high-signal issues found", summary["run"])
+        self.assertIn("Treat this PR as not AI-reviewed", summary["run"])
+        self.assertEqual(summary["env"]["DENIED"], "${{ steps.denied.outputs.line }}")
+        # "no issues" only when the denied step really ran and found none; an empty line is not a clean review
+        self.assertIn('[ "$DENIED" = "no denials" ]', summary["run"])
+        self.assertNotIn("${DENIED:-no denials}", summary["run"])
+        self.assertEqual(wf["permissions"], {"contents": "read", "pull-requests": "write", "issues": "read"})
 
     def test_OM_25_pull_request_target_policy_is_declared(self):
         # GitHub blocks pull_request_target on public repos unless an Actions policy allows it (every claude-review

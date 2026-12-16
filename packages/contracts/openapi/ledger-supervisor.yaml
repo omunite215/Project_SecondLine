@@ -1,9 +1,10 @@
-# Supervisor → ledger only (OM-34, ADR-024). Read-only realm: GET only; any other method 403. Never reachable from the
+# Supervisor → ledger only (OM-34, ADR-024). Read-only for ledger data: GETs plus one non-financial write, the I9
+# heartbeat (OM-35, ADR-024 Addendum A); any other method or path 403. Never reachable from the
 # agent, MCP adapter or gateway; never published on a host port. Credential: the supervisor's service JWT (EdDSA, typ
 # sl-svc+jwt, iss secondline-supervisor, sub supervisor, aud ledger-supervisor, ≤ 5 min). Any other credential 403.
 # An id that does not resolve in this ns + run answers 403 (the ledger never says 404 for an id); a malformed id 422.
 openapi: 3.1.0
-info: {title: Second-Line ledger supervisor realm, version: 1.0.0}
+info: {title: Second-Line ledger supervisor realm, version: 1.1.0}
 paths:
   /supervisor/v1/ns/{ns}/runs/{run_id}/transactions/{transaction_id}/lines:
     get:
@@ -22,3 +23,18 @@ paths:
         '403': {description: 'PERMISSION_DENIED: not the supervisor; unknown or retired ns; run not in this ns; transaction not an EXECUTED action of this run', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '422': {description: 'DOMAIN_INVALID: ns, run_id or transaction_id is not a uuid', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
         '503': {description: 503, content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+  /supervisor/v1/heartbeat:
+    post:
+      summary: The supervisor's I9 heartbeat (OM-35)
+      description: >-
+        Every 5 s. Updates only the ledger's in-memory I9 reading: no financial state, no receipt, no outbox event. A
+        monitor/full commit while the reading is not live (stale after 15 s, never received, or not_evaluated) sets the
+        run's one-way i9_unobserved flag; :end-check publishes run_status.supervisor_i9.
+      operationId: post_supervisor_heartbeat
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '../runs/supervisor_heartbeat.schema.json'}}}
+      responses:
+        '204': {description: recorded}
+        '403': {description: 'PERMISSION_DENIED: not the supervisor credential', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}
+        '422': {description: 'DOMAIN_INVALID: the body is not a supervisor_heartbeat', content: {application/json: {schema: {$ref: '../error_response.schema.json'}}}}

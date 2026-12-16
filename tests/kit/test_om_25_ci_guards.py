@@ -282,12 +282,13 @@ class CiConsistency(unittest.TestCase):
         self.assertIn(".permission_denials[]?", step)
         self.assertIn(".tool_name", step)
         self.assertIn(".tool_input.command", step)
-        # Model-written command text is untrusted (security review on #225): at most two words, each a plain
-        # lowercase word or "?", and the tool name is charset-checked, so no token or "::" workflow command is printed.
-        self.assertIn("[0:2]", step)
+        # Model-written command text is untrusted (security review on #225): at most three words (run 49740733009
+        # logged "Bash gh pr", too few to tell the expected `gh pr comment` from anything else), each a plain lowercase
+        # word or "?", and the tool name is charset-checked, so no token or "::" workflow command is printed.
+        self.assertIn("[0:3]", step)
         self.assertIn('test("^[a-z][a-z-]{0,15}$")', step)
         self.assertIn('test("^[A-Za-z0-9_]{1,64}$")', step)
-        self.assertNotIn("[0:3]", step)
+        self.assertNotIn("[0:4]", step)
         self.assertNotIn("show_full_output", text)
 
     def test_OM_25_ai_review_always_posts_a_fixed_text_summary(self):
@@ -308,6 +309,10 @@ class CiConsistency(unittest.TestCase):
         # "no issues" only when the denied step really ran and found none; an empty line is not a clean review
         self.assertIn('[ "$DENIED" = "no denials" ]', summary["run"])
         self.assertNotIn("${DENIED:-no denials}", summary["run"])
+        # The command calls `gh pr comment` only when it found no issues (code-review.md step 8); that one refusal,
+        # alone and exactly, is a completed clean review (run 49740733009 on #226). Any other denial is not.
+        self.assertIn('[ "$DENIED" = "denied: Bash gh pr comment" ]', summary["run"])
+        self.assertNotIn("*gh pr comment*", summary["run"])
         self.assertEqual(wf["permissions"], {"contents": "read", "pull-requests": "write", "issues": "read"})
 
     def test_OM_25_pull_request_target_policy_is_declared(self):

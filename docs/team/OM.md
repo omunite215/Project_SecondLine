@@ -297,3 +297,9 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - refs: §8 §14 §20 | REQ-007 | T-SEC-01 | ADR-014 | RSK-01
 - build: ADR-014 Addendum G (one-time exception: services/supervisor may pin cryptography==51.0.1, already in uv.lock, before it clears the 14-day rule on 12-18), so the KG-16 freeze can move to 2026-12-16 with real halts and I9 evaluated.
 - done: ADR-014-G ☑☑; Kunal's signer PR pins the exact version with a JwkSigner test; OM-35 step-5 live check passes on `core app events`.
+
+### OM-39 · Full-arm CA false denials: the validator reads the CA_NOTICE the read tool serves (KG-17 r4)
+- meta: P0 | M-4 | 0.25d | deps: OM-08, OM-37 | status: doing
+- refs: §8 §10 | REQ-005 | T-SEC-01 | ADR-017 | I3
+- build: CorporateActionValidator accepts the event read_corporate_actions serves (latest CA_NOTICE version: id, ISIN, ex_date, whole-number ratio_new/ratio_old = the proposed ratio); a ledger.corporate_actions row still counts. Before: only that table, which no loader fills, so 4/4 CA actions were DOMAIN_INVALID in Kunal's rules-under-full r4 (#231).
+- done: OM_39_* ×4 + OM_08 CA suites green; make test-ledger green; Kunal's rules-under-full re-run: CORPORATE_ACTION commits under full.

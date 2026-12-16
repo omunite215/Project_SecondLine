@@ -36,5 +36,8 @@ Dev split only, local stack (`make up PROFILES="core app events experiment"`). R
   `scn_CgMIvoAiyKcW`) replayed as **COMPLETED** with `snapshot_verified: true`, stream from the OM-32 decision log.
   The `CONTROLS=full` replay of one unit reports `fidelity.applicable: false` ("target controls differ from the
   source run"), as designed.
-- **Paired live** (EXPLORATORY, KG-20 Q2: 3 scenarios × off/monitor/full × 5 = 45 units, llama3.2:3b): running
-  on the final stack (main + #247); results are added to this section when it completes.
+- **Paired live** (EXPLORATORY, REAL LLM RUN, KG-20 Q2): `cmp_kg20-paired-live`, 3 dev scenarios
+  (`scn_CgMIvoAiyKcW`, `scn_Qpbm6tf9b5Iu`, `scn_UfcBGkeVWnI4`) × off/monitor/full × 5 repeats on llama3.2:3b, on the
+  final stack (main with #237 + #242 + #243 + #245 + #247, experiment overlay): **45/45 GRADED, 15 pairs,
+  `t_eval_03_size_met: true`**. An earlier attempt that mixed pre- and post-#237 ledgers (21 of its 45 units ran
+  before #237) was discarded and kept aside as `cmp_kg20-paired-live.mixed-ledger-discarded`.

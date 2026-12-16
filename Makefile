@@ -3,7 +3,7 @@
 SHELL := /bin/bash
 PY ?= python3
 UV ?= uv
-PY_TESTS ?= tests/workspace tests/redteam packages services
+PY_TESTS ?= tests/workspace tests/redteam packages services --ignore=packages/image-track  # SH-20: own venv (torch), not in CI
 GRADLE ?= ./gradlew --no-daemon -q
 PROFILES ?= core
 ENV_FILE ?= .env

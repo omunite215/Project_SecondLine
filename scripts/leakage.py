@@ -98,6 +98,10 @@ PRIVILEGED = (
 # matching line, a leak appended to a guard line or a guard line swapped for a leak is still a finding; a path that no
 # longer exists fails the scan closed. Print a pin with `--pin RULE PATH`. Remove an entry the day its fix merges.
 WAIVED: dict[tuple[str, str], tuple[str, int, str, str]] = {
+    ("canary", "packages/image-track/src/sl_image/gate.py"): ("SH-20", 1, "565cea812abc",
+        "the OCR gate rejects a page carrying the canary prefix (ADR-020 step 3); synthetic pages, never agent-visible"),
+    ("canary", "packages/image-track/tests/test_sh_20_gate.py"): ("SH-20", 1, "30fbe85fd247",
+        "asserts the OCR gate rejects a page with a planted canary prefix"),
     ("canary", "packages/contracts/scenario/world_bundle.schema.json"): ("KG-01", 6, "194f126bc8d9",
         "the bundle schema rejects SLCANARY- in free-text fields (`not`/`pattern`) and says so in its description"),
     ("canary", "services/agent/src/sl_agent/__main__.py"): ("KG-08", 1, "e7f195217262",

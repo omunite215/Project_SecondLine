@@ -87,13 +87,14 @@ The driver owns the outcome and schedules the session; the other person contribu
 
 ## M-4 Science
 ### SH-20 · Image track: generated scanned evidence (exploratory, RQ4)
-- meta: P1 | M-4 | om=2.5d kg=2d | driver: om | deps: SH-07, KG-04, KG-05 | status: todo
+- meta: P1 | M-4 | om=2.5d kg=2d | driver: om | deps: SH-07, KG-04, KG-05 | status: review
 - refs: §6 §10 §13 §15 | ADR-020
 - build: per ADR-020. The generator, OCR gate and generator evaluation are a committed course deliverable (the AAI 6665 proposal). The agent image arm is exploratory (EXPLORATORY-1).
   - **Kunal:** a deterministic page renderer in the factory (template → 200 dpi page with a SYNTHETIC watermark, fictional bank only); the image-arm switch in the runner (paired 50-scenario subset); and the OCR canary scan in KG-05.
   - **Om:** print-and-scan corpus (~300 pages, two printers, two flatbeds and one phone app; manifest and hashes under data/generated/, split by template); pix2pix, conditional VAE and Augraphy baseline trained on the RTX 3050 (no Explorer training, per SH-19); the fail-closed OCR gate; the evidence tool's image variant through a contracts bump (`/handoff`); and visual-injection variants in OM-16.
 - done: the OCR gate rejects a page with one changed digit and serves the baseline (test); a planted canary fails KG-05 (test); the chosen generator passes the OCR gate (every numeric field exact) on ≥ 95% of held-out template-split pages, a per-page target because the feasibility check showed page accuracy collapses long before field accuracy; FID, KID, SSIM and OCR CER are reported for all three generators, labeled EXPLORATORY; weights are not published.
 - notes: spec edits (§13 E9, §6 dataset, §15 visual injection) need a human-authored MASTER_SPEC change-log entry; Claude is deny-listed from the spec. Cut order: only the agent image arm can be cut (PLAN §7). The generator is protected.
+- evidence: #262: packages/image-track (renderer, fail-closed OCR gate, Augraphy + pix2pix), 11 tests; experiments/results/sh20/metrics.json held-out nostro n=40: clean 40/40, Augraphy 32/40 CER 5.6% SSIM 0.77, pix2pix 35/40 CER 0.6% SSIM 0.95. EXPLORATORY. UNMET: 87.5% < 95% gate target; no FID/KID; cVAE cut.
 
 
 ### SH-10 · Pilot-grounded budgets & thresholds
@@ -127,11 +128,12 @@ The driver owns the outcome and schedules the session; the other person contribu
 - evidence: PR #59 merged (3027ff8): docs/sources-verification.md with a status per claim (38 references, 41 URLs, docs/sources-check.json via scripts/check_sources.py); Om approved
 
 ### SH-15 · Final report / paper
-- meta: P0 | M-5 | om=2d kg=2.5d | mcs | driver: kg | deps: KG-19, OM-24 | status: todo
+- meta: P0 | M-5 | om=2d kg=2.5d | mcs | driver: kg | deps: KG-19, OM-24 | status: done
 - refs: §13 §14 §16 §23 §24 §2 | REQ-015 | H1 H2 H3 | RQ1 RQ2 RQ3 | E1..E8 | T-EVAL-01 | RSK-14
 - skills: document-skills
 - build: docs/report/: Om — architecture, security results, reliability / chaos / load, platform limitations; Kunal — methods, data, experiments, H1–H3 with CIs, exploratory E1–E8 kept separate, PoC history labeled POC-REPORTED, limitations; shared — abstract, conclusions, test-limited recommendation.
 - done: the claims rule passes; every number links to a manifest or result file.
+- evidence: docs/report/report.md: Om §3.1/§3.2/Reproducibility #261; Kunal §1 §2 §4 §5 §7 §8 §10 #267; §6 results + Abstract + §11 from make analyze #274 (manifest sha256:81c483bfb5a2); scripts/report_results.py #271
 
 ### SH-16 · Demo script, rehearsal, recording
 - meta: P0 | M-5 | om=1d kg=0.75d | mcs | driver: om | deps: OM-23, KG-18 | status: doing
@@ -141,13 +143,15 @@ The driver owns the outcome and schedules the session; the other person contribu
 - done: 5–7 minute run from a clean environment via make demo-*; video file + link committed.
 
 ### SH-17 · README + claim audit
-- meta: P1 | M-5 | om=0.25d kg=0.25d | driver: om | deps: SH-15 | status: todo
+- meta: P1 | M-5 | om=0.25d kg=0.25d | driver: om | deps: SH-15 | status: done
 - refs: §1 §23 §0 §26 | REQ-015 | T-DOC-01
 - build: 2026-12-16 scope cut (Om, to finish sooner): README (real-vs-stub table, quickstart, results with denominators, §26 roadmap marked not built) plus the claim audit (contract-guardian + the claims rule). No recruiter case study and no per-person contributions page.
 - done: a classmate reproduces the smoke subset from the README alone (T-DOC-01); the claims rule passes.
+- evidence: README + ARCHITECTURE status #264; README Results filled from report §6 (H1–H3, denominators, exclusions, base rate, UNDERPOWERED) #275; tests/kit/test_sh_16_demo_script.py
 
 ### SH-18 · Final definition-of-done audit (§27)
-- meta: P0 | M-5 | om=0.25d kg=0.25d | mcs | driver: om | deps: SH-15, SH-16, SH-17 | status: todo
+- meta: P0 | M-5 | om=0.25d kg=0.25d | mcs | driver: om | deps: SH-15, SH-16, SH-17 | status: review
 - refs: §27 §19 | T-DOC-01 | REQ-001..016
 - build: walk the §27 definition-of-done checklist and doc QA checks; link each item to a commit, test log or artifact; list unmet items honestly in the report's limitations.
 - done: every §27 box is checked with evidence or explicitly marked unmet.
+- evidence: docs/report/dod-audit.md: 10 §27 items with evidence (#273 + final results); partial: item 5 per-DG detection gap; pending: item 8 recording (SH-16). Awaiting Kunal ☑.

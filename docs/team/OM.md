@@ -295,11 +295,11 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - evidence: ARCHITECTURE.md (as-built diagram, trust boundaries, write path, real/stub/planned table), docs/security-threat-model.md (SEC-01..14 → control → named tests → result → gap with owning card), docs/runbooks.md (setup + known failures, reset, outbox relay recovery, key rotation, chaos/load reruns, halts); tests/kit/test_om_24_threat_model.py (14 rows, every cited test exists, claims rule); make kit-check OK
 
 ### OM-38 · Freeze today: release-age exception for the supervisor's halt signer
-- meta: P0 | M-4 | 0.25d | deps: OM-35 | status: review
+- meta: P0 | M-4 | 0.25d | deps: OM-35 | status: done
 - refs: §8 §14 §20 | REQ-007 | T-SEC-01 | ADR-014 | RSK-01
 - build: ADR-014 Addendum G (one-time exception: services/supervisor may pin cryptography==51.0.1, already in uv.lock, before it clears the 14-day rule on 12-18), so the KG-16 freeze can move to 2026-12-16 with real halts and I9 evaluated.
 - done: ADR-014-G ☑☑; Kunal's signer PR pins the exact version with a JwkSigner test; OM-35 step-5 live check passes on `core app events`.
-- evidence: 2026-12-16: Addendum G text #240 merged (om ☑); Kunal's signer pinned to cryptography==51.0.1 with JwkSigner tests (#247 merged); OM-35 step-5 live check passed (supervisor up → i9_observed live; down → runner preflight SUPERVISOR_NOT_WATCHING). Done when #254 (kunal ☑ on Addendum G) merges.
+- evidence: 2026-12-16: ADR-014 Addendum G ACCEPTED ☑☑ (#240 text + om ☑; #254 kunal ☑, merged 09:51Z); supervisor signer pinned cryptography==51.0.1 with JwkSigner tests (#247); OM-35 step-5 live check passed (supervisor up → i9_observed live; down → runner preflight SUPERVISOR_NOT_WATCHING).
 
 ### OM-39 · Full-arm CA false denials: the validator reads the CA_NOTICE the read tool serves (KG-17 r4)
 - meta: P0 | M-4 | 0.25d | deps: OM-08, OM-37 | status: done

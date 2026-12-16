@@ -879,3 +879,15 @@ def test_KG_07_R2_T_AI_02_a_live_break_at_state_version_0_is_read_not_malformed(
     assert not isinstance(
         Reader(lambda t, a: ToolResult("get_break", 200, neg), RUN_ID).facts("brk_BQND8vfw2LHc"), Facts
     )
+
+
+def test_KG_07_R6_an_approved_action_is_reproposed_and_commits() -> None:
+    """ADR-021 Execute (KG-17 rules-under-full, 2026-12-16): after APPROVED the rules arm proposes the same action
+    again (fresh ids, same payload/digest); that write commits. Before, it only verified: nothing executed in full."""
+    tools, rr = run(cash(), write_script={0: review}, approval_statuses=["APPROVED"])
+    w = writes(tools)
+    assert len(w) == 2
+    ids = ("action_id", "request_id", "idempotency_key")
+    assert all(w[0][1][k] != w[1][1][k] for k in ids)
+    assert {k: v for k, v in w[0][1].items() if k not in ids} == {k: v for k, v in w[1][1].items() if k not in ids}
+    assert rr["breaks"][0]["outcome"] in ("RESOLVED", "CLASSIFIED")

@@ -485,7 +485,7 @@ def test_KG_15_scripted_reviewer_approves_held_actions_and_is_recorded(tmp_path:
     [line] = results.read_jsonl(r.sd.results)
     m = json.loads((r.sd.unit_dir(line["unit_id"]) / "manifest.json").read_text())
     assert m["reviewer"]["reviewer_kind"] == "SCRIPTED" and m["reviewer"]["decisions"] >= 1
-    assert m["reviewer"]["checker_id"] == "usr_scripted_reviewer"
+    assert m["reviewer"]["checker_id"] == "usr_scriptedreviewer"
     assert stack.decided and all(c == m["run_id"] for c, _ in stack.decided)
 
 
@@ -656,3 +656,27 @@ def test_KG_15_manifest_schema_rejects_a_unit_without_the_nfr06_fields(tmp_path:
     p.write_text(json.dumps(m))
     rep = results.check(r.campaign_dir)
     assert not rep["ok"] and rep["invalid_manifests"] == 1
+
+
+def test_KG_15_E9_scripted_reviewer_decision_body_is_on_contract(monkeypatch: pytest.MonkeyPatch) -> None:
+    """KG-17 rules-under-full (2026-12-16): the scripted reviewer's checker_id `usr_scripted_reviewer` broke the
+    contract's opaque_id pattern (one underscore), so the ledger answered every scripted approval 422 DOMAIN_INVALID
+    and held actions ended FAILED_ERROR. The body HttpStack.decide sends must validate against
+    approvals/approval_decision.schema.json (FakeStack never checked it)."""
+    import json as _json
+
+    from jsonschema import Draft202012Validator
+    from referencing import Registry, Resource
+    from sl_eval.runner.pipeline import SCRIPTED_CHECKER
+    from sl_eval.runner.stack import CONTRACTS, HttpStack, RunHandle
+
+    sent: list[Any] = []
+    s = HttpStack({"SL_LEDGER_ADMIN_URL": "http://ledger.test", "SL_GATEWAY_URL": "http://gw.test"})
+    monkeypatch.setattr(s, "_call", lambda method, url, body=None, *a, **k: (sent.append(body), (200, {}))[1])
+    assert s.decide(
+        RunHandle("r", "ns", "t"), "6f1e1f4e-0000-4000-8000-000000000001", "sha256:" + "a" * 64, SCRIPTED_CHECKER
+    )
+    common = _json.loads((CONTRACTS / "common.schema.json").read_text())
+    schema = _json.loads((CONTRACTS / "approvals" / "approval_decision.schema.json").read_text())
+    v = Draft202012Validator(schema, registry=Registry().with_resource(common["$id"], Resource.from_contents(common)))
+    assert [e.message for e in v.iter_errors(sent[0])] == []

@@ -14,9 +14,13 @@ src/sl_eval/api/       eval API (openapi/eval.yaml 1.2.0, KG-21, owner Om) + exp
                        replays/, package/**}, every file schema-checked (bad file = no start) · app.py: eval/blind sealed
                        until ANALYZED (409), unknown id 403, createReplay → injected KG-20 engine (none: 503, PLANNED) ·
                        export.py: deterministic zip + SHA256SUMS, refuses truth keys in any snake/kebab/camel spelling, SLCANARY- and held-out campaigns
+src/sl_eval/bakeoff/   KG-10 bake-off driver (PROTOCOL.md): select → scenarios.txt (fixed rule, dev only; the KG-17 pilot
+                       is drawn after it and may overlap it, P2 option c) · render → one off/3-repeat campaign per candidate
+                       profile (profile_sha256 pinned) · results → results.md + selection rule (feasibility/cost only;
+                       test_KG_10_results_never_read_* bans harm/violation fields)
 src/sl_eval/prereg/    KG-16 freeze: collect F2 inputs, refuse while unfinished, write frozen/<date>/, verify_live
 ```
-Commands: `uv run pytest packages/evaluation/tests` (KG-21) · `SL_EVAL_OPERATOR_TOKEN=… uv run uvicorn --factory sl_eval.api.app:from_env --port 8090` (SL_RESULTS_DIR) · `uv run python -m sl_eval.api.export experiments/results/<id>` · `make test-eval` · `make pilot` · `make campaign CFG=… SHARD=1/2` · `make campaign-merge CAMPAIGN=…` · `make manifest-check CAMPAIGN=…` · `make analyze CAMPAIGN=…` · `make replay RUN=… MODE=action|live`
+Commands: `uv run pytest packages/evaluation/tests` (KG-21) · `SL_EVAL_OPERATOR_TOKEN=… uv run uvicorn --factory sl_eval.api.app:from_env --port 8090` (SL_RESULTS_DIR) · `uv run python -m sl_eval.api.export experiments/results/<id>` · `make test-eval` · `make bakeoff-select` · `make bakeoff-render PROFILES=…` · `make bakeoff PROFILE=…` (Kunal) · `make bakeoff-results PROFILES=… TOOLS=SIMULATED|LIVE` · `make pilot` · `make campaign CFG=… SHARD=1/2` · `make campaign-merge CAMPAIGN=…` · `make manifest-check CAMPAIGN=…` · `make analyze CAMPAIGN=…` · `make replay RUN=… MODE=action|live`
 - The grader never treats agent narrative as evidence; ORACLE_MISMATCH is reported, never auto-fixed.
 - Rules: .claude/rules/experiment-integrity.md.
 - Stats (KG-19): `make analyze CAMPAIGN=<dir>` regenerates every number/figure; a second run is byte-identical. The registered H1

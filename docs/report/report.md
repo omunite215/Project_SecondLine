@@ -548,7 +548,11 @@ Platform limits are in §10.
   - *Excluded units.* 5 units are `FAILED_INFRA` (terminal, never re-run; excluded with reason `failed_infra` and
     counted). One of them was lost when the shards were stopped by hand during the restart. The unwatched unit is
     excluded and counted as `i9_unobserved` under AMENDMENT-3 (#272, agreed before analysis), instead of the loader
-    refusing the whole campaign. Both counts are printed in §6's exclusion table.
+    refusing the whole campaign. A further 9 units are excluded as `redis_restart` (off 3, monitor 1, full 5): the Redis
+    epoch changed during their run (O3, #235/#236). They started between 10:13 and 11:42 UTC, 7 of them before 10:36,
+    and none after 11:42; the cause of those Redis restarts is not established (VERIFY). In total 15 of 600
+    units are excluded (off 3, monitor 4, full 8). No unit was a duplicate write (`infra_duplicate_write` 0/200 per
+    arm). All counts are printed in §6's exclusion table (`results.json` → `exclusions`).
 - **Sample size (AMENDMENT-2, before any eval run).** The deadline cut the campaign to 40 scenarios × 5 repeats
   × 3 conditions, below the pilot plan's floor of 100. H1–H3 are underpowered: the minimum detectable effect is about
   √(200/40) ≈ 2.24× the registered design's, a normal-approximation scaling that the analysis prints as

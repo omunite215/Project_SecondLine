@@ -99,7 +99,7 @@
       "properties": {"end_check": {"enum": ["available", "unavailable", "not_run"]}, "supervisor_gap": {"type": ["boolean", "null"]},
         "supervisor_refusals": {"type": ["integer", "null"], "minimum": 0},
         "i9_declared": {"enum": ["live", "not_evaluated", "n/a"], "description": "The campaign config's DECLARED I9 coverage (supervisor_i9), never an observation: n/a for off. Until a contracted signal reports the supervisor's real I9 mode, every monitor/full unit carries flag i9_not_evaluated (EXPLORATORY for I9) and confirmatory monitor/full campaigns are refused (review #193)."},
-        "i9_observed": {"enum": ["live", "not_evaluated"], "description": "Reserved for the observed I9 mode from a contracted supervisor signal (Om, option (a)); absent until that signal exists."}}},
+        "i9_observed": {"enum": ["live", "not_evaluated"], "description": "OM-35 (ADR-014 Addendum E): the observed I9 mode, the ledger :end-check's run_status.supervisor_i9 (absent there = not_evaluated). Present for monitor/full units, absent for off. A unit is flagged i9_not_evaluated unless this is live."}}},
     "exclusions": {"type": "array", "items": {"type": "string"}},
     "flags": {"type": "array", "items": {"type": "string"}},
     "h2_3": {"type": "object", "additionalProperties": false, "required": ["complete", "reason"],

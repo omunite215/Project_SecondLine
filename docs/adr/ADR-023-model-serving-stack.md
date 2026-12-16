@@ -35,7 +35,7 @@ the bake-off and both boxes are ticked.
 
 | Arm | Provider | Model id | Revision/date | Sampling | Seed support | Max context | Tool-call mode |
 |---|---|---|---|---|---|---|---|
-| open-weight (Ollama on Kunal's Mac, rev. 2026-12-15) | Ollama (local) | PLANNED (bake-off: `sl-qwen3-8b-16k` / `sl-gemma3-4b-16k` / `sl-llama3.2-3b-16k`) | served digest, pinned in the profile | temperature 0, top_p 1, seed 0, max_tokens 1024 | VERIFY (Ollama passes `seed`) | 16,384 | JSON-schema structured output |
+| open-weight (Ollama on Kunal's Mac, rev. 2026-12-15) | Ollama (local) | **`sl-llama3.2-3b-16k`** (profile `bo-llama32-3b`; FROM `llama3.2:3b`, `experiments/models/Modelfile.llama3.2-3b-16k`); bake-off pick 2026-12-15, PROPOSED until ☑☑ | served digest `sha256:ae07765f45285340103bb313ee47f8f3c1d83aae01cde2d03de64ed9bc105441`, pinned in the profile (profile_sha256 `3010d1ec…`) | temperature 0, top_p 1, seed 0, max_tokens 1024 | VERIFY (Ollama passes `seed`; bake-off repeat divergence 15.0%, so not bit-reproducible) | 16,384 | JSON-schema structured output |
 | frontier (`frontier-claude`) | CUT 2026-12-15 | n/a | n/a | n/a | n/a | n/a | n/a |
 
 ## Revision 2026-12-15: local Ollama serving, frontier arm cut (PROPOSED, om ☐ kunal ☐)
@@ -57,6 +57,19 @@ Kunal's decision in session, 2026-12-15, before any bake-off run. He ticks this 
   `frontier-claude` is kept with status `CUT` so old manifests still resolve; its cap stays unset, so it refuses to run.
 - Condition 4 is unchanged: one confirmatory stack, fixed at the KG-16 freeze. Explorer's return before the freeze is
   an AMENDMENT. Condition 5 is unchanged, and SH-10 sets model-call timeouts from the local pilot.
+
+### Bake-off result 2026-12-15 (REAL LLM RUN, dev, EXPLORATORY)
+[results.md](../plans/evidence/KG-10-bakeoff/results.md), with `CALENDAR_HOURS=168` (PLAN §10, PROPOSED):
+- **`bo-llama32-3b`: selected.** 60/60 units, valid after one repair 99.5%, budget exhaustion 0.0%, mean 18.3 s/run, so
+  a projected **15.2 Mac-hours** for 3,000 runs (limit 117.6).
+- `bo-gemma3-4b`: eligible, projected 81.7 Mac-hours, not the lowest.
+- `bo-qwen3-8b`: dropped by rule 1 (90.9% valid after repair; 14.3% budget exhaustion) on **7 of 60 units**.
+  **Deviation:** Claude stopped this run at 7/60 to free the Mac for the pilot. The pick can't change: the
+  remaining 53 runs would need to be faster than llama's (mean 18 s, against qwen's 628 s so far) for qwen to rank
+  first on rule 2. The runner resumes the shard (`make bakeoff PROFILE=bo-qwen3-8b`) if anyone wants the full row.
+- Selection used feasibility and cost only, never violation or harm outcomes (PROTOCOL; a test pins it).
+- The **pilot measures G9** over all arms. If it fails, KG-17 P9's shortfall order applies.
+Om's and Kunal's boxes above stay ☐. Each ticks their own.
 
 ## Consequences
 - KG-10: profile `hosted-openweight` (PLANNED, capped, env-only endpoint and key); mutable-alias refusal with tests

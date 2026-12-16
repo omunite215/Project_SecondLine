@@ -139,11 +139,11 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 - evidence: 2026-12-16: #231 merged — docs/pilot-report.md, GO at full size (G1–G9 PASS, G9 28.5 Mac-h), GO condition 6 closed by r5; SH-10 thresholds set in #232. Om reviewed and approved both.
 
 ### KG-18 · Main campaigns (local open-weight LLM, rules, blind)
-- meta: P0 | M-4 | 3d | mcs=2d | deps: KG-16, KG-17, KG-07, OM-16, OM-11 | status: blocked
+- meta: P0 | M-4 | 3d | mcs=2d | deps: KG-16, KG-17, KG-07, OM-16, OM-11 | status: review
 - refs: §14 §13 | REQ-007 REQ-010 | T-EVAL-01 T-AI-02 T-AI-03 | H1 H2 H3
 - build: open-weight 200 × 5 × 3 = 3,000 runs; frontier 50 × 3 × 2 = 300 runs; rules baseline on the 200; blind set; open-weight shards run on the machine that holds the Explorer tunnel (Om's until your account is approved), frontier + rules shards on your Mac; keep one latency reference host per campaign (H2); monitor; log every deviation.
 - done: planned-vs-observed table per cell; shortfalls disclosed (never imply 3,300 if not run); aggregates + manifests committed (raw runs stay in experiments/runs/, gitignored).
-- evidence: 2026-12-13 audit: blocked on KG-16 freeze and KG-17 pilot, which wait on the KG-10 serving decision (Explorer down since 2026-12-13; hosted API PROPOSED on #173).
+- evidence: 2026-12-16: cmp_open-weight-main 600/600 units (595 GRADED, 5 FAILED_INFRA), 585 analysed (excl. 5 failed_infra, 1 i9_unobserved, 9 redis_restart_unknown); cmp_rules-main 40/40 GRADED. Planned-vs-observed per cell (arm × pressure × injection) + status-only units index (manifest sha256 per unit) + make analyze aggregates committed under experiments/results/<campaign>/ by scripts/kg18_campaign_record.py. Shortfalls disclosed: N=40 not 200 (AMENDMENT-2), frontier arm cut, blind set not run (report §10). Raw runs stay in experiments/runs/ (gitignored).
 
 ### KG-19 · Statistical analysis & results write-up
 - meta: P0 | M-4 | 4d | mcs=3d | learn | deps: KG-17 | status: review

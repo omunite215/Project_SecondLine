@@ -1,0 +1,7 @@
+arm,reason,units
+ow-full,failed_infra,2
+ow-full,i9_unobserved,1
+ow-full,redis_restart,5
+ow-monitor,failed_infra,3
+ow-monitor,redis_restart,1
+ow-off,redis_restart,3

@@ -3,8 +3,9 @@ with body `{"reason": "INVARIANT_VIOLATION", "invariant": "I<n>"}` (runs/halt_re
 supervisor's own service token: an `sl-svc+jwt` EdDSA JWT, iss `secondline-supervisor`, sub `supervisor`,
 aud `gateway-internal`, at most 5 minutes (the gateway's SupervisorTokens checks each of these).
 
-Signing is behind `TokenSigner`. No Ed25519 signing is hand-written here: until a signing library passes the repo's
-14-day release rule, `UnavailableSigner` raises SignerUnavailable and the sink raises HaltUnavailable. The Kafka
+Signing is behind `TokenSigner`. No Ed25519 signing is hand-written here: `JwkSigner` uses `cryptography` (pinned
+under ADR-014 Addendum G). Without a usable key, `UnavailableSigner` raises SignerUnavailable and the sink raises
+HaltUnavailable. The Kafka
 adapter turns that into an alert + `HALT_UNAVAILABLE` incident and stops without committing the offset, so the
 ledger's watch sees no live supervisor and monitor/full runs are excluded as `supervisor_gap` — fail closed, never a
 silently skipped halt.
@@ -20,6 +21,7 @@ import urllib.request
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Protocol
 
 ISSUER = "secondline-supervisor"
@@ -67,6 +69,57 @@ class UnavailableSigner:
 
     def token(self, audience: str) -> str:
         raise SignerUnavailable(self.detail)
+
+
+def _b64url(raw: bytes) -> str:
+    import base64
+
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+
+def _b64url_decode(text: str) -> bytes:
+    import base64
+
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+@dataclass
+class JwkSigner:
+    """ADR-014 Addendum G (OM-38): the supervisor's Ed25519 service token from its mounted private JWK
+    (`SL_SUPERVISOR_JWK_PATH`). Library Ed25519 only (`cryptography`, pinned 51.0.1 = the uv.lock version); nothing
+    hand-written. A compact JWS: header {alg EdDSA, typ sl-svc+jwt, kid}, the KG-11 claims (`token_claims`)."""
+
+    path: Path
+    clock: Callable[[], int] = field(default=lambda: int(time.time()))
+    lifetime_s: int = 60
+
+    def __post_init__(self) -> None:
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+        jwk = json.loads(Path(self.path).read_text(encoding="utf-8"))
+        if jwk.get("kty") != "OKP" or jwk.get("crv") != "Ed25519" or not jwk.get("d") or not jwk.get("kid"):
+            raise ValueError("the supervisor JWK must be a private Ed25519 OKP key with a kid")
+        self.kid = str(jwk["kid"])
+        self._key = Ed25519PrivateKey.from_private_bytes(_b64url_decode(str(jwk["d"])))
+
+    def token(self, audience: str) -> str:
+        header = _b64url(json.dumps(token_header(self.kid), separators=(",", ":")).encode())
+        claims = _b64url(
+            json.dumps(token_claims(self.clock(), audience, self.lifetime_s), separators=(",", ":")).encode()
+        )
+        signing_input = f"{header}.{claims}".encode("ascii")
+        return f"{header}.{claims}.{_b64url(self._key.sign(signing_input))}"
+
+
+def load_signer(jwk_path: str | None) -> TokenSigner:
+    """JwkSigner when the mounted key loads; otherwise UnavailableSigner (halts fail closed: HALT_UNAVAILABLE, and I9
+    stays NOT_EVALUATED). The key's content is never logged."""
+    if not jwk_path:
+        return UnavailableSigner("SL_SUPERVISOR_JWK_PATH is not set")
+    try:
+        return JwkSigner(Path(jwk_path))
+    except Exception as e:  # missing / unreadable / not an Ed25519 private JWK
+        return UnavailableSigner(f"supervisor signing key unusable ({type(e).__name__})")
 
 
 def halt_body(reason: str) -> dict[str, str]:

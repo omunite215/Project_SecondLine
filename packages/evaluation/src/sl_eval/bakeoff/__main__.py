@@ -110,7 +110,11 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("profiles", nargs="+")
     t.add_argument("--tools", required=True, choices=("SIMULATED", "LIVE"), help="tools label for every row")
     t.add_argument("--budget-usd", default="", help="campaign budget for rule 2 (optional)")
-    t.add_argument("--calendar-hours", default="", help="Mac-hours available for the campaign (local candidates)")
+    t.add_argument(
+        "--calendar-hours",
+        default="",
+        help="Mac-hours available for the campaign; required when any candidate is local",
+    )
     t.set_defaults(fn=cmd_results)
     a = ap.parse_args(argv)
     return int(a.fn(a))

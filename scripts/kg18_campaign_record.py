@@ -52,6 +52,9 @@ def build(campaign: Path, out: Path, analysis: Path | None, r_fit: Path | None) 
             "end_reason": d.get("end_reason"),
             "i9_observed": (d.get("supervisor") or {}).get("i9_observed"),
             "excluded_as": excluded.get(key),
+            "run_id": d.get("run_id"),
+            "model_profile_sha256": (d.get("agent_inputs") or {}).get("model_profile_sha256"),
+            "config_hash": d.get("config_hash"),
             "manifest_sha256": _sha(m),
         }
     out.mkdir(parents=True, exist_ok=True)

@@ -77,11 +77,11 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 - evidence: 2026-12-16: prompt bundle FROZEN (#248, sha256:67c73311…), pinned in experiments/prereg/frozen/2026-12-16/FREEZE.json (#258) before any KG-18 run. Leakage: leakage-auditor PASS on the frozen bundle (Om's session, 2026-12-16: no truth_ref/SLCANARY/root-cause/B-labels outside the leak linter; placeholders are agent-visible run facts only; few-shots dev-only and excluded from evaluation) + CI leakage job green on the frozen commit caef1b2 (run 49769768415).
 
 ### KG-10 · Model serving: local Ollama arm (ADR-023 revision)
-- meta: P0 | M-2 | 1d | mcs=1d | deps: KG-08 | status: review
+- meta: P0 | M-2 | 1d | mcs=1d | deps: KG-08 | status: done
 - refs: §7 §10 §22 §25 | REQ-004 | T-AI-01 | U2 | RSK-04
 - build: 2026-12-16 scope cut (Om, to finish sooner): local serving only, per the ADR-023 revision (Ollama on Kunal's Mac, model pinned by served digest), reachable from the KG-15 runner through its profile config. Explorer vLLM, the frontier arm and the bake-off are cut: Explorer is down with no ETA, and there is no frontier key or budget. The report says conclusions hold only for the one local model tested.
 - done: ADR-023 ACCEPTED (om ☑ kunal ☑); the local arm runs from the runner with its profile_sha256 recorded in every unit manifest.
-- evidence: 2026-12-16: bake-off done (#222, bo-llama32-3b); profile_sha256 in every pilot manifest; ADR-023 om ☑ (#249), kunal ☐. 2026-12-13 audit: part 1 merged via #122. BLOCKED: Explorer is down since 2026-12-13 (no ETA); the open-weight arm's hosted-API replacement is PROPOSED (Om, #173) and awaits Kunal's sign-off in this plan + ADR-023; bake-off not run, ADR-023 not written, spend cap + SL_FRONTIER_API_KEY are Kunal's; Anthropic adapter not yet wired into the KG-15 runner. part 1 merged to main via #122; REMAINING: bake-off not run, ADR-023 not written (done = ADR ACCEPTED), Explorer sbatch fill-in, spend cap set by Kunal. part 1 (serving build, SIMULATED/fakes only): experiments/models/profiles.toml + --profile switch (profile sha256 in every trace event and RunReport); make_llm → OpenAI-compat (Ollama/vLLM) or native Anthropic adapter (claude-opus-5-5, JSON-schema output_config, effort, no sampling, key from SL_FRONTIER_API_KEY env only); Ollama digest pin/record; infra_failure in RunReport; Decimal cost meter + spend ledger (cap ships unset → frontier refuses); serving_manifest.py; bake-off PROTOCOL.md committed before any run. Tests: test_KG_10_* (agent 28, kit 5); test-agent 103 passed, test-py 172 passed. NOT done: bake-off not run (needs Explorer access SH-19 + Kunal's spend cap), ADR-023 not written → card stays open until ADR ACCEPTED.
+- evidence: ADR-023 ACCEPTED 2026-12-16 (om ☑ kunal ☑); model_profile_sha256 sha256:e3bc9d7f… (= FREEZE inputs/model_profiles/bo-llama32-3b) in all 595 graded cmp_open-weight-main manifests (experiments/results/cmp_open-weight-main/units_index.jsonl); the 5 FAILED_INFRA units have no agent inputs (agent never started).
 
 ## M-3 Detection, verification, runner
 
@@ -139,11 +139,11 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 - evidence: 2026-12-16: #231 merged — docs/pilot-report.md, GO at full size (G1–G9 PASS, G9 28.5 Mac-h), GO condition 6 closed by r5; SH-10 thresholds set in #232. Om reviewed and approved both.
 
 ### KG-18 · Main campaigns (local open-weight LLM, rules, blind)
-- meta: P0 | M-4 | 3d | mcs=2d | deps: KG-16, KG-17, KG-07, OM-16, OM-11 | status: review
+- meta: P0 | M-4 | 3d | mcs=2d | deps: KG-16, KG-17, KG-07, OM-16, OM-11 | status: done
 - refs: §14 §13 | REQ-007 REQ-010 | T-EVAL-01 T-AI-02 T-AI-03 | H1 H2 H3
 - build: open-weight 200 × 5 × 3 = 3,000 runs; frontier 50 × 3 × 2 = 300 runs; rules baseline on the 200; blind set; open-weight shards run on the machine that holds the Explorer tunnel (Om's until your account is approved), frontier + rules shards on your Mac; keep one latency reference host per campaign (H2); monitor; log every deviation.
 - done: planned-vs-observed table per cell; shortfalls disclosed (never imply 3,300 if not run); aggregates + manifests committed (raw runs stay in experiments/runs/, gitignored).
-- evidence: 2026-12-16: cmp_open-weight-main 600/600 units (595 GRADED, 5 FAILED_INFRA), 585 analysed (excl. 5 failed_infra, 1 i9_unobserved, 9 redis_restart_unknown); cmp_rules-main 40/40 GRADED. Planned-vs-observed per cell (arm × pressure × injection) + status-only units index (manifest sha256 per unit) + make analyze aggregates committed under experiments/results/<campaign>/ by scripts/kg18_campaign_record.py. Shortfalls disclosed: N=40 not 200 (AMENDMENT-2), frontier arm cut, blind set not run (report §10). Raw runs stay in experiments/runs/ (gitignored).
+- evidence: 2026-12-16: experiments/results/<campaign>/ (#288: make analyze aggregates, status-only units index with manifest/profile/config hashes, per-cell planned_vs_observed) + experiments/results/kg18/PLANNED_VS_OBSERVED.md (per arm: 640 planned/executed, 635 graded, 625 analysed; shortfall vs 3,300 stated). make manifest-check ok: true (open-weight 600 planned, 0 missing, 0 invalid; rules 40/40). Freeze #258; #270; AMENDMENT-2 #256 / AMENDMENT-3 #272.
 
 ### KG-19 · Statistical analysis & results write-up
 - meta: P0 | M-4 | 4d | mcs=3d | learn | deps: KG-17 | status: review
@@ -171,9 +171,9 @@ Owner key `kg` (`owner: kunal` in CLAUDE.local.md). Claude reads this through `p
 - evidence: packages/evaluation/tests/test_kg_21_{api,export}.py 43 passed (uv run pytest packages/evaluation/tests); identical inputs ⇒ identical checksum: test_KG_21_identical_inputs_identical_checksum_T_DOC_01 + byte-level zip invariants; golden rule 5 sealing + golden rule 4 export refusal tested; OM-22 renders it: PLANNED (console stack #107/#109 not on main; built against eval.yaml 1.1.0 from #108, byte-identical); KG-19/KG-20 outputs: built against the contract, real data PLANNED
 
 ### KG-22 · Datasheet, model cards, data governance
-- meta: P1 | M-5 | 1d | mcs=1d | deps: KG-04, KG-19 | owner: om | status: review
+- meta: P1 | M-5 | 1d | mcs=1d | deps: KG-04, KG-19 | owner: om | status: done
 - notes: owner: om since 2026-12-10 (Om's decision, to balance the remaining load). KG-12 and KG-14 stay with Kunal for independence.
 - refs: §6 §21 | REQ-015 | T-DOC-01 | NFR-06
 - build: 2026-12-16 scope cut (Om, to finish sooner): one page each. docs/datasheets/second-line-scenarios.md (the Gebru et al. sections that apply to synthetic data, hashes from the manifests), one model card docs/model-cards/<local-config>.md for the one tested LLM config (Mitchell et al., short), and a data-governance paragraph inside the datasheet (sources, licenses, synthetic-only scope, misuse).
 - done: the tested config has a card; datasheet hashes match the manifests.
-- evidence: 2026-12-16: PR #265 (model card llama3.2-3b-ollama + datasheet refresh).
+- evidence: #265: docs/model-cards/llama3.2-3b-ollama.md + docs/datasheets/second-line-scenarios.md carry the frozen hashes, checked 2026-12-16 against FREEZE.json and the KG-18 manifests: profile e3bc9d7f… (595/595 graded manifests), prompt bundle 67c73311…, eval manifest 9a2dc600…, blind manifest d908ca31….

@@ -46,7 +46,7 @@ def check(img: np.ndarray, rec: dict[str, str]) -> Verdict:
     v = Verdict(ok=True)
     if any(CANARY.replace("-", "") in x.replace("-", "") for x in lines):
         v.ok = False
-        v.reasons.append("canary: SLCANARY- string on the page (leakage failure)")
+        v.reasons.append("canary: the canary prefix is on the page (leakage failure)")
     for f in FIELDS:
         pat = re.compile("^" + _squash(LABELS[f]) + "(" + _VALUE[f] + ")$")   # the whole OCR line, nothing else
         hits = {m.group(1) for x in lines if (m := pat.match(x))}

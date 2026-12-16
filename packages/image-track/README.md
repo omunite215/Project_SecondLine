@@ -11,8 +11,8 @@ Not a workspace member on purpose: PyTorch (~2.5 GB) never enters CI or the agen
      brightness, JPEG). The procedural baseline.
    - *pix2pix* (`pix2pix.py`): a small conditional GAN (U-Net generator, PatchGAN discriminator, L1 + adversarial loss)
      trained on 256×256 tiles of (clean, Augraphy-degraded) pairs. **This is the learned generative model.**
-3. **Gate** (`gate.py`): RapidOCR reads every field back. Any mismatch, missing or ambiguous field, or an `SLCANARY-`
-   string rejects the page; the baseline page is served if it passes, otherwise **no page** (fail closed).
+3. **Gate** (`gate.py`): RapidOCR reads every field back. Any mismatch, missing or ambiguous field, or the canary prefix
+   rejects the page; the baseline page is served if it passes, otherwise **no page** (fail closed).
 
 ## Result (EXPLORATORY · 2026-12-16 · `experiments/results/sh20/metrics.json`)
 Template split: trained on 120 custodian + broker pages, evaluated on **40 held-out nostro pages**; 4,000 steps,

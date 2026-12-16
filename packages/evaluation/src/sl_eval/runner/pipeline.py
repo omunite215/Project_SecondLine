@@ -186,7 +186,21 @@ class Runner:
                     f"STATE_HASH_KEY_UNKNOWN: {scn.scenario_id} manifest has {odd}; the runner checks only "
                     f"'{FACTORY_STATE_HASH_KEY}' and would silently fall back to first_load"
                 )
+        self._reviewer_preflight()
         self._supervisor_preflight()
+
+    def _reviewer_preflight(self) -> None:
+        """#237: a SCRIPTED-reviewer campaign with a full arm on a ledger whose scripted-checker decision route is off
+        (no experiment overlay) would burn every full unit on a 403 → FAILED_ERROR. Refuse it before any unit. Runs on
+        every stack: FakeStack answers from its `scripted_checker_enabled` flag."""
+        if not supervisor_check.scripted_reviewer_needed(self.cfg.reviewer, self.cfg.arms):
+            return
+        why = supervisor_check.scripted_reviewer_probe(self.stack, SCRIPTED_CHECKER)
+        if why is not None:
+            raise CampaignAbort(
+                f"{why}. Every full unit would fail on 403; start the stack with the "
+                f'experiment profile (make up PROFILES="core app events experiment") or set reviewer.kind NONE'
+            )
 
     def _supervisor_preflight(self) -> None:
         """#208 review item 3: a monitor/full campaign on a stack whose supervisor watch is off (NOT_CONFIGURED) would

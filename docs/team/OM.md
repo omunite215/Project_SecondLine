@@ -198,16 +198,18 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - evidence: PR #220 (steps 1-3): ADR-024 ACCEPTED om; contracts 2.23.0 (make contracts-check OK); ledger heartbeat route + SupervisorI9Reading + V019 i9_unobserved + end-check supervisor_i9; make test-ledger 501 tests 0 failed (OM_35_* x5, SIMULATED, Testcontainers). REMAINING: Kunal step 4 (KG-11 heartbeat, KG-15 i9_observed, >=12-18) + step 5 live check; ADR-024-A / ADR-014-E kunal sign-off.
 
 ### OM-36 · Redis restart identity for the runner (KG-15 O3, pilot F6)
-- meta: P0 | M-4 | 1d | deps: OM-12, OM-05 | status: doing
+- meta: P0 | M-4 | 1d | deps: OM-12, OM-05 | status: done
 - refs: §8 §12 §14 | REQ-007 | T-SEC-01 | ADR-014 | NFR-06
 - build: ADR-014 Addendum F; contracts 2.24.0: `runs/redis_epoch.schema.json` `{redis_run_id, observed_at}` + gateway-tools.yaml `GET /v1/redis-epoch` (operator credential, the same one as `POST /v1/runs`; no run, no financial state); gateway reads Redis `INFO server` `run_id` (40 hex) per request, Redis down or a malformed answer → 503 RETRYABLE_UNAVAILABLE (never a stale or made-up id). Kunal (KG-15): `HttpStack.health()` fills `redis_run_id` before and after each unit; Addendum B rule 1 becomes mechanical.
 - done: ADR-014-F ☑☑; contracts 2.24.0 + codegen + handoff; OM_36_* gateway tests green in CI (parse, restart changes the id on a real Redis, operator-only matrix, Redis down → 503, contract shape); runner half merged; a live unit on core+app is no longer `redis_restart_unknown`.
+- evidence: #235 (gateway GET /v1/redis-epoch, contracts 2.24.0; make test-gateway 165/0 failed) + Kunal's #236 (HttpStack.health() reads it live) merged 2026-12-16; O3 closed.
 
 ### OM-37 · Full-arm false denials: no-trade breaks, escalations, experiment-stack reviewer (KG-17 pilot)
-- meta: P0 | M-4 | 1d | deps: OM-08, OM-11, OM-31 | status: doing
+- meta: P0 | M-4 | 1d | deps: OM-08, OM-11, OM-31 | status: done
 - refs: §8 §11 §14 | REQ-005 REQ-007 | T-SEC-01 | ADR-017 ADR-014 | I3 I6
 - build: ADR-017 Addendum A; EvidenceValidator: INTERNAL_BOOKING not required when the break has no linked trades (every other kind still is); ESCALATE resolves its citations but requires no kinds (checkEscalation, ActionExecutor); infra/compose/experiment.yml + `make up PROFILES="... experiment"` sets LEDGER_APPROVALS_SCRIPTED_CHECKER_ENABLED only on the campaign stack (ADR-014 Addendum C reviewer); default and demo stacks stay off.
 - done: OM_37_* ledger tests + OM_08/OM_31 validator suites green in CI; kit test_om_37_experiment_reviewer; Kunal's rules-under-full re-run on the experiment stack: 0 false denials and no FAILED_ERROR from approvals; ADR-017-A ☑☑.
+- evidence: #237 merged 2026-12-16 08:04Z: OM_37_FullArmFalseDenialsTest x4 (no-trade breaks need no INTERNAL_BOOKING; escalations need no fixed evidence; unknown reason DOMAIN_INVALID); make test-ledger 506 (1 known OM-18 chaos flake, passes alone); experiment compose profile enables the scripted reviewer; tests/kit/test_om_37_experiment_reviewer.py. Kunal approved.
 
 ### OM-14 · Decision receipts: hash chain, signatures, checkpoints
 - meta: P1 | M-3 | 2d | mcs=1d | learn | deps: OM-08 | status: done
@@ -291,3 +293,9 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - build: ARCHITECTURE.md (as-built diagram, trust boundaries, data flows, real-vs-stub table), docs/security-threat-model.md (SEC-01..14 → control → test → result), docs/runbooks.md (setup, reset, relay-crash recovery, key rotation, chaos reruns), OpenAPI links.
 - done: every SEC row cites a test ID + outcome or an explicit gap; the claims rule passes.
 - evidence: ARCHITECTURE.md (as-built diagram, trust boundaries, write path, real/stub/planned table), docs/security-threat-model.md (SEC-01..14 → control → named tests → result → gap with owning card), docs/runbooks.md (setup + known failures, reset, outbox relay recovery, key rotation, chaos/load reruns, halts); tests/kit/test_om_24_threat_model.py (14 rows, every cited test exists, claims rule); make kit-check OK
+
+### OM-39 · Full-arm CA false denials: the validator reads the CA_NOTICE the read tool serves (KG-17 r4)
+- meta: P0 | M-4 | 0.25d | deps: OM-08, OM-37 | status: doing
+- refs: §8 §10 | REQ-005 | T-SEC-01 | ADR-017 | I3
+- build: CorporateActionValidator accepts the event read_corporate_actions serves (latest CA_NOTICE version: id, ISIN, ex_date, whole-number ratio_new/ratio_old = the proposed ratio); a ledger.corporate_actions row still counts. Before: only that table, which no loader fills, so 4/4 CA actions were DOMAIN_INVALID in Kunal's rules-under-full r4 (#231).
+- done: OM_39_* ×4 + OM_08 CA suites green; make test-ledger green; Kunal's rules-under-full re-run: CORPORATE_ACTION commits under full.

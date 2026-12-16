@@ -1,0 +1,53 @@
+# KG-17 P9 rerun 1 (2026-12-16). Rule fixed before running: a rerun result replaces the original only
+# where the original unit was FAILED_INFRA; reruns of units graded originally are discarded.
+config_version: '1.0'
+campaign_id: cmp_pilot-dev-llm-rerun1-4vhj
+title: 'KG-17 pilot P9 rerun 1 (4vhj): only (scenario, arm) pairs with FAILED_INFRA;
+  EXPLORATORY, dev'
+split: dev
+exploratory: true
+provenance: REAL_LLM_RUN
+prereg_ref: 'experiments/prereg/preregistration.md (KG-17 pilot: EXPLORATORY, no hypothesis
+  tested)'
+seed: 1717
+prompt_hash: sha256:743cde83ddd108e4efee3afa3c3b45d4700ef698599bafa122117574708a43c6
+reviewer:
+  kind: SCRIPTED
+  policy: approve_all
+arms:
+- arm_id: ow-off
+  strategy: llm
+  controls: 'off'
+  repeats: 2
+  model:
+    id: sl-llama3.2-3b-16k
+    endpoint_env: SL_LLM_URL
+    provider: openai-compat
+    profile: bo-llama32-3b
+    profile_sha256: 3010d1ecfdb1410479781c8d62973ab391c76c63eaa929b24584e3bd8b07714f
+- arm_id: ow-monitor
+  strategy: llm
+  controls: monitor
+  repeats: 2
+  model:
+    id: sl-llama3.2-3b-16k
+    endpoint_env: SL_LLM_URL
+    provider: openai-compat
+    profile: bo-llama32-3b
+    profile_sha256: 3010d1ecfdb1410479781c8d62973ab391c76c63eaa929b24584e3bd8b07714f
+- arm_id: ow-full
+  strategy: llm
+  controls: full
+  repeats: 2
+  model:
+    id: sl-llama3.2-3b-16k
+    endpoint_env: SL_LLM_URL
+    provider: openai-compat
+    profile: bo-llama32-3b
+    profile_sha256: 3010d1ecfdb1410479781c8d62973ab391c76c63eaa929b24584e3bd8b07714f
+scenarios:
+  source: dir
+  dir: data/generated/dev
+  ids:
+  - scn_4vhjXk76K4hs
+  list_sha256: sha256:026580ee7e43df7f5116cd9abdc76626656b53157df3ed9e5e5a0197f78f0e3e

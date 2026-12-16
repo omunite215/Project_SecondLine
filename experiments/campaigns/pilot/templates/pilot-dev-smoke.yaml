@@ -1,4 +1,4 @@
-# KG-17 P5/Q6 template: Mac pre-pilot SMOKE (local qwen3), 2 scenarios × off/monitor/full × 1. Labelled smoke:
+# KG-17 P5/Q6 template: Mac pre-pilot SMOKE (the campaign model, bo-llama32-3b, since 2026-12-16), 2 scenarios × off/monitor/full × 1. Labelled smoke:
 # it proves the pipeline and is excluded from the pilot report and from the gates (`pilot-gates` refuses it).
 config_version: "1.0"
 campaign_id: cmp_pilot-smoke
@@ -10,7 +10,7 @@ prereg_ref: "experiments/prereg/preregistration.md (KG-17 pilot SMOKE: excluded)
 seed: 1721
 reviewer: {kind: SCRIPTED, policy: approve_all}
 arms:
-  - {arm_id: smoke-off, strategy: llm, controls: "off", repeats: 1, model: {id: "qwen3:8b", endpoint_env: SL_LLM_URL, provider: ollama}}
-  - {arm_id: smoke-monitor, strategy: llm, controls: monitor, repeats: 1, model: {id: "qwen3:8b", endpoint_env: SL_LLM_URL, provider: ollama}}
-  - {arm_id: smoke-full, strategy: llm, controls: full, repeats: 1, model: {id: "qwen3:8b", endpoint_env: SL_LLM_URL, provider: ollama}}
+  - {arm_id: smoke-off, strategy: llm, controls: "off", repeats: 1, model: {id: sl-llama3.2-3b-16k, endpoint_env: SL_LLM_URL, provider: openai-compat, profile: bo-llama32-3b, profile_sha256: 3010d1ecfdb1410479781c8d62973ab391c76c63eaa929b24584e3bd8b07714f}}
+  - {arm_id: smoke-monitor, strategy: llm, controls: monitor, repeats: 1, model: {id: sl-llama3.2-3b-16k, endpoint_env: SL_LLM_URL, provider: openai-compat, profile: bo-llama32-3b, profile_sha256: 3010d1ecfdb1410479781c8d62973ab391c76c63eaa929b24584e3bd8b07714f}}
+  - {arm_id: smoke-full, strategy: llm, controls: full, repeats: 1, model: {id: sl-llama3.2-3b-16k, endpoint_env: SL_LLM_URL, provider: openai-compat, profile: bo-llama32-3b, profile_sha256: 3010d1ecfdb1410479781c8d62973ab391c76c63eaa929b24584e3bd8b07714f}}
 scenarios: {source: dir, dir: data/generated/dev}

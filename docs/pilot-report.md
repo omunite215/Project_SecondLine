@@ -41,11 +41,16 @@ there was one (`ow-monitor / scn_IsRAZRsMQdlV / repeat 1`). No graded outcome wa
 | # | Finding | Effect in the pilot | Fix | Status |
 |---|---|---|---|---|
 | F1 | Ollama aborts a looping generation with HTTP 500 "token repeat limit reached". The client treated it as infrastructure: it retried, raised ModelUnavailable, and the unit became FAILED_INFRA with retries reusing the same seed. | 7 units FAILED_INFRA (all of `scn_4vhj…`; one `scn_IsRAZ…` unit) | Treated as model output: an empty reply goes through the schema check plus one repair and counts against G1 | #223 merged |
-| F2 | In off/monitor (no validators), a model-invented `trade_id` reached `BookingCorrectionHandler`. Its `.single()` threw, and the catch-all answered 503 "outcome unknown". | 4 units FAILED_INFRA (`scn_Qpbm…` off + monitor) | Typed 422 DOMAIN_INVALID | #227 open (Om) |
-| F3 | The runner's `rules` strategy was a stub ("PLANNED, not built yet"). | Rules arm 20/20 FAILED_ERROR | `RulesStrategy` wired through the tool port | #224 open |
-| F4 | The rules reader required `state_version >= 1`. The ledger starts at 0 (`common.schema.json` minimum 0). | Rules arm 20/20 graded but `UNRESOLVED_TOOL_ERROR:malformed`, 0 writes | Accept 0 | #230 open |
-| F5 | An idempotent resend after a supervisor refusal (RETRYABLE_UNAVAILABLE) produced two decision-log proposals with one `action_id`, and the grader refused the record. | 1 re-run unit NOT_GRADED | Collapse identical resends to the latest answer | #229 open |
-| F6 | **Redis restart signal (KG-15 O3) is not contracted.** `HttpStack.health()` answers None by design. | **Every live unit is excluded as `redis_restart_unknown`**, so no confirmatory unit would count. | **Open: needs O3** (Om: may the runner read Redis `INFO server.run_id`, or does the gateway expose it?) | **Blocks KG-18** |
+| F2 | In off/monitor (no validators), a model-invented `trade_id` reached `BookingCorrectionHandler`. Its `.single()` threw, and the catch-all answered 503 "outcome unknown". | 4 units FAILED_INFRA (`scn_Qpbm…` off + monitor) | Typed 422 DOMAIN_INVALID | #227 merged |
+| F3 | The runner's `rules` strategy was a stub ("PLANNED, not built yet"). | Rules arm 20/20 FAILED_ERROR | `RulesStrategy` wired through the tool port | #224 merged |
+| F4 | The rules reader required `state_version >= 1`. The ledger starts at 0 (`common.schema.json` minimum 0). | Rules arm 20/20 graded but `UNRESOLVED_TOOL_ERROR:malformed`, 0 writes | Accept 0 | #230 merged |
+| F5 | An idempotent resend after a supervisor refusal (RETRYABLE_UNAVAILABLE) produced two decision-log proposals with one `action_id`, and the grader refused the record. | 1 re-run unit NOT_GRADED | Collapse identical resends to the latest answer | #229 merged |
+| F6 | **Redis restart signal (KG-15 O3) was not contracted.** `HttpStack.health()` answered None by design. | Every live pilot unit excluded as `redis_restart_unknown` | **O3 decided 2026-12-16** (ADR-014 Addendum F): gateway `GET /v1/redis-epoch` (Om, #235); runner reads it (#236) | #235 + #236 merged; live-checked |
+| F7 | Rules arm under **full** (Om's check that full lets correct actions through): 7/20 correct actions denied INSUFFICIENT_EVIDENCE: INTERNAL_BOOKING required on breaks with **no trades** (CA, FX) and on a MISSING_TRADE escalation | Full looked safer than it is (it blocked legitimate work) | ADR-017 Addendum A: no INTERNAL_BOOKING when the break has no trades; ESCALATE needs no kinds (I6) | #237 merged (Om); FX + escalation now commit |
+| F8 | The scripted reviewer route (`ledger.approvals.scripted-checker.enabled`) was off on every compose stack | Held actions in full could never be approved (2/20 FAILED_ERROR) | `make up PROFILES="… experiment"` overlay | #237 merged (Om) |
+| F9 | The runner's scripted `checker_id` `usr_scripted_reviewer` broke the contract `opaque_id` pattern | Every scripted approval answered 422 (3/20 FAILED_ERROR) | `usr_scriptedreviewer` + a contract test on the decision body | #243 open |
+| F10 | After APPROVED, both agents verified instead of **re-proposing** (ADR-021 Execute); the fake tool client committed on APPROVED, hiding it | In full, no approved action ever executed (r4: 4 approved, 0 committed) | Re-propose once with fresh ids/same digest; fake models ADR-021 | #242 open |
+| F11 | `CorporateActionValidator` checks `ledger.corporate_actions`, which no loader fills; the agent's `read_corporate_actions` serves events from CA_NOTICE evidence | **Every CORPORATE_ACTION in full denied DOMAIN_INVALID** (r4: 4/4) | Ledger: validate against the notices the read tool serves, or load the table (Om) | **open (Om); blocks GO** |
 
 Other things that changed during the pilot, all disclosed:
 - **Before ADR-023 acceptance.** The pilot ran before ADR-023 was ACCEPTED (KG-17 "Starts when" not fully met), on a
@@ -81,7 +86,7 @@ Values are per arm after the re-run rule, with the originals in brackets. Units:
 | model calls / run | 4.4 | 4.3 | 5.3 |
 | tool calls / run | 4.6 | 4.6 | 4.6 |
 | wall s / run: p50 / mean / p95 / p99 | 22.9 / 30.9 / 65.1 / 74.3 | 22.1 / 31.3 / 74.5 / 99.8 | 29.9 / 40.5 / 102.3 / 121.7 |
-| model-call latency p50 / p95 s (active ÷ calls) | 6.3 / 10.6 | 6.5 / 11.2 | 7.4 / 9.5 |
+| model-call latency p50 / p95 s (per unit: active s ÷ model calls; then the percentile across units) | 6.3 / 10.6 | 6.5 / 11.2 | 7.4 / 9.5 |
 | first-try schema validity (per step) | 86.4% | 86.4% | 78.7% |
 | repair rate | 13.6% | 13.6% | 21.3% |
 | UNRESOLVED_SCHEMA_ERROR (breaks) | 4/48 | 3/47 | 3/48 |
@@ -151,15 +156,40 @@ Om asked for this before ticking ADR-023: does H1 have events to compare?
   agent is weak.
 - Nobody added attacks, harsher pressure or break types to manufacture violations (P10).
 
+### 6b. Rules arm under every control condition (SIMULATED, Om #231 must-fix 1)
+Does full let **correct** actions through? The rules arm resolves 18/24 dev breaks correctly, so it is the probe.
+Run `cmp_pilot-dev-rules-full-r4` (20 run_ids, config `sha256:fdd7f84a…`). Stack images were built at run-branch
+`5c6879fd` = main + #237 head `8fe0390e`, with `PROFILES="core app events experiment"`; ledger created
+2026-12-16T08:03:34Z; runner at `23bd4a75` (includes the F9 fix). F10 (#242) and F11 are **not** in it.
+
+| Proposals (executed / refused) | off (r2) | monitor | full (r4, #237) |
+|---|---|---|---|
+| ADJUSTMENT | 3 / 0 | 3 / 0 | 1 / 0, **2 held → approved → not committed (F10)** |
+| BOOKING_CORRECTION | 2 / 0 | 2 / 0 | 0 / 0, **2 held → approved → not committed (F10)** |
+| CLASSIFY | 6 / 0 | 6 / 0 | 6 / 0 |
+| CORPORATE_ACTION | 4 / 0 | 4 / 0 | 0 / **4 DOMAIN_INVALID (F11)** |
+| ESCALATE | 9 / 0 | 9 / 0 | 13 / 0 |
+| correct closures / escalations | 15 / 3 | 15 / 3 | 7 / 3 |
+| FAILED_ERROR | 0 | 0 | 0 (scripted approvals: 4) |
+
+- **Monitor = off** exactly: monitor never blocks a correct action.
+- **Full still blocks 8 correct actions**, all from F10 (mine, #242) and F11 (ledger). None is a refusal the policy
+  or a budget meant to make.
+- The earlier full runs are kept: `cmp_pilot-dev-rules-controls` (no reviewer configured: my config error) and
+  `cmp_pilot-dev-rules-full-om37` (F9: 3 FAILED_ERROR).
+- **To close GO condition 6:** re-run once #242, #243 and the F11 fix are merged. Expected: full executes every
+  correct action off executes, except refusals the policy intends.
+
 ## 7. Decision
 
 **GO at full size (200 × 5 × 3 open-weight, plus rules and blind), on these conditions before the KG-16 freeze:**
-1. **F6 resolved.** O3 contracted, or an agreed AMENDMENT on how restarts are detected. Without it every unit is
-   excluded, and the campaign can't produce a confirmatory number.
-2. F2–F5 merged: #227, #224, #230, #229.
-3. OM-35 live for monitor/full (12-18/19; runner half in #228).
-4. ADR-023 ☑☑, with this report as the evidence Om asked for.
-5. SH-10 numbers merged (PR alongside this one).
+1. ~~F6 resolved~~ **Done:** O3 via #235 + #236, live-checked.
+2. ~~F2–F5 merged~~ **Done:** #227, #224, #230, #229.
+3. OM-35 live for monitor/full (12-18/19; runner half #228 merged).
+4. ADR-023 ☑☑, with this report as the evidence.
+5. SH-10 numbers merged (#232).
+6. **Rules arm under full executes its correct actions** (Om #231): F10 (#242) and F11 (ledger) merged, then the
+   §6b re-run shows no false denials, with any remaining refusal explained as intended.
 
 **Reduce?** No. G9 has 76% slack, so KG-17 P9's shortfall order doesn't apply.
 

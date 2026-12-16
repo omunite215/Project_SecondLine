@@ -39,7 +39,7 @@ from sl_eval.runner.units import Shard, Unit, expand, ordered, unit_seed
 
 JSON = dict[str, Any]
 MAX_RETRIES = 3
-SCRIPTED_CHECKER = "usr_scripted_reviewer"
+SCRIPTED_CHECKER = "usr_scriptedreviewer"  # contract opaque_id: ^[a-z]{2,6}_[0-9A-Za-z]{8,32}$ (one underscore)
 RETRYABLE = frozenset({"service", "provider", "state"})  # E11; review #124 must-fix 2
 AGENT_INPUTS_REASON = "agent_never_ran"  # an llm unit whose agent didn't run: no inputs were used
 PROFILE_REASON = "KG-10 (#122) not on main: the agent's model record has no profile_sha256 yet"

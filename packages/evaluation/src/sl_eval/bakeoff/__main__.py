@@ -68,6 +68,7 @@ def cmd_results(a: argparse.Namespace) -> int:
     from sl_agent.llm.profiles import get_profile
 
     table, runs = {}, {}
+    local: set[str] = set()
     for p in a.profiles:
         camp = RUNS / f"cmp_bakeoff-{p}"
         try:
@@ -75,10 +76,23 @@ def cmd_results(a: argparse.Namespace) -> int:
         except ValueError as e:
             print(f"refused: {p}: {e}")
             return 2
-        runs[p] = FRONTIER_RUNS if get_profile(p).backend == "anthropic" else OPEN_WEIGHT_RUNS
-    pick, why = results.choose(table, runs, Decimal(a.budget_usd) if a.budget_usd else None)
+        prof = get_profile(p)
+        runs[p] = FRONTIER_RUNS if prof.backend == "anthropic" else OPEN_WEIGHT_RUNS
+        if prof.price() is None:
+            local.add(p)  # PROTOCOL rule 2 AMENDED 2026-12-15: unpriced local candidates project Mac-hours
+    try:
+        pick, why = results.choose(
+            table,
+            runs,
+            Decimal(a.budget_usd) if a.budget_usd else None,
+            local=frozenset(local),
+            calendar_hours=Decimal(a.calendar_hours) if a.calendar_hours else None,
+        )
+    except ValueError as e:
+        print(f"refused: {e}")
+        return 2
     out = configs.EVIDENCE / "results.md"
-    out.write_text(results.render_md(table, pick, why, a.tools), encoding="utf-8")
+    out.write_text(results.render_md(table, pick, why, a.tools, frozenset(local)), encoding="utf-8")
     print(f"wrote {_rel(out)}; pick: {pick or 'none eligible'}")
     return 0
 
@@ -96,6 +110,7 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("profiles", nargs="+")
     t.add_argument("--tools", required=True, choices=("SIMULATED", "LIVE"), help="tools label for every row")
     t.add_argument("--budget-usd", default="", help="campaign budget for rule 2 (optional)")
+    t.add_argument("--calendar-hours", default="", help="Mac-hours available for the campaign (local candidates)")
     t.set_defaults(fn=cmd_results)
     a = ap.parse_args(argv)
     return int(a.fn(a))

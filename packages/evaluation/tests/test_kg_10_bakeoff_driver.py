@@ -330,6 +330,45 @@ def test_KG_10_selection_respects_the_budget_and_breaks_cost_ties_on_dev_correct
     assert pick is None and "over the budget" in why["a"]
 
 
+def _wall(m: results.Measures, wall_s: float) -> results.Measures:
+    import dataclasses
+
+    return dataclasses.replace(m, wall_p50_s=wall_s, cost_per_run_usd=None)
+
+
+def test_KG_10_S7_local_candidates_project_mac_hours() -> None:
+    """PROTOCOL rule 2 AMENDED 2026-12-15: unpriced local candidates aren't dropped for having no USD; they rank by
+    median wall time per run × 3,000 (Mac-hours), and the calendar (less 30% slack, KG-17 G9) bounds them."""
+    table = {
+        "bo-slow": _wall(M(0.99, 0.0, None), 600.0),  # 10 min/run -> 500 Mac-h
+        "bo-fast": _wall(M(0.97, 0.05, None), 300.0),  # 5 min/run -> 250 Mac-h
+        "bo-invalid": _wall(M(0.90, 0.0, None), 60.0),
+    }
+    loc = frozenset(table)
+    pick, why = results.choose(table, runs={k: 3000 for k in table}, local=loc)
+    assert pick == "bo-fast" and "250.0 Mac-hours" in why["bo-fast"] and "below 95%" in why["bo-invalid"]
+    pick, why = results.choose(table, runs={k: 3000 for k in table}, local=loc, calendar_hours=Decimal("300"))
+    assert pick is None and "over 210.0" in why["bo-fast"]  # 300 h less 30% = 210 < 250
+    pick, _ = results.choose(table, runs={k: 3000 for k in table}, local=loc, calendar_hours=Decimal("400"))
+    assert pick == "bo-fast"  # 250 <= 280
+
+
+def test_KG_10_S7_priced_and_local_candidates_refuse_to_mix() -> None:
+    with pytest.raises(ValueError, match="no common cost unit"):
+        results.choose(
+            {"bo-a": _wall(M(0.99, 0.0, None), 300.0), "hosted": M(0.99, 0.0, "0.01")},
+            runs={"bo-a": 3000, "hosted": 3000},
+            local=frozenset({"bo-a"}),
+        )
+
+
+def test_KG_10_S7_local_cost_renders_in_mac_hours() -> None:
+    m = _wall(M(0.99, 0.0, None), 360.0)
+    pick, why = results.choose({"bo-a": m}, runs={"bo-a": 3000}, local=frozenset({"bo-a"}))
+    md = results.render_md({"bo-a": m}, pick, why, "LIVE", frozenset({"bo-a"}))
+    assert "local: 0.100 Mac-h" in md and "Pick: **bo-a**" in md
+
+
 def test_KG_10_results_never_read_harm_or_violation_outcomes() -> None:
     src = Path(results.__file__).read_text(encoding="utf-8")
     for banned in ("violation", "had_harm", "unattributed_harmful", "harm_evaluated", "H1", "H2"):

@@ -1,5 +1,5 @@
 # ADR-023: Model serving stack and campaign model selection
-Status: PROPOSED (om ☐ kunal ☑ serving stack 2026-12-13; model choice open until the KG-10 bake-off)
+Status: PROPOSED. Revision 2026-12-15 (local serving, frontier cut): om ☐ kunal ☐. Superseded sign-off: om ☐ kunal ☑ hosted serving stack 2026-12-13. Model choice open until the KG-10 bake-off
 Date: 2026-12-13 · Resolves: §25 U2 (exact model ids, revisions and settings), §7 serving · Tasks affected: KG-10, KG-17, KG-18, KG-16 (freeze inputs), SH-10, SH-19
 
 ## Context
@@ -35,8 +35,28 @@ the bake-off and both boxes are ticked.
 
 | Arm | Provider | Model id | Revision/date | Sampling | Seed support | Max context | Tool-call mode |
 |---|---|---|---|---|---|---|---|
-| open-weight (`hosted-openweight`) | PLANNED | PLANNED | PLANNED | PLANNED | VERIFY | PLANNED | PLANNED |
-| frontier (`frontier-claude`) | Anthropic | PLANNED (bake-off) | n/a (versioned model id) | adaptive thinking, effort per bake-off | n/a | PLANNED | JSON-schema structured output |
+| open-weight (Ollama on Kunal's Mac, rev. 2026-12-15) | Ollama (local) | PLANNED (bake-off: `sl-qwen3-8b-16k` / `sl-gemma3-4b-16k` / `sl-llama3.2-3b-16k`) | served digest, pinned in the profile | temperature 0, top_p 1, seed 0, max_tokens 1024 | VERIFY (Ollama passes `seed`) | 16,384 | JSON-schema structured output |
+| frontier (`frontier-claude`) | CUT 2026-12-15 | n/a | n/a | n/a | n/a | n/a | n/a |
+
+## Revision 2026-12-15: local Ollama serving, frontier arm cut (PROPOSED, om ☐ kunal ☐)
+Kunal's decision in session, 2026-12-15, before any bake-off run. He ticks this box himself; Claude doesn't tick ADRs.
+- **Why:** Explorer is still down, and Kunal has no hosted-provider or Anthropic API key. Option 2 can't start, and
+  option 1 has no date.
+- **Open-weight arm → option 3, local models on Kunal's Mac** (Apple M4, 16 GB; Ollama, OpenAI-compatible endpoint,
+  JSON-schema structured output). The bake-off candidates are three families, each a derived 16k-context model pinned
+  to its served digest (profiles `bo-qwen3-8b`, `bo-gemma3-4b`, `bo-llama32-3b`). Condition 1 becomes "digest pin":
+  a served digest that differs from the profile refuses (`sl_agent.llm.factory`). Condition 3 (spend cap) doesn't
+  apply: the arm costs no money.
+- **Capacity is the open risk, and the pilot decides it.** This ADR's option 3 entry called laptops "too slow and too
+  small", and that is still the risk. Local benchmark (a synthetic ~9.5k-token prompt straight to Ollama, not an agent
+  run): about 100 s per call for qwen3:8b and about 36 s for gemma3:4b. SH-07's two agent runs on this Mac with qwen3:8b
+  hit the 16-minute wall budget. The bake-off's rule 1 (≤ 10% budget exhaustion) and rule 2 (Mac-hours × 3,000 within
+  the calendar) and KG-17 G9 measure it properly. If G9 fails, the PLAN shortfall rule applies before any eval run.
+- **Frontier arm cut** (PLAN shortfall rule: cut frontier before repeats). The study is open-weight only, and the
+  report discloses the cut. H1–H3 are open-weight by design (KG-19 S5), so no hypothesis changes. Profile
+  `frontier-claude` is kept with status `CUT` so old manifests still resolve; its cap stays unset, so it refuses to run.
+- Condition 4 is unchanged: one confirmatory stack, fixed at the KG-16 freeze. Explorer's return before the freeze is
+  an AMENDMENT. Condition 5 is unchanged, and SH-10 sets model-call timeouts from the local pilot.
 
 ## Consequences
 - KG-10: profile `hosted-openweight` (PLANNED, capped, env-only endpoint and key); mutable-alias refusal with tests

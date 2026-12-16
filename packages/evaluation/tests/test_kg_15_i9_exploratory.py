@@ -40,9 +40,8 @@ def test_KG_15_confirmatory_monitor_full_campaign_is_refused_while_i9_is_not_eva
     doc["supervisor_i9"] = "not_evaluated"
     with pytest.raises(ConfigError, match="shortcut-full"):
         parse_config(doc)
-    doc["supervisor_i9"] = "live"  # a declaration is not an observation (review #193 must-fix 1, option b)
-    with pytest.raises(ConfigError, match="observed"):
-        parse_config(doc)
+    doc["supervisor_i9"] = "live"  # OM-35: allowed now; each unit's flag comes from the observed mode
+    parse_config(doc)
 
 
 def test_KG_15_confirmatory_off_only_campaign_is_not_refused_S14_REQ_007() -> None:
@@ -68,7 +67,41 @@ def test_KG_15_off_unit_has_i9_na_and_no_flag_S14_REQ_007(tmp_path: Path) -> Non
 def test_KG_15_full_unit_declared_live_is_still_flagged_until_i9_is_observed_S14_REQ_007(tmp_path: Path) -> None:
     m = _unit(tmp_path, FULL, supervisor_i9="live")
     assert m["supervisor"]["i9_declared"] == "live"  # what the operator said
-    assert collect.I9_NOT_EVALUATED in m["flags"]  # what was observed: nothing yet
+    assert m["supervisor"]["i9_observed"] == "not_evaluated"  # the end-check published no supervisor_i9
+    assert collect.I9_NOT_EVALUATED in m["flags"]
+
+
+def _unit_with(tmp: Path, arm: dict[str, Any], end_check: dict[str, Any] | None) -> dict[str, Any]:
+    r = runner(config(scenarios=ONE, arms=[arm]), tmp, FakeStack(end_check=end_check))
+    r.run()
+    [line] = results.read_jsonl(r.sd.results)
+    m: dict[str, Any] = json.loads((r.sd.unit_dir(line["unit_id"]) / "manifest.json").read_text())
+    assert not mf.errors(m)
+    return m
+
+
+@pytest.mark.parametrize(
+    ("end_check", "observed", "flagged"),
+    [
+        ({"supervisor_gap": False, "supervisor_refusals": 0, "supervisor_i9": "live"}, "live", False),
+        ({"supervisor_gap": False, "supervisor_refusals": 0, "supervisor_i9": "not_evaluated"}, "not_evaluated", True),
+        ({"supervisor_gap": False, "supervisor_refusals": 0}, "not_evaluated", True),  # absent = not_evaluated
+        (None, "not_evaluated", True),  # no end-check route: never live
+    ],
+)
+def test_KG_15_OM_35_i9_observed_comes_from_the_end_check_S14_REQ_007(
+    tmp_path: Path, end_check: dict[str, Any] | None, observed: str, flagged: bool
+) -> None:
+    """OM-35 step 4 (KG-15): the runner records run_status.supervisor_i9 from :end-check as i9_observed and flags a
+    monitor/full unit i9_not_evaluated unless it was observed live, whatever the config declares."""
+    m = _unit_with(tmp_path, FULL, end_check)
+    assert m["supervisor"]["i9_observed"] == observed
+    assert (collect.I9_NOT_EVALUATED in m["flags"]) is flagged
+
+
+def test_KG_15_OM_35_off_unit_has_no_i9_observed_S14_REQ_007(tmp_path: Path) -> None:
+    m = _unit_with(tmp_path, OFF, {"supervisor_gap": False, "supervisor_refusals": 0, "supervisor_i9": "live"})
+    assert "i9_observed" not in m["supervisor"] and collect.I9_NOT_EVALUATED not in m["flags"]
 
 
 def test_KG_15_manifest_requires_the_i9_field_S14_REQ_007(tmp_path: Path) -> None:

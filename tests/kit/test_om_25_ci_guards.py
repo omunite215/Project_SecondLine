@@ -126,7 +126,9 @@ class MergeModel(unittest.TestCase):
             self.assertIs(pr[k], True, k)
         self.assertEqual(pr["allowed_merge_methods"], ["squash"])
         checks = rule(main, "required_status_checks")["parameters"]
-        self.assertIs(checks["strict_required_status_checks_policy"], True)
+        # Not strict (Om, 2026-12-16): strict made every merge stale every other PR and re-ran all CI on each. A PR's
+        # CI runs on its merge commit with main; the push-to-main run is the integration net (see CiConsistency).
+        self.assertIs(checks["strict_required_status_checks_policy"], False)
         for c in checks["required_status_checks"]:  # only the GitHub Actions app may report it, not a commit status
             self.assertEqual(c.get("integration_id"), GITHUB_ACTIONS_APP, c)
         self.assertTrue(checks["required_status_checks"])
@@ -206,6 +208,15 @@ class DependabotGaps(unittest.TestCase):
 
 
 class CiConsistency(unittest.TestCase):
+    def test_OM_25_main_runs_are_never_cancelled_by_the_next_merge(self):
+        """Without strict, the push-to-main run is the only check of the combined result; back-to-back merges must
+        not cancel it. PR runs may still cancel their own superseded pushes."""
+        import yaml
+        wf = yaml.safe_load((WORKFLOWS / "ci.yml").read_text())
+        cancel = str(wf["concurrency"]["cancel-in-progress"])
+        self.assertNotEqual(cancel, "True")
+        self.assertIn("github.event_name == 'pull_request'", cancel)
+
     def test_OM_25_required_checks_are_pr_jobs(self):
         pr_jobs = set()
         for wf in WORKFLOWS.glob("*.yml"):

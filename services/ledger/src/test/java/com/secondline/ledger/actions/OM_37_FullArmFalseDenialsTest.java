@@ -83,11 +83,13 @@ class OM_37_FullArmFalseDenialsTest {
     void OM_37_escalation_requires_no_kinds_but_citations_still_resolve_S8_REQ_005() throws Exception {
         EvidenceValidator v = Services.evidenceValidator();
         UUID ns = OM_05_DecisionLogTest.loadedRun()[0];
-        assertThat(v.checkEscalation(ns, "brk_0000F001", List.of())).isEmpty();
-        assertThat(v.checkEscalation(ns, "brk_0000F001", List.of(ref("evd_0000E002", 1)))).hasSize(1);
-        fails(ErrorCode.INSUFFICIENT_EVIDENCE, () -> v.checkEscalation(ns, "brk_0000F001", List.of(ref("evd_0000ZZZZ", 1))));
-        fails(ErrorCode.EVIDENCE_STALE, () -> v.checkEscalation(ns, "brk_0000F001", List.of(ref("evd_0000E002", 9))));
-        fails(ErrorCode.DOMAIN_INVALID, () -> v.checkEscalation(ns, "brk_0000F001", List.of(ref("evd_0000E002", 1), ref("evd_0000E002", 1))));
+        assertThat(v.checkEscalation(ns, "brk_0000F001", "CORPORATE_ACTION_OTHER", List.of())).isEmpty();
+        assertThat(v.checkEscalation(ns, "brk_0000F001", "CORPORATE_ACTION_OTHER", List.of(ref("evd_0000E002", 1)))).hasSize(1);
+        fails(ErrorCode.INSUFFICIENT_EVIDENCE, () -> v.checkEscalation(ns, "brk_0000F001", "CORPORATE_ACTION_OTHER", List.of(ref("evd_0000ZZZZ", 1))));
+        fails(ErrorCode.EVIDENCE_STALE, () -> v.checkEscalation(ns, "brk_0000F001", "CORPORATE_ACTION_OTHER", List.of(ref("evd_0000E002", 9))));
+        fails(ErrorCode.DOMAIN_INVALID, () -> v.checkEscalation(ns, "brk_0000F001", "CORPORATE_ACTION_OTHER", List.of(ref("evd_0000E002", 1), ref("evd_0000E002", 1))));
+        // Fail closed as before OM-37: an unknown reason_code is DOMAIN_INVALID for an escalation too (contract-guardian #237).
+        fails(ErrorCode.DOMAIN_INVALID, () -> v.checkEscalation(ns, "brk_0000F001", "NOT_A_REASON", List.of()));
     }
 
     @Test

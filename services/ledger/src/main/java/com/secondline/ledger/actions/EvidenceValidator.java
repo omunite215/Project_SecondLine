@@ -72,9 +72,11 @@ public class EvidenceValidator {
 
     /**
      * OM-37 (ADR-017 Addendum A): ESCALATE is always allowed (I6, CauseRules), so no kinds are required, whatever reason
-     * it names. Each citation must still exist, belong to the break and be current; a repeat is DOMAIN_INVALID.
+     * it names. Each citation must still exist, belong to the break and be current; a repeat or an unknown reason_code
+     * is DOMAIN_INVALID (as in {@link #check}).
      */
-    public List<Resolved> checkEscalation(UUID ns, String breakId, List<Ref> refs) {
+    public List<Resolved> checkEscalation(UUID ns, String breakId, String reasonCode, List<Ref> refs) {
+        if (!REQUIRED.containsKey(reasonCode)) throw new LedgerException(ErrorCode.DOMAIN_INVALID, "unknown reason_code");
         return resolveAll(ns, breakId, refs);
     }
 

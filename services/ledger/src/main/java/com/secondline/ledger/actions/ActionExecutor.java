@@ -215,7 +215,7 @@ public class ActionExecutor {
                     .map(r -> new EvidenceValidator.Ref(r.recordId(), Math.toIntExact(r.version()))).toList();
             // OM-37: ESCALATE is always allowed (I6), so its citations must resolve but no kinds are required.
             List<EvidenceValidator.Resolved> resolved = action.type() == ActionType.ESCALATE
-                    ? evidence.checkEscalation(ns, brk.id(), refs)
+                    ? evidence.checkEscalation(ns, brk.id(), c.reasonCode(), refs)
                     : evidence.check(ns, brk.id(), c.reasonCode(), refs);
             c = new ActionContext(ns, runId, run[0], run[1], action, raw, brk, resolved);
             validate(c);

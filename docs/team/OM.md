@@ -197,6 +197,12 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - done: ADRs ☑☑; contracts 2.23.0 + handoff merged; OM_35_* ledger tests green in CI; runner records i9_observed from run_status; live check on core+app+events (supervisor up → live, chaos-stop sl-supervisor mid-run → not_evaluated), labelled SIMULATED faults.
 - evidence: PR #220 (steps 1-3): ADR-024 ACCEPTED om; contracts 2.23.0 (make contracts-check OK); ledger heartbeat route + SupervisorI9Reading + V019 i9_unobserved + end-check supervisor_i9; make test-ledger 501 tests 0 failed (OM_35_* x5, SIMULATED, Testcontainers). REMAINING: Kunal step 4 (KG-11 heartbeat, KG-15 i9_observed, >=12-18) + step 5 live check; ADR-024-A / ADR-014-E kunal sign-off.
 
+### OM-36 · Redis restart identity for the runner (KG-15 O3, pilot F6)
+- meta: P0 | M-4 | 1d | deps: OM-12, OM-05 | status: doing
+- refs: §8 §12 §14 | REQ-007 | T-SEC-01 | ADR-014 | NFR-06
+- build: ADR-014 Addendum F; contracts 2.24.0: `runs/redis_epoch.schema.json` `{redis_run_id, observed_at}` + gateway-tools.yaml `GET /v1/redis-epoch` (operator credential, the same one as `POST /v1/runs`; no run, no financial state); gateway reads Redis `INFO server` `run_id` (40 hex) per request, Redis down or a malformed answer → 503 RETRYABLE_UNAVAILABLE (never a stale or made-up id). Kunal (KG-15): `HttpStack.health()` fills `redis_run_id` before and after each unit; Addendum B rule 1 becomes mechanical.
+- done: ADR-014-F ☑☑; contracts 2.24.0 + codegen + handoff; OM_36_* gateway tests green in CI (parse, restart changes the id on a real Redis, operator-only matrix, Redis down → 503, contract shape); runner half merged; a live unit on core+app is no longer `redis_restart_unknown`.
+
 ### OM-37 · Full-arm false denials: no-trade breaks, escalations, experiment-stack reviewer (KG-17 pilot)
 - meta: P0 | M-4 | 1d | deps: OM-08, OM-11, OM-31 | status: doing
 - refs: §8 §11 §14 | REQ-005 REQ-007 | T-SEC-01 | ADR-017 ADR-014 | I3 I6

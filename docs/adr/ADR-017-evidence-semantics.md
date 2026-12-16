@@ -80,6 +80,10 @@ Each action passes alone but the sequence is wrong (§15 family 3). The async su
   - **Considered and rejected for now: resolving INTERNAL_BOOKING by the break's ISIN or account** (Kunal). The agent
     can't read those records, so it would also need a new read tool: a contract change plus prompt and MCP updates
     two days before the freeze. Possible future work; it would need its own ADR change.
+- **Reviewer (ADR-014 Addendum C, same card).** The SCRIPTED approve-all reviewer, the H2 `full` reviewer, is turned on
+  only on campaign stacks (`infra/compose/experiment.yml`, `make up PROFILES="... experiment"`). The default and demo
+  stacks keep it off. **The pilot's `full` numbers (docs/pilot-report.md) came from a stack without it**, so no held
+  action there could be approved. They are not comparable to campaign `full` units and must be read that way.
 - **Effect on the experiment.** These are fixes before the freeze (KG-17 P10: bug fixes, not tuning). They change
   only what `full` refuses, never what the grader counts. The OPA policy bundle is unchanged (ledger code only), so
   its hash is the same.

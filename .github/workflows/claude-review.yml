@@ -59,7 +59,7 @@ jobs:
           line=$(jq -r 'def word: if test("^[a-z][a-z-]{0,15}$") then . else "?" end;
           def name: if test("^[A-Za-z0-9_]{1,64}$") then . else "?" end;
           [.[] | select(.type == "result") | .permission_denials[]? | (.tool_name // "" | tostring | name) as $t |
-          $t + (if $t == "Bash" then " " + ((.tool_input.command // "") | tostring | split(" ") | map(select(. != "")) | .[0:2] | map(word) | join(" ")) else "" end)]
+          $t + (if $t == "Bash" then " " + ((.tool_input.command // "") | tostring | split(" ") | map(select(. != "")) | .[0:3] | map(word) | join(" ")) else "" end)]
           | if length == 0 then "no denials" else "denied: " + (unique | join(" | ")) end' "$EXECUTION_FILE")
           && echo "$line" && echo "line=$line" >> "$GITHUB_OUTPUT"
       # OM-25: the review always leaves one visible result. The command posts nothing when it finds no issues (its
@@ -79,7 +79,9 @@ jobs:
           n=$(gh api "repos/$REPO/pulls/$PR/comments" --paginate \
             --jq "[.[] | select(.user.login == \"github-actions[bot]\" and .created_at >= \"$STARTED\")] | length" \
             | awk '{s += $1} END {print s + 0}')
-          if [ "$OUTCOME" = success ] && [ "$DENIED" = "no denials" ]; then  # empty = no execution file: not reviewed
+          # The command calls `gh pr comment` (not allowed here) only when it found no issues, so that one refusal,
+          # alone and exactly, is a completed clean review. Empty = no execution file: not reviewed.
+          if [ "$OUTCOME" = success ] && { [ "$DENIED" = "no denials" ] || [ "$DENIED" = "denied: Bash gh pr comment" ]; }; then
             if [ "$n" -gt 0 ]; then result="$n inline comment(s) above."; else result="No high-signal issues found (bugs, CLAUDE.md compliance)."; fi
           else
             result="The review did not complete (step outcome: $OUTCOME; ${DENIED:-no denials list}). Treat this PR as not AI-reviewed."

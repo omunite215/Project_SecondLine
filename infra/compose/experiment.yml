@@ -1,0 +1,8 @@
+# OM-37 (ADR-014 Addendum C, KG-17 pilot): the experiment stack's SCRIPTED approve-all reviewer, the H2 `full` reviewer.
+# The ledger's admin decision route (ApprovalController) is off by default; without it a held REVIEW_REQUIRED action in
+# `full` can never be approved (pilot rules-under-full: 2/20 units FAILED_ERROR). `make up PROFILES="... experiment"`
+# adds this file. Campaign stacks (KG-17/KG-18) use it; the default and demo stacks never do (human maker-checker).
+services:
+  ledger:
+    environment:
+      LEDGER_APPROVALS_SCRIPTED_CHECKER_ENABLED: "true"

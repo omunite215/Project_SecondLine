@@ -101,6 +101,40 @@ class ScriptedStrategy:
         return StrategyOutput("completed", {"proposals": n, "tool_calls": n, "tokens": 0, "model_calls": 0}, record=rec)
 
 
+class RulesStrategy:
+    """KG-07 strategy A (deterministic rules baseline) through the same tool port as the llm arm (KG-15 E5 step 6,
+    E15). Never sees truth or the run manifest (the pipeline strips both for every non-scripted arm). Provenance
+    SIMULATED (KG-15 Q5: the contract enum has no "rules" value). Infrastructure end reasons are classified exactly as
+    for the llm arm, so the arms share one outage tolerance (E1)."""
+
+    kind = "rules"
+    provenance = "SIMULATED"
+
+    def code_hash(self) -> str:
+        from sl_agent.strategies.rules import strategy_code_hash
+
+        return strategy_code_hash()  # R11: the rules' own sources, frozen with the prereg
+
+    def run(self, ctx: UnitContext) -> StrategyOutput:
+        from sl_agent.strategies.rules import run_rules
+
+        res = run_rules(
+            run_id=ctx.run.run_id,
+            tools=ctx.tools,
+            controls=ctx.controls,
+            budgets=budgets_from(ctx.budgets),
+            tools_label="runner",
+        )
+        outcomes = [r.get("outcome") for r in res.reports]
+        cls = INFRA_END_REASONS.get(res.end_reason)
+        if cls is None and any(o in INFRA_OUTCOMES for o in outcomes):
+            cls = "service"  # the rules arm makes no model calls: only a tool can be unavailable
+        if cls is not None:
+            raise InfraError(cls, res.end_reason.upper(), "the rules arm stopped on an infrastructure failure")
+        rr = res.run_report
+        return StrategyOutput(res.end_reason, dict(rr["counters"]), res.trace, rr, model=dict(rr["model"]))
+
+
 class TokenBucket:
     """Per-provider rate limit (E14): `per_minute` calls, refilled continuously. Thread-safe."""
 
@@ -432,4 +466,6 @@ def make_strategy(
         return LlmStrategy(
             arm["model"], bucket=(buckets or {}).get(provider), llm_factory=llm_factory, spend_dir=spend_dir
         )
-    raise NotImplementedError("strategy 'rules' is KG-07 (plan #118): PLANNED, not built yet")
+    if kind == "rules":
+        return RulesStrategy()
+    raise NotImplementedError(f"unknown strategy {kind!r}")

@@ -164,9 +164,9 @@ def _str(body: dict[str, Any], key: str, pattern: re.Pattern[str]) -> str | None
     return v if isinstance(v, str) and pattern.match(v) else None
 
 
-def _int(body: dict[str, Any], key: str) -> int | None:
+def _int(body: dict[str, Any], key: str, minimum: int = 1) -> int | None:
     v = body.get(key)
-    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 1 else None
+    return v if isinstance(v, int) and not isinstance(v, bool) and v >= minimum else None
 
 
 def parse_evidence(body: dict[str, Any]) -> Evidence | None:
@@ -234,7 +234,9 @@ class Reader:
             return r
         status = _str(b, "status", WORD)
         symptom = _str(b, "symptom", WORD)
-        state_version = _int(b, "state_version")
+        # common.schema.json state_version has minimum 0, and the ledger starts a fresh break at 0 (the fake client
+        # starts at 1). With >= 1 every live break read as malformed (KG-17 pilot: rules arm 20/20 UNRESOLVED).
+        state_version = _int(b, "state_version", minimum=0)
         opened = r.body.get("opened_at")
         if status is None or symptom is None or state_version is None or not isinstance(opened, str):
             return r

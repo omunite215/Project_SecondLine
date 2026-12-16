@@ -6,8 +6,12 @@ Spring Boot · Java 21. Stateless except Redis. Each tool call: token → schema
 com.secondline.gateway
   token/     RunTokens [Om] (Ed25519 run JWTs, G2/G3), SigningKeys (JWK file, missing → no start), KeyGen (+ <name>.pub.jwk)
   pipeline/  ToolPipeline.handle [Om] (stage order, conditions, fail-closed mapping); ToolCall/ToolResult/Stage
-  web/       ToolController (strict JSON object bodies), RunController, ErrorAdvice (contract errors only)
-  runs/      RunService: POST /v1/runs, operator token, Idempotency-Key, ledger registers the run first
+  web/       ToolController (strict JSON object bodies), RunController, ErrorAdvice (contract errors only),
+             RedisEpochController: GET /v1/redis-epoch (OM-36, ADR-014 Addendum F) — operator only, checked before Redis is
+             touched; guard/RedisEpoch reads INFO server run_id per request (exactly one 40-hex line), never cached; Redis
+             down or malformed → 503 RETRYABLE_UNAVAILABLE. The KG-15 runner compares it before/after a unit (redis_restart)
+  runs/      RunService: POST /v1/runs, operator token, Idempotency-Key, ledger registers the run first; OperatorCredential
+             (the one constant-time operator check, shared with GET /v1/redis-epoch; set-but-short → no start) — OM-36
   route/     ToolRoutes: every INDEX.json tool → READ | ACTION | SIMULATED | UNROUTED (parity-tested vs ledger-internal.yaml)
   client/    LedgerClient (service JWT scoped to one ns, signed by the SEPARATE service key GATEWAY_SERVICE_JWK_PATH — OM-07;
              4xx pass-through only for contract errors; postAction sends X-Policy-Decision-Id = the call's pre-generated

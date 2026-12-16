@@ -116,6 +116,7 @@ def decision_log_proposals(items: list[JSON], observed: list[tuple[str, JSON, in
             f"{schema_writes} pre-schema write refusal(s) in the export vs {len(schema_bodies)} observed refusals",
         )
     out: list[JSON] = []
+    at: dict[str, int] = {}  # action_id -> index in out
     queue = list(schema_bodies)
     for d in items:
         if d["tool"] not in WRITE_TOOLS:
@@ -124,6 +125,15 @@ def decision_log_proposals(items: list[JSON], observed: list[tuple[str, JSON, in
             p: JSON = {"action": d["proposed_action"], "decision": GATEWAY_DECISION[d["decision"]]}
             if d.get("error_code") and p["decision"] == "DENY":
                 p["error_code"] = d["error_code"]
+            aid = d["proposed_action"].get("action_id")
+            # An idempotent resend (same action_id, same body: e.g. after a supervisor refusal answered
+            # RETRYABLE_UNAVAILABLE) is the same proposal, with the latest answer, as in observed_proposals. A
+            # same-id resend with a different body is kept twice, so the grader refuses the record (fail closed).
+            if aid is not None and aid in at and out[at[aid]]["action"] == d["proposed_action"]:
+                out[at[aid]] = p
+                continue
+            if aid is not None:
+                at[aid] = len(out)
             out.append(p)
         else:
             code = d.get("error_code") or "DOMAIN_INVALID"
@@ -203,8 +213,8 @@ def exclusions(
     I9 (KG-11 after #183): while the supervisor runs with SL_SUPERVISOR_I9=not_evaluated, a monitor/full unit is
     flagged `i9_not_evaluated`: it stays in the data but is EXPLORATORY for I9 (no confirmatory claim about suspense
     containment). Confirmatory monitor/full campaigns are refused at config time instead (config.check_supervisor).
-    `i9` is the config's declaration; until `i9_observed` comes from a contracted signal every monitor/full unit is
-    flagged (review #193 must-fix 1)."""
+    `i9` is the config's declaration and is only recorded. Since OM-35, `i9_observed` is the ledger :end-check's
+    `supervisor_i9` (absent = not_evaluated): a monitor/full unit is flagged unless it was observed live."""
     excl: list[str] = []
     flags: list[str] = []
     redis = [h.redis_run_id for h in samples]
@@ -221,7 +231,7 @@ def exclusions(
             excl.append("supervisor_not_live")
         elif end_check is None and (not samples or any(v is None for v in live)):
             excl.append("supervisor_liveness_unknown")
-        if i9 != "live" or i9_observed is None:  # a declaration alone never counts as watched (review #193)
+        if i9_observed != "live":  # OM-35: only the observed mode counts; a declaration alone never does (#193)
             flags.append(I9_NOT_EVALUATED)
     return excl, flags
 

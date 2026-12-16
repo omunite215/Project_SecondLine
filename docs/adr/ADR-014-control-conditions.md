@@ -213,3 +213,31 @@ H2 isolates enforcement; H1 opportunities are comparable across levels; "off" is
 - **Verification (planned):** `OM_35_monitor_full_commit_without_live_i9_sets_i9_unobserved_S14_REQ_007`,
   `OM_35_end_check_publishes_supervisor_i9_S14_REQ_007`, `OM_35_commit_path_reads_only_the_cache_S8_REQ_008`, and a live
   check: `make chaos-stop SVC=sl-supervisor` mid-run → `not_evaluated`.
+
+## Addendum F (OM-36, PROPOSED 2026-12-16 — om ☑ kunal ☐): Redis restart identity for the runner (KG-15 O3)
+- **Problem (KG-17 pilot F6).** Addendum B's first run-inclusion rule flags a unit when Redis restarted during the run,
+  because call and cost-unit counters reset. The runner can't see a restart: `HttpStack.health()` answers None, so
+  every live pilot unit was excluded as `redis_restart_unknown`, and no confirmatory unit could count.
+- **Options.** (a) The runner connects to Redis and reads `INFO server` itself. (b) The gateway, the only service that
+  talks to Redis, exposes the restart identity. Kunal preferred (a) as smaller; Om decided (b) on 2026-12-16.
+- **Decision (b).**
+  - **Route.** `GET /v1/redis-epoch` on the gateway (gateway-tools.yaml, contracts 2.24.0) answers
+    `{redis_run_id, observed_at}` (`runs/redis_epoch.schema.json`). `redis_run_id` is Redis's `INFO server`
+    `run_id`: 40 lowercase hex characters, new on every Redis process start.
+  - **Who may call.** The operator credential (`GATEWAY_OPERATOR_TOKEN`), the same one that already creates runs
+    (`POST /v1/runs`). No new principal or realm. A run token is refused (403), so the agent can't read it.
+  - **Fail closed.** Read per request, never cached. If Redis is down, or `INFO` has no well-formed `run_id`, the
+    answer is 503 `RETRYABLE_UNAVAILABLE`, never a stale or made-up id. The runner then records `redis_run_id` as
+    None, and the unit stays `redis_restart_unknown`.
+  - **No state.** The route reads, and writes nothing: no financial state, no receipt, no event, no Redis key.
+- **Why not (a).** The compose Redis has no ACLs, so a connection that can read `INFO` can also `FLUSHALL` or rewrite
+  the budget and halt mirror. Giving the evaluation process that connection would put a second writer on the
+  gateway's run-state store. That is a trust-boundary change, and the store is the one Addendum B relies on. (b)
+  keeps Redis reachable only by the gateway, at the cost of one contract change.
+- **Analysis.** Addendum B rule 1 becomes mechanical. The runner reads the epoch before and after each unit. A
+  mismatch flags `redis_restart` and excludes the unit from confirmatory analyses; a missing reading flags
+  `redis_restart_unknown` (KG-15 E10). The rule itself is unchanged.
+- **Verification (planned):** `OM_36_epoch_parses_only_a_40_hex_run_id_S12_REQ_007`,
+  `OM_36_redis_restart_changes_the_epoch_S12_REQ_007` (real Redis), `OM_36_epoch_is_operator_only_T_SEC_01`,
+  `OM_36_redis_down_is_503_never_stale_S8_REQ_007`, and the contract-shape check; live: one `core app` unit carries a
+  `redis_run_id` before and after and isn't `redis_restart_unknown`.

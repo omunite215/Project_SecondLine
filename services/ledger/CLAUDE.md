@@ -23,7 +23,8 @@ com.secondline.ledger
   actions/       OM-08 write path. ActionController (POST /internal/v1/ns/{ns}/actions, X-Policy-Decision-Id /
                  X-Policy-Bundle-Hash) → ActionExecutor (ONE transaction: binding, run FOR SHARE, break FOR UPDATE,
                  full-only I7/I6/I3/type validator/approval, handler, versions, receipt, outbox) · validators:
-                 Evidence, Adjustment (B3 nets the break's trades (booked gross HALF_EVEN to minor units), each confirm price within ½ tick of the booked price; FX needs no trade_id, OM-31), Classify, BookingCorrection (quantity 0 = proven B5 duplicate only, OM-31), CorporateAction, CauseRules · handlers:
+                 Evidence (OM-37, ADR-017 Addendum A: INTERNAL_BOOKING required only when the break has linked trades;
+                 ESCALATE → checkEscalation: citations resolve, no kinds required), Adjustment (B3 nets the break's trades (booked gross HALF_EVEN to minor units), each confirm price within ½ tick of the booked price; FX needs no trade_id, OM-31), Classify, BookingCorrection (quantity 0 = proven B5 duplicate only, OM-31), CorporateAction, CauseRules · handlers:
                  StatusOnly (CLASSIFY/ESCALATE), Adjustment, BookingCorrection (reverse + rebook), CorporateAction
                  (reverse earlier CA entries, S100/S200 × ratio vs S900, whole shares only) · ReceiptWriter (unsigned
                  per-run chain; evidence_validation NOT_CHECKED outside full) · JdbcOutboxWriter (one event_type per
@@ -33,7 +34,8 @@ com.secondline.ledger
   approvals/     JdbcApprovals + ApprovalController (OM-11, ADR-021): hold = request row + REVIEW_REQUIRED receipt (202),
                  30 min expiry (PLANNED, SH-10), decision via admin realm = SCRIPTED reviewer, only with
                  `ledger.approvals.scripted-checker.enabled` (env LEDGER_APPROVALS_SCRIPTED_CHECKER_ENABLED, default false;
-                 a harness/demo that approves must set it), checker usr_ only (service + DB CHECK), checker_kind
+                 set only by infra/compose/experiment.yml = `make up PROFILES="... experiment"`, the campaign stack, OM-37; the demo
+                 approves through /review/**), checker usr_ only (service + DB CHECK), checker_kind
                  HUMAN|SCRIPTED stored per decision and never agent-visible (ADR-014 Addendum C); same digest, single use,
                  GET …/approvals/{id}?run_id= status; the EXECUTED receipt names the approval                  [built]
   onpath/        OnPathSampleController (OM-17, SH-06 h): POST /internal/v1/ns/{ns}/onpath-samples (gateway realm,
@@ -112,6 +114,7 @@ credentials; `LedgerAuth.service(ns)` / `operator()` for requests).
 ## Conventions
 - Write path = validate → approval/idempotency → ONE @Transactional commit (domain change + receipt + outbox) → typed result. Errors only from the contracts ErrorCode enum.
 - OM-08: call `RunState.requireActive(ns, run)` inside the commit transaction (RUN_HALTED). A halt never undoes an earlier commit.
+- Run-flag writes in the commit tx (`markSupervisorGap`, `markI9Unobserved`) UPDATE the agent_runs row that `requireActive` holds FOR SHARE. Safe while a run commits one action at a time (today: the agent is sequential per run, and `AND NOT <flag>` makes each a first-time-only write). If commits per run ever become concurrent, take the per-run advisory lock before `requireSupervisor`, or two share→exclusive upgrades can deadlock (Kunal, review #220).
 - Test names carry spec IDs: `T_SWE_02_concurrentDuplicatesHaveOneEffect`, `T_DOM_01_…`.
 - Testcontainers singleton containers (one Postgres/Kafka per test JVM) — Om's laptop has 16 GB. Local runs -Xmx512m, Gradle workers ≤ 4.
 - Logs: `src/main/resources/logback.xml` masks credentials (OM-15). `:load?bundle_sha256=` (OM-15 SEC-14) loads only the fixture the split MANIFEST names (sha256 of the bundle's JCS).

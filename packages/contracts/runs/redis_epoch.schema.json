@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://secondline.invalid/contracts/2/runs/redis_epoch.schema.json",
+  "title": "Redis restart identity (OM-36, ADR-014 Addendum F, KG-15 O3)",
+  "description": "GET /v1/redis-epoch (gateway, operator credential). redis_run_id is Redis INFO server run_id, new on every Redis process start; the runner reads it before and after a unit, and a change means the run's counters were reset (Addendum B rule 1). Read per request: if Redis is unreachable or its run_id is malformed, the gateway answers 503 RETRYABLE_UNAVAILABLE instead.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["redis_run_id", "observed_at"],
+  "properties": {
+    "redis_run_id": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "observed_at": {"$ref": "../common.schema.json#/$defs/utc_timestamp", "description": "When the gateway read it."}
+  }
+}

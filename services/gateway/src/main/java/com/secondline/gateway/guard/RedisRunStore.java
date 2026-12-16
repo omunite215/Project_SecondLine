@@ -69,6 +69,11 @@ public final class RedisRunStore implements RunStore, AutoCloseable {
         }
     }
 
+    /** OM-36: the raw {@code INFO server} section, for {@link RedisEpoch}. Reads only; no key is touched. */
+    String serverInfo() {
+        return run(c -> c.info("server"));
+    }
+
     @Override
     public Counts count(UUID run, int cost, long nowMillis, Duration ttl) {
         List<Object> r = run(c -> c.eval(COUNT, ScriptOutputType.MULTI,

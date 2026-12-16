@@ -404,7 +404,7 @@ class Runner:
                 f"manifests/{u.unit_id}",
             )
             att.run = run
-            tools = collect.Counting(self.stack.tools(run) if strategy.kind == "llm" else None)
+            tools = collect.Counting(self.stack.tools(run) if strategy.kind in ("llm", "rules") else None)
             att.counting = tools
             watcher = _Watcher(self.stack, run, self.cfg.reviewer, self.opts.poll_s)
             watcher.start()
@@ -434,8 +434,12 @@ class Runner:
             after = self.stack.health()
             end_check = self.stack.end_check(run)  # OM-30 drain check (#126); None = not available
             samples = [before, *watcher.health, after]
-            i9 = self.cfg.raw.get("supervisor_i9", "not_evaluated") if arm["controls"] in ("monitor", "full") else "n/a"
-            excl, flags = collect.exclusions(arm["controls"], samples, end_check, i9)
+            watched = arm["controls"] in ("monitor", "full")
+            i9 = self.cfg.raw.get("supervisor_i9", "not_evaluated") if watched else "n/a"
+            # OM-35 (ADR-014 Addendum E, contracts 2.23.0): the ledger's :end-check publishes the OBSERVED I9 mode for
+            # monitor/full runs; absent (older ledger, or no end-check) means not_evaluated, never live.
+            i9_observed = (str((end_check or {}).get("supervisor_i9") or "not_evaluated")) if watched else None
+            excl, flags = collect.exclusions(arm["controls"], samples, end_check, i9, i9_observed)
 
             if out.record is not None:
                 record, source = out.record, "offline_scripted"
@@ -510,6 +514,7 @@ class Runner:
                 "supervisor_gap": None if end_check is None else bool(end_check.get("supervisor_gap", False)),
                 "supervisor_refusals": None if end_check is None else int(end_check.get("supervisor_refusals", 0)),
                 "i9_declared": i9,
+                **({"i9_observed": i9_observed} if i9_observed is not None else {}),
             }
             try:
                 g = grade(parse_record(record))

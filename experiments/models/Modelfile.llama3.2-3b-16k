@@ -1,0 +1,4 @@
+# KG-10 bake-off candidate (PROTOCOL AMENDED 2026-12-15). `ollama create sl-llama3.2-3b-16k -f experiments/models/Modelfile.llama3.2-3b-16k`
+# then pin the digest from `ollama list` in profiles.toml.
+FROM llama3.2:3b
+PARAMETER num_ctx 16384

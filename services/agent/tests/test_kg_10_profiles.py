@@ -31,9 +31,34 @@ def write(tmp_path: Path, body: str) -> Path:
 
 def test_KG_10_committed_profiles_load_and_hash_is_stable():
     a, b = load_profiles(), load_profiles(DEFAULT_PATH)
-    assert set(a) == {"local-mac", "local-smoke", "explorer-vllm", "frontier-claude", "hosted-openweight"}
+    assert set(a) == {
+        "local-mac",
+        "local-smoke",
+        "bo-qwen3-8b",
+        "bo-gemma3-4b",
+        "bo-llama32-3b",
+        "explorer-vllm",
+        "frontier-claude",
+        "hosted-openweight",
+    }
     assert all(a[n].sha256 == b[n].sha256 and len(a[n].sha256) == 64 for n in a)
-    assert all(p.status == "PLANNED" for p in a.values())  # nothing frozen before the bake-off / ADR-023
+    # nothing frozen before the bake-off / ADR-023; the frontier arm was cut 2026-12-15 (PROTOCOL AMENDED)
+    assert {n: p.status for n, p in a.items() if p.status != "PLANNED"} == {"frontier-claude": "CUT"}
+
+
+def test_KG_10_bakeoff_candidates_are_three_pinned_local_families():
+    """PROTOCOL AMENDED 2026-12-15: the candidates are Ollama models on Kunal's Mac, one per family, each pinned to its
+    served digest, with the same sampling and budget settings (only qwen3 has a think switch)."""
+    ps = load_profiles()
+    bo = {n: p for n, p in ps.items() if n.startswith("bo-")}
+    assert set(bo) == {"bo-qwen3-8b", "bo-gemma3-4b", "bo-llama32-3b"}
+    for p in bo.values():
+        d = p.data
+        assert d["digest_source"] == "ollama" and len(d["digest"]) == 64 and not p.planned
+        same = (d["temperature"], d["top_p"], d["seed"], d["max_tokens"], d["context_len"])
+        assert same == (0.0, 1.0, 0, 1024, 16384)
+        assert p.price() is None  # unpriced: rule 2 projects Mac-hours, not USD
+    assert {n for n, p in bo.items() if "think_switch" in p.data} == {"bo-qwen3-8b"}
 
 
 def test_KG_10_profile_settings_carry_name_and_hash_into_the_record():

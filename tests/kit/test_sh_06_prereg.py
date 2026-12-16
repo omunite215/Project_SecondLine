@@ -23,8 +23,12 @@ def met_blocks(section: str) -> dict[str, str]:
 
 class Prereg(unittest.TestCase):
     def test_SH_06_draft_is_not_in_frozen_tree(self):
+        # The working copy must never read as a frozen one: its title says DRAFT or, once it is ready to freeze (KG-16
+        # refuses a title that still says DRAFT), "freeze candidate"; and it lives outside experiments/prereg/frozen/.
         self.assertTrue(PREREG.is_file())
-        self.assertIn("DRAFT", PREREG.read_text().splitlines()[0])
+        title = PREREG.read_text().splitlines()[0]
+        self.assertTrue("DRAFT" in title or "freeze candidate" in title, title)
+        self.assertNotIn("frozen", PREREG.relative_to(PREREG.parents[2]).parts[:-1])
 
     def test_SH_06_all_twelve_metrics_have_numerator_denominator_unit(self):
         blocks = met_blocks(metrics_section())

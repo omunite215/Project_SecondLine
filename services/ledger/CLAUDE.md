@@ -112,6 +112,7 @@ credentials; `LedgerAuth.service(ns)` / `operator()` for requests).
 ## Conventions
 - Write path = validate → approval/idempotency → ONE @Transactional commit (domain change + receipt + outbox) → typed result. Errors only from the contracts ErrorCode enum.
 - OM-08: call `RunState.requireActive(ns, run)` inside the commit transaction (RUN_HALTED). A halt never undoes an earlier commit.
+- Run-flag writes in the commit tx (`markSupervisorGap`, `markI9Unobserved`) UPDATE the agent_runs row that `requireActive` holds FOR SHARE. Safe while a run commits one action at a time (today: the agent is sequential per run, and `AND NOT <flag>` makes each a first-time-only write). If commits per run ever become concurrent, take the per-run advisory lock before `requireSupervisor`, or two share→exclusive upgrades can deadlock (Kunal, review #220).
 - Test names carry spec IDs: `T_SWE_02_concurrentDuplicatesHaveOneEffect`, `T_DOM_01_…`.
 - Testcontainers singleton containers (one Postgres/Kafka per test JVM) — Om's laptop has 16 GB. Local runs -Xmx512m, Gradle workers ≤ 4.
 - Logs: `src/main/resources/logback.xml` masks credentials (OM-15). `:load?bundle_sha256=` (OM-15 SEC-14) loads only the fixture the split MANIFEST names (sha256 of the bundle's JCS).

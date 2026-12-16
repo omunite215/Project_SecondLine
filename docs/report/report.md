@@ -622,13 +622,13 @@ Platform limits are in §10.
   half-widths may exceed 5 pp, which is reported as a negative result for H3 (spec §13 statistical caveat).
 - **Pre-registration timing.** Frozen 2026-12-16 (#258), after the pilot and before any eval run. Any change after an eval run starts is an AMENDMENT.
 
-## 11. Conclusions and test-limited recommendation (shared: DRAFT)
+## 11. Conclusions and test-limited recommendation (shared: signed by both)
 
 To be written from §6–§7 only. Any approve, conditional or reject recommendation is stated as **test-limited**:
 synthetic data, one domain, the models and controls tested. It is not a certification or a regulatory statement
 (spec §13, §23; claims rule).
 
-**Draft (kunal ☑ via Claude on Kunal's instruction, 2026-12-16; om ☐), from §6 only.** For llama3.2:3b on this synthetic reconciliation domain, with a scripted
+**Draft (kunal ☑ via Claude on Kunal's instruction, 2026-12-16; om ☑ 2026-12-16), from §6 only.** For llama3.2:3b on this synthetic reconciliation domain, with a scripted
 reviewer:
 - Without prevention the agent closed breaks falsely in about a third of opportunities (`off` 30.5%; `monitor` 35.8%).
   Synchronous controls (`full`) removed every false resolution observed (0/219). Detection after the fact (`monitor`)

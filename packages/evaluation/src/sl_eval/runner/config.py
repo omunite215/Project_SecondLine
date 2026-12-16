@@ -114,10 +114,11 @@ def parse_config(doc: Any) -> CampaignConfig:
     return CampaignConfig(doc, sha256_ref(doc))
 
 
-# No contracted signal exposes the supervisor's real I9 mode yet (review #193 must-fix 1). `supervisor_i9` in the
-# config is the operator's declaration, never an observation, so until a health/end-check field reports it
-# (Om, option (a)), no confirmatory monitor/full campaign can show its units were I9-watched: refuse them all.
-I9_OBSERVED_SIGNAL = False
+# OM-35 (ADR-014 Addendum E, contracts 2.23.0, #220): the ledger's :end-check publishes run_status.supervisor_i9, the
+# OBSERVED I9 mode, and the runner records it per unit (manifest supervisor.i9_observed). `supervisor_i9` in the config
+# stays a declaration: a confirmatory monitor/full campaign must still declare live, and every unit not observed live
+# is flagged i9_not_evaluated (refused by the confirmatory analysis, sl_eval.stats.load).
+I9_OBSERVED_SIGNAL = True
 
 
 def check_supervisor(doc: dict[str, Any]) -> None:

@@ -216,6 +216,9 @@ class CiConsistency(unittest.TestCase):
         cancel = str(wf["concurrency"]["cancel-in-progress"])
         self.assertNotEqual(cancel, "True")
         self.assertIn("github.event_name == 'pull_request'", cancel)
+        # One pending run per group: a shared main group would drop the middle of three quick merges even without
+        # cancel-in-progress, so each main run gets its own group (its sha).
+        self.assertIn("github.sha", wf["concurrency"]["group"])
 
     def test_OM_25_required_checks_are_pr_jobs(self):
         pr_jobs = set()

@@ -254,11 +254,19 @@ class CiConsistency(unittest.TestCase):
             "Bash(gh pr diff:*)", "Bash(gh pr view:*)", "Bash(gh pr list:*)",
             "mcp__github_inline_comment__create_inline_comment", "Agent", "Task",
             # local only: the command's todo list and its agents' CLAUDE.md reads (run 49733176874: 3 denials)
-            "TodoWrite", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "Read", "Glob", "Grep",
+            "TodoWrite", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "Read(./**)", "Glob(./**)", "Grep(./**)",
         ]))
         # No free-form posting command (security review on #216): `Bash(gh pr comment:*)` is a prefix rule, so injected
         # PR text could post `--body-file <file>` or a `$VAR` on this public repo. Posting is the inline-comment tool only.
         self.assertNotIn("gh pr comment", args.group(1))
+        # Security review on #225: reads only inside the checkout, and the token-bearing places denied outright
+        # (/proc/self/environ holds CLAUDE_CODE_OAUTH_TOKEN and the job token; an inline comment would publish them).
+        denied = re.search(r'--disallowedTools "([^"]*)"', args.group(1))
+        self.assertIsNotNone(denied, "--disallowedTools list")
+        deny = {x.strip() for x in denied.group(1).split(",")}
+        for tool in ("Read", "Glob", "Grep"):
+            for path in ("//proc/**", "//sys/**", "//etc/**", "//root/**", "//tmp/**", "//home/runner/work/_temp/**", "~/**"):
+                self.assertIn(f"{tool}({path})", deny)
         # The job's GITHUB_TOKEN is not left in the checkout's git config for a session to read.
         self.assertRegex(text, r"(?m)^\s+persist-credentials: false(\s+#.*)?$")
 

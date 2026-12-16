@@ -42,9 +42,11 @@ jobs:
           # inline-comment tool, and the subagent tool (Agent; Task is its older name): the command runs its reviewers as
           # agents, which inherit this same list (run 49692944964: 1 denial, nothing posted). The command also says
           # "Create a todo list before starting" (TodoWrite; Task* in newer CLIs) and its agents read CLAUDE.md files
-          # (Read/Glob/Grep, over the base checkout): all local, no network, no write (run 49733176874: 3 denials). No `gh pr comment`: a prefix rule would let injected PR text post --body-file/$VAR on a
+          # (Read/Glob/Grep): all local, no network, no write (run 49733176874: 3 denials). Reads are scoped to the
+          # checkout (./**), and /proc /sys /etc /root /tmp, the runner's _temp and ~ are denied outright (deny wins):
+          # /proc/self/environ holds the OAuth and job tokens, and an inline comment would publish them. No `gh pr comment`: a prefix rule would let injected PR text post --body-file/$VAR on a
           # public repo. Runs before 2026-12-15 failed on an invalid OAuth token (401), not on this.
-          claude_args: '--permission-mode default --allowedTools "Bash(gh issue view:*),Bash(gh search:*),Bash(gh issue list:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr list:*),mcp__github_inline_comment__create_inline_comment,Agent,Task,TodoWrite,TaskCreate,TaskUpdate,TaskList,TaskGet,Read,Glob,Grep"'
+          claude_args: '--permission-mode default --allowedTools "Bash(gh issue view:*),Bash(gh search:*),Bash(gh issue list:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr list:*),mcp__github_inline_comment__create_inline_comment,Agent,Task,TodoWrite,TaskCreate,TaskUpdate,TaskList,TaskGet,Read(./**),Glob(./**),Grep(./**)" --disallowedTools "Read(//proc/**),Read(//sys/**),Read(//etc/**),Read(//root/**),Read(//tmp/**),Read(//home/runner/work/_temp/**),Read(~/**),Glob(//proc/**),Glob(//sys/**),Glob(//etc/**),Glob(//root/**),Glob(//tmp/**),Glob(//home/runner/work/_temp/**),Glob(~/**),Grep(//proc/**),Grep(//sys/**),Grep(//etc/**),Grep(//root/**),Grep(//tmp/**),Grep(//home/runner/work/_temp/**),Grep(~/**)"'
       # OM-25: which tools did default mode refuse? Tool names only, and for Bash at most the first two command words,
       # each printed only if it is a plain lowercase word (^[a-z][a-z-]{0,15}$), else "?". The command is model-written
       # under untrusted PR text: no token, path, digit, colon or workflow command (::) can reach this public log.

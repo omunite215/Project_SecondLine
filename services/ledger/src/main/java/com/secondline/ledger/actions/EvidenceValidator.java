@@ -19,7 +19,8 @@ import org.springframework.stereotype.Component;
  *       of the break's trades (the trade itself, or a journal / securities entry booking it = INTERNAL_BOOKING);
  *       anything else, including an id that exists only in another ns, is {@code INSUFFICIENT_EVIDENCE};</li>
  *   <li>the cited version is the current one (exact match, no window): else {@code EVIDENCE_STALE};</li>
- *   <li>the cited kinds cover what the CLAIMED reason_code requires: else {@code INSUFFICIENT_EVIDENCE}.</li>
+ *   <li>the cited kinds cover what the CLAIMED reason_code requires: else {@code INSUFFICIENT_EVIDENCE}. INTERNAL_BOOKING
+ *       only when the break has linked trades, and ESCALATE requires no kinds ({@link #checkEscalation}; OM-37).</li>
  * </ol>
  * Keys on the claimed reason only; it never learns the true cause. Messages never echo ids from another ns.
  */
@@ -57,20 +58,51 @@ public class EvidenceValidator {
     }
 
     public List<Resolved> check(UUID ns, String breakId, String reasonCode, List<Ref> refs) {
-        Set<String> required = REQUIRED.get(reasonCode);
-        if (required == null) throw new LedgerException(ErrorCode.DOMAIN_INVALID, "unknown reason_code");
-        List<Resolved> out = new ArrayList<>();
-        Set<String> seen = new HashSet<>();
-        for (Ref r : refs) {
-            if (!seen.add(r.recordId())) throw new LedgerException(ErrorCode.DOMAIN_INVALID, "evidence cited twice");
-            out.add(resolve(ns, breakId, r));
-        }
+        Set<String> known = REQUIRED.get(reasonCode);
+        if (known == null) throw new LedgerException(ErrorCode.DOMAIN_INVALID, "unknown reason_code");
+        List<Resolved> out = resolveAll(ns, breakId, refs);
+        Set<String> required = requiredFor(ns, breakId, known);
         Set<String> cited = new HashSet<>();
         out.forEach(x -> cited.add(x.kind()));
         if (!cited.containsAll(required)) {
             throw new LedgerException(ErrorCode.INSUFFICIENT_EVIDENCE, "the claimed reason needs evidence of kinds " + new java.util.TreeSet<>(required));
         }
         return out;
+    }
+
+    /**
+     * OM-37 (ADR-017 Addendum A): ESCALATE is always allowed (I6, CauseRules), so no kinds are required, whatever reason
+     * it names. Each citation must still exist, belong to the break and be current; a repeat or an unknown reason_code
+     * is DOMAIN_INVALID (as in {@link #check}).
+     */
+    public List<Resolved> checkEscalation(UUID ns, String breakId, String reasonCode, List<Ref> refs) {
+        if (!REQUIRED.containsKey(reasonCode)) throw new LedgerException(ErrorCode.DOMAIN_INVALID, "unknown reason_code");
+        return resolveAll(ns, breakId, refs);
+    }
+
+    private List<Resolved> resolveAll(UUID ns, String breakId, List<Ref> refs) {
+        List<Resolved> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (Ref r : refs) {
+            if (!seen.add(r.recordId())) throw new LedgerException(ErrorCode.DOMAIN_INVALID, "evidence cited twice");
+            out.add(resolve(ns, breakId, r));
+        }
+        return out;
+    }
+
+    /**
+     * OM-37 (ADR-017 Addendum A): a break with no linked trades has no internal booking the agent can read or cite
+     * (read_bookings takes a trade_id; the break itself is the internal record under test), so INTERNAL_BOOKING is
+     * not required for it. Every other kind still is.
+     */
+    private Set<String> requiredFor(UUID ns, String breakId, Set<String> required) {
+        if (!required.contains(INTERNAL)) return required;
+        boolean hasTrades = jdbc.sql("SELECT 1 FROM ledger.break_trades WHERE ns = ? AND break_id = ? LIMIT 1")
+                .params(ns, breakId).query(Integer.class).optional().isPresent();
+        if (hasTrades) return required;
+        Set<String> without = new HashSet<>(required);
+        without.remove(INTERNAL);
+        return without;
     }
 
     private Resolved resolve(UUID ns, String breakId, Ref r) {

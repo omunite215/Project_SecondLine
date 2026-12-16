@@ -87,13 +87,17 @@ public class LedgerSecurityConfig {
         return new SupervisorTokenVerifier(SupervisorTrust.load(path), Clock.systemUTC());
     }
 
-    /** OM-34 / ADR-024: the supervisor's read-only realm. GET only; every other method, and every other caller, 403. */
+    /**
+     * OM-34 / ADR-024: the supervisor's realm. GET only, plus the one write OM-35 (Addendum A) adds: POST
+     * /supervisor/v1/heartbeat, which stores nothing but an in-memory reading. Every other method, and every other caller, 403.
+     */
     @Bean
     @Order(5)
     SecurityFilterChain supervisorRealm(HttpSecurity http, SupervisorTokenVerifier verifier) throws Exception {
         return stateless(http.securityMatcher("/supervisor/**"), new SupervisorRealmFilter(verifier))
                 .authorizeHttpRequests(a -> a
                         .requestMatchers(HttpMethod.GET, "/supervisor/v1/**").hasRole(SupervisorRealmFilter.ROLE_SUPERVISOR)
+                        .requestMatchers(HttpMethod.POST, "/supervisor/v1/heartbeat").hasRole(SupervisorRealmFilter.ROLE_SUPERVISOR)
                         .anyRequest().denyAll())
                 .build();
     }

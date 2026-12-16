@@ -190,11 +190,12 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - evidence: merged #175 (2904b844): ledger supervisor realm + posted-lines route, contracts 2.21.0; handoff docs/team/handoffs/2026-12-13-om-to-kunal-contracts-2.21.0-transaction-lines.md; Kunal approved; CI green. Consumer: KG-11 #192 (in review)
 
 ### OM-35 · Observed I9 mode: supervisor heartbeat → run_status.supervisor_i9 (KG-15 #193 option a)
-- meta: P1 | M-4 | 1.5d | deps: OM-34, OM-30 | status: todo
+- meta: P1 | M-4 | 1.5d | deps: OM-34, OM-30 | status: review
 - refs: §8 §11 §12 §14 | REQ-007 REQ-008 | T-SEC-03 | I9 | ADR-014 ADR-024
 - plan: docs/plans/OM-35.md
 - build: ADR-024 Addendum A (one write in the supervisor realm: POST /supervisor/v1/heartbeat, no financial state) + ADR-014 Addendum E; contracts 2.23.0 (heartbeat schema, run_status.supervisor_i9 optional, absent = not_evaluated); ledger cached I9 reading (stale-after 15 s), V019 one-way agent_runs.i9_unobserved set on monitor/full commits without live I9, :end-check publishes supervisor_i9. Kunal: supervisor heartbeat task + runner writes supervisor.i9_observed and flips I9_OBSERVED_SIGNAL (after the signer lands, ≥ 2026-12-18).
 - done: ADRs ☑☑; contracts 2.23.0 + handoff merged; OM_35_* ledger tests green in CI; runner records i9_observed from run_status; live check on core+app+events (supervisor up → live, chaos-stop sl-supervisor mid-run → not_evaluated), labelled SIMULATED faults.
+- evidence: PR #220 (steps 1-3): ADR-024 ACCEPTED om; contracts 2.23.0 (make contracts-check OK); ledger heartbeat route + SupervisorI9Reading + V019 i9_unobserved + end-check supervisor_i9; make test-ledger 501 tests 0 failed (OM_35_* x5, SIMULATED, Testcontainers). REMAINING: Kunal step 4 (KG-11 heartbeat, KG-15 i9_observed, >=12-18) + step 5 live check; ADR-024-A / ADR-014-E kunal sign-off.
 
 ### OM-14 · Decision receipts: hash chain, signatures, checkpoints
 - meta: P1 | M-3 | 2d | mcs=1d | learn | deps: OM-08 | status: done

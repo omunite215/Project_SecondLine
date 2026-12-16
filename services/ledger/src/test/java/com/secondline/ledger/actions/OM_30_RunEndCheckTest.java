@@ -44,7 +44,7 @@ class OM_30_RunEndCheckTest {
     }
 
     static RunEndCheck check(SupervisorDrain drain) {
-        return new RunEndCheck(JdbcClient.create(LedgerDb.app()), Services.runState(), drain, SHORT);
+        return new RunEndCheck(JdbcClient.create(LedgerDb.app()), Services.runState(), drain, SHORT, () -> true); // OM-35: I9 live
     }
 
     @Test

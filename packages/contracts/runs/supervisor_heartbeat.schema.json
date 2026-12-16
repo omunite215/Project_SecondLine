@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://secondline.invalid/contracts/2/runs/supervisor_heartbeat.schema.json",
+  "title": "Supervisor I9 heartbeat (OM-35, ADR-024 Addendum A, ADR-014 Addendum E)",
+  "description": "POST /supervisor/v1/heartbeat, every 5 s. The supervisor's self-reported I9 mode: live only while its I9 reader is available, I9 isn't labelled not_evaluated, and no I9 evaluation failed since the previous heartbeat. The ledger keeps the latest in memory (no financial state, receipt or event); older than 15 s reads as not live.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["i9_mode", "consumer_group", "started_at", "sent_at"],
+  "properties": {
+    "i9_mode": {"enum": ["live", "not_evaluated"]},
+    "consumer_group": {"const": "sl-supervisor", "description": "The ledger.events consumer group the supervisor runs as (OM-30)."},
+    "started_at": {"$ref": "../common.schema.json#/$defs/utc_timestamp", "description": "When this supervisor process started."},
+    "sent_at": {"$ref": "../common.schema.json#/$defs/utc_timestamp"}
+  }
+}

@@ -261,6 +261,48 @@ class T_SEC_01_LedgerRealmsTest {
     }
 
     @Test
+    void OM_35_heartbeat_realm_matrix_S8_REQ_008() throws Exception {
+        Path ex = Path.of(System.getProperty("contracts.root"), "examples");
+        String hb = example(ex.resolve("runs/supervisor_heartbeat_live.json"));
+        String path = "/supervisor/v1/heartbeat";
+        String before = stateHash(ns) + "|" + financialRows();
+        assertDenied(call(HttpMethod.POST, path, null, hb), "no token");
+        assertDenied(call(HttpMethod.POST, path, LedgerAuth.service(ns), hb), "gateway service token");
+        assertDenied(call(HttpMethod.POST, path, LedgerAuth.OPERATOR, hb), "operator");
+        assertDenied(call(HttpMethod.POST, path, LedgerAuth.supervisorForge(LedgerAuth.SUPERVISOR, ServiceTokens.TYPE,
+                c -> c.audience("gateway-internal")), hb), "the supervisor's gateway halt token");
+        assertThat(call(HttpMethod.POST, path, LedgerAuth.supervisor(), hb).getStatusCode().value()).isEqualTo(204);
+        for (String bad : List.of("supervisor_heartbeat_unknown_mode.json", "supervisor_heartbeat_with_run_id.json",
+                "supervisor_heartbeat_other_group.json")) {
+            ResponseEntity<String> r = call(HttpMethod.POST, path, LedgerAuth.supervisor(), example(ex.resolve("invalid/" + bad)));
+            assertThat(r.getStatusCode().value()).as(bad).isEqualTo(422);
+            assertThat(r.getBody()).as(bad).contains("DOMAIN_INVALID");
+        }
+        assertThat(call(HttpMethod.POST, path, LedgerAuth.supervisor(), "{\"i9_mode\":\"live\",").getStatusCode().value())
+                .as("not JSON").isEqualTo(422);
+        // a valid heartbeat padded past the 4 KiB cap (whitespace keeps it valid JSON and schema-valid): refused unread
+        ResponseEntity<String> big = call(HttpMethod.POST, path, LedgerAuth.supervisor(), hb + " ".repeat(4097));
+        assertThat(big.getStatusCode().value()).as("over the body cap").isEqualTo(422);
+        assertThat(big.getBody()).contains("DOMAIN_INVALID");
+        // the one write the realm takes is this route: any other supervisor POST is still refused
+        assertDenied(call(HttpMethod.POST, "/supervisor/v1/heartbeat/x", LedgerAuth.supervisor(), hb), "supervisor POST elsewhere");
+        assertThat(stateHash(ns) + "|" + financialRows()).as("a heartbeat writes nothing to the database").isEqualTo(before);
+    }
+
+    /** A contracts example as a client would send it: without the x-validates marker (additionalProperties: false). */
+    static String example(Path p) throws Exception {
+        var n = (com.fasterxml.jackson.databind.node.ObjectNode) Contracts.MAPPER.readTree(Files.readString(p));
+        n.remove("x-validates");
+        return n.toString();
+    }
+
+    static String financialRows() throws Exception {
+        return LedgerDb.query(LedgerDb.app(), """
+                SELECT (SELECT count(*) FROM ledger.journal_headers) || '/' || (SELECT count(*) FROM ledger.receipts) || '/'
+                    || (SELECT count(*) FROM ledger.outbox_events) || '/' || (SELECT count(*) FROM ledger.agent_runs)""");
+    }
+
+    @Test
     void T_SEC_01_unlistedRealmsAreClosedHealthIsOpen() throws Exception {
         assertDenied(call(HttpMethod.GET, "/review/v1/approvals", LedgerAuth.OPERATOR, null), "review realm before OM-20");
         assertDenied(call(HttpMethod.GET, "/v1/anything", LedgerAuth.service(ns), null), "unlisted path");

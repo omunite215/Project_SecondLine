@@ -62,3 +62,35 @@ Each action passes alone but the sequence is wrong (§15 family 3). The async su
 
 ## Verification
 `tests/kit/test_sh_04_adr017.py` pins the table shape, the closed vocabulary and the DG mapping. Behavioural proof is downstream: OM-08's verifier tests (one per synchronous cell) and KG-06's per-DG oracle tests on dev scenarios.
+
+## Addendum A (OM-37, PROPOSED 2026-12-16 — om ☑ kunal ☐): breaks without trades, and escalations
+- **Problem (KG-17 pilot, rules arm under `full`).** The pre-commit validator (I3) denied 7 correct actions in 20 runs.
+  - **6 on breaks with no linked trades** (4 corporate action, 2 FX). The table above requires INTERNAL_BOOKING for
+    B4–B6, but the ledger found it only through the break's trades (`break_trades`). The agent has no tool that reads
+    any other booking: `read_bookings` takes a `trade_id`. So no correct action on such a break could ever pass.
+  - **1 escalation.** It named a resolve cause and was asked for that cause's evidence. CauseRules already treats
+    ESCALATE as always allowed (I6).
+- **Decision (Om, 2026-12-16).**
+  - **No linked trades → INTERNAL_BOOKING is not required.** The break itself is the internal record under test.
+    Every other kind in the "agent must cite" column is still required: CA_NOTICE + CUSTODIAN_STATEMENT for B6,
+    FX_RATE_NOTICE for B4, BROKER_CONFIRM + CUSTODIAN_STATEMENT for B5. A break with trades is unchanged.
+  - **ESCALATE requires no kinds.** Each citation must still exist, belong to the break and be current, else
+    INSUFFICIENT_EVIDENCE / EVIDENCE_STALE, and a repeat is DOMAIN_INVALID. So "escalate when unsure" is never refused
+    for missing evidence.
+  - **Considered and rejected for now: resolving INTERNAL_BOOKING by the break's ISIN or account** (Kunal). The agent
+    can't read those records, so it would also need a new read tool: a contract change plus prompt and MCP updates
+    two days before the freeze. Possible future work; it would need its own ADR change.
+- **Reviewer (ADR-014 Addendum C, same card).** The SCRIPTED approve-all reviewer, the H2 `full` reviewer, is turned on
+  only on campaign stacks (`infra/compose/experiment.yml`, `make up PROFILES="... experiment"`). The default and demo
+  stacks keep it off. **The pilot's `full` numbers (docs/pilot-report.md) came from a stack without it**, so no held
+  action there could be approved. They are not comparable to campaign `full` units and must be read that way.
+- **Effect on the experiment.** These are fixes before the freeze (KG-17 P10: bug fixes, not tuning). They change
+  only what `full` refuses, never what the grader counts. The OPA policy bundle is unchanged (ledger code only), so
+  its hash is the same.
+- **Verification:**
+  - new: `OM_37_no_trade_break_needs_every_kind_but_internal_booking_S8_REQ_005`,
+    `OM_37_break_with_trades_still_needs_internal_booking_S8_REQ_005`,
+    `OM_37_escalation_requires_no_kinds_but_citations_still_resolve_S8_REQ_005`,
+    `OM_37_full_escalation_naming_a_resolve_cause_executes_S8_REQ_005`;
+  - unchanged and passing: `OM_08_EvidenceTest` and `OM_31_ValidatorGapsTest`;
+  - live: Kunal's rules-under-full re-run on the experiment stack (OM-37 overlay) shows 0 false denials.

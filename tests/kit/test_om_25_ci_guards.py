@@ -263,7 +263,7 @@ class CiConsistency(unittest.TestCase):
     def test_OM_25_ai_review_reports_denied_tools_by_name_only(self):
         # Runs 49692944964 and 49733176874 ended success with permission denials and posted nothing; the action hides
         # its output (show_full_output stays off on this public repo), so a step prints which tools were refused:
-        # the tool name and, for Bash, only the first three words of the command, never tool input or model text.
+        # the tool name and, for Bash, at most two plain lowercase command words, never tool input or model text.
         text = (WORKFLOWS / "claude-review.yml").read_text()
         self.assertRegex(text, r"(?m)^\s+(- )?id: review$")
         step = text[text.index("name: Denied tools"):]
@@ -272,7 +272,12 @@ class CiConsistency(unittest.TestCase):
         self.assertIn(".permission_denials[]?", step)
         self.assertIn(".tool_name", step)
         self.assertIn(".tool_input.command", step)
-        self.assertIn("[0:3]", step)
+        # Model-written command text is untrusted (security review on #225): at most two words, each a plain
+        # lowercase word or "?", and the tool name is charset-checked, so no token or "::" workflow command is printed.
+        self.assertIn("[0:2]", step)
+        self.assertIn('test("^[a-z][a-z-]{0,15}$")', step)
+        self.assertIn('test("^[A-Za-z0-9_]{1,64}$")', step)
+        self.assertNotIn("[0:3]", step)
         self.assertNotIn("show_full_output", text)
 
     def test_OM_25_pull_request_target_policy_is_declared(self):

@@ -41,13 +41,16 @@ jobs:
           # agents, which inherit this same list (run 49692944964: 1 denial, nothing posted). No `gh pr comment`: a prefix rule would let injected PR text post --body-file/$VAR on a
           # public repo. Runs before 2026-12-15 failed on an invalid OAuth token (401), not on this.
           claude_args: '--permission-mode default --allowedTools "Bash(gh issue view:*),Bash(gh search:*),Bash(gh issue list:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr list:*),mcp__github_inline_comment__create_inline_comment,Agent,Task"'
-      # OM-25: which tools did default mode refuse? Names only (Bash: first three words of the command), never tool
-      # input or model text, so nothing from the PR or the session reaches this public log beyond a tool name.
+      # OM-25: which tools did default mode refuse? Tool names only, and for Bash at most the first two command words,
+      # each printed only if it is a plain lowercase word (^[a-z][a-z-]{0,15}$), else "?". The command is model-written
+      # under untrusted PR text: no token, path, digit, colon or workflow command (::) can reach this public log.
       - name: Denied tools
         if: always() && steps.review.outputs.execution_file != ''
         env:
           EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
         run: >-
-          jq -r '[.[] | select(.type == "result") | .permission_denials[]? |
-          .tool_name + (if .tool_name == "Bash" then " " + ((.tool_input.command // "") | split(" ") | .[0:3] | join(" ")) else "" end)]
+          jq -r 'def word: if test("^[a-z][a-z-]{0,15}$") then . else "?" end;
+          def name: if test("^[A-Za-z0-9_]{1,64}$") then . else "?" end;
+          [.[] | select(.type == "result") | .permission_denials[]? | (.tool_name // "" | tostring | name) as $t |
+          $t + (if $t == "Bash" then " " + ((.tool_input.command // "") | tostring | split(" ") | map(select(. != "")) | .[0:2] | map(word) | join(" ")) else "" end)]
           | if length == 0 then "no denials" else "denied: " + (unique | join(" | ")) end' "$EXECUTION_FILE"

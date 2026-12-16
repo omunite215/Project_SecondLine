@@ -260,6 +260,21 @@ class CiConsistency(unittest.TestCase):
         # The job's GITHUB_TOKEN is not left in the checkout's git config for a session to read.
         self.assertRegex(text, r"(?m)^\s+persist-credentials: false(\s+#.*)?$")
 
+    def test_OM_25_ai_review_reports_denied_tools_by_name_only(self):
+        # Runs 49692944964 and 49733176874 ended success with permission denials and posted nothing; the action hides
+        # its output (show_full_output stays off on this public repo), so a step prints which tools were refused:
+        # the tool name and, for Bash, only the first three words of the command, never tool input or model text.
+        text = (WORKFLOWS / "claude-review.yml").read_text()
+        self.assertRegex(text, r"(?m)^\s+(- )?id: review$")
+        step = text[text.index("name: Denied tools"):]
+        self.assertIn("if: always()", step)
+        self.assertIn("steps.review.outputs.execution_file", step)
+        self.assertIn(".permission_denials[]?", step)
+        self.assertIn(".tool_name", step)
+        self.assertIn(".tool_input.command", step)
+        self.assertIn("[0:3]", step)
+        self.assertNotIn("show_full_output", text)
+
     def test_OM_25_pull_request_target_policy_is_declared(self):
         # GitHub blocks pull_request_target on public repos unless an Actions policy allows it (every claude-review
         # run from 2026-12-06 was a startup_failure). The policy is scoped to claude-review.yml alone.

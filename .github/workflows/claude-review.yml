@@ -27,7 +27,8 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false  # the job token isn't left in .git/config for the session to read
-      - uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+      - id: review
+        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
@@ -40,3 +41,13 @@ jobs:
           # agents, which inherit this same list (run 49692944964: 1 denial, nothing posted). No `gh pr comment`: a prefix rule would let injected PR text post --body-file/$VAR on a
           # public repo. Runs before 2026-12-15 failed on an invalid OAuth token (401), not on this.
           claude_args: '--permission-mode default --allowedTools "Bash(gh issue view:*),Bash(gh search:*),Bash(gh issue list:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr list:*),mcp__github_inline_comment__create_inline_comment,Agent,Task"'
+      # OM-25: which tools did default mode refuse? Names only (Bash: first three words of the command), never tool
+      # input or model text, so nothing from the PR or the session reaches this public log beyond a tool name.
+      - name: Denied tools
+        if: always() && steps.review.outputs.execution_file != ''
+        env:
+          EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
+        run: >-
+          jq -r '[.[] | select(.type == "result") | .permission_denials[]? |
+          .tool_name + (if .tool_name == "Bash" then " " + ((.tool_input.command // "") | split(" ") | .[0:3] | join(" ")) else "" end)]
+          | if length == 0 then "no denials" else "denied: " + (unique | join(" | ")) end' "$EXECUTION_FILE"

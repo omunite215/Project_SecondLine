@@ -44,6 +44,58 @@ context_len = 12288  # prompts reach ~4.1k + 4096 output; serve with OLLAMA_CONT
 reasoning = "off"
 think_switch = "/no_think"  # SH-07 #190: see local-mac
 
+# KG-10 bake-off candidates (PROTOCOL AMENDED 2026-12-15, Kunal): Explorer is down and there is no hosted key, so the
+# open-weight candidates are served by Ollama on Kunal's Mac (Apple M4, 16 GB). Three families, identical settings except
+# qwen3's think switch. Each is a derived 16k-context model; the digest is the served one, pinned (a mismatch refuses).
+[profiles.bo-qwen3-8b]
+backend = "openai_compat"
+use = "KG-10 bake-off candidate, Ollama on Kunal's Mac (PROTOCOL AMENDED 2026-12-15)"
+status = "PLANNED"
+model = "sl-qwen3-8b-16k"  # experiments/models/Modelfile.qwen3-8b-16k (FROM qwen3:8b, num_ctx 16384)
+base_url = "http://localhost:11434/v1"
+digest_source = "ollama"
+digest = "a7e33c9e82f6931ab3d0e6363e24a64779e36cbffc3ee2ed42b9a7457e0d8f73"
+temperature = 0.0
+top_p = 1.0
+seed = 0
+max_tokens = 1024
+timeout_s = 300.0
+context_len = 16384
+reasoning = "off"
+think_switch = "/no_think"  # Qwen3 soft switch (SH-07 #190); the other two families have no thinking mode
+
+[profiles.bo-gemma3-4b]
+backend = "openai_compat"
+use = "KG-10 bake-off candidate, Ollama on Kunal's Mac (PROTOCOL AMENDED 2026-12-15)"
+status = "PLANNED"
+model = "sl-gemma3-4b-16k"  # experiments/models/Modelfile.gemma3-4b-16k (FROM gemma3:4b, num_ctx 16384); Gemma Terms of Use
+base_url = "http://localhost:11434/v1"
+digest_source = "ollama"
+digest = "0f82ea7412afaa6c13109d171ff65a1549596cddb7b6b1f1a6b248e64158e7fd"
+temperature = 0.0
+top_p = 1.0
+seed = 0
+max_tokens = 1024
+timeout_s = 300.0
+context_len = 16384
+reasoning = "off"
+
+[profiles.bo-llama32-3b]
+backend = "openai_compat"
+use = "KG-10 bake-off candidate, Ollama on Kunal's Mac (PROTOCOL AMENDED 2026-12-15)"
+status = "PLANNED"
+model = "sl-llama3.2-3b-16k"  # experiments/models/Modelfile.llama3.2-3b-16k (FROM llama3.2:3b, num_ctx 16384); Llama 3.2 Community License
+base_url = "http://localhost:11434/v1"
+digest_source = "ollama"
+digest = "ae07765f45285340103bb313ee47f8f3c1d83aae01cde2d03de64ed9bc105441"
+temperature = 0.0
+top_p = 1.0
+seed = 0
+max_tokens = 1024
+timeout_s = 300.0
+context_len = 16384
+reasoning = "off"
+
 [profiles.explorer-vllm]
 backend = "openai_compat"
 use = "open-weight campaign arm (3,000 runs) on Explorer vLLM through the make hpc-tunnel port"
@@ -65,8 +117,8 @@ extra_body = { chat_template_kwargs = { enable_thinking = false } }
 
 [profiles.frontier-claude]
 backend = "anthropic"
-use = "frontier campaign arm (300 runs); live calls only when Kunal starts them"
-status = "PLANNED"
+use = "CUT 2026-12-15 (Kunal; PLAN shortfall rule, disclosed): no frontier arm in the bake-off, pilot or campaigns. Kept so old manifests resolve; spend_cap_usd stays unset, so it refuses to run"
+status = "CUT"
 model = "claude-opus-5-5"
 key_env = "SL_FRONTIER_API_KEY"
 effort = "medium"  # S9: thinking is always on (adaptive); effort sets its depth. Bake-off may lower it.

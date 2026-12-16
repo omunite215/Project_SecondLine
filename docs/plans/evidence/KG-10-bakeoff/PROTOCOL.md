@@ -1,6 +1,6 @@
 # KG-10 bake-off protocol (written before any bake-off run)
 
-**Status:** PLANNED. Committed on 2026-12-09, before any bake-off run (plan S10). No result exists yet. Changing anything below after the first run needs an `/amend` entry with a reason. Edited 2026-12-15, still before any run: the measure wording now matches the #210 driver (per step; trace token sums), and the pilot-overlap note under Scenarios.
+**Status:** PLANNED. Committed on 2026-12-09, before any bake-off run (plan S10). No result exists yet. Changing anything below after the first run needs an `/amend` entry with a reason. Edited 2026-12-15, still before any run: Candidates and rule 2 AMENDED (local serving, frontier cut); the measure wording now matches the #210 driver (per step; trace token sums), and the pilot-overlap note under Scenarios.
 
 **Plan:** [docs/plans/KG-10.md](../../KG-10.md), approved by Kunal on 2026-12-09 (PR #117).
 
@@ -16,11 +16,39 @@ Pick the campaign models (open-weight arm and frontier arm) on feasibility and c
 - The chosen scenario ids are written to `scenarios.txt` here before the first run.
 
 ## Candidates
-- **Open-weight:** 2–3 ungated instruct models from different families, sized for the Explorer GPU type. They are chosen after `make hpc-check` shows the GPU inventory (Q2). Each needs a filled `infra/hpc/vllm.sbatch` (weights commit, SIF sha256, tool-call parser).
-- **Frontier:** profile `frontier-claude` (`claude-opus-5-5`, effort `medium`). It runs only once Kunal has:
-  - exported `SL_FRONTIER_API_KEY` in his own shell;
-  - set `spend_cap_usd` in `experiments/models/profiles.toml`.
-- **Smoke only, not candidates:** `local-mac` and `local-smoke`.
+**AMENDED 2026-12-15 (Kunal, before any run; ADR-023 revision):** Explorer is down and there is no hosted or Anthropic key.
+The candidates are local Ollama models on Kunal's Mac, and the frontier arm is cut.
+- **Open-weight:** three ungated instruct models from different families, served by Ollama on Kunal's Mac (Apple M4,
+  16 GB), each a derived 16k-context model pinned to its served digest:
+  - `bo-qwen3-8b` (`sl-qwen3-8b-16k`, Qwen3 8B, think switch `/no_think`);
+  - `bo-gemma3-4b` (`sl-gemma3-4b-16k`, Gemma 3 4B);
+  - `bo-llama32-3b` (`sl-llama3.2-3b-16k`, Llama 3.2 3B).
+  Same sampling and budgets for all three (temperature 0, top_p 1, seed 0, max_tokens 1024). Modelfiles are in
+  `experiments/models/`.
+- **Frontier:** cut (PLAN shortfall rule; disclosed in the report). `frontier-claude` is status `CUT` and refuses.
+- **Smoke only, not candidates:** `local-mac` and `local-smoke` (the `bo-qwen3-8b` profile serves the same model as
+  `local-mac`, but under a pinned digest and its own profile hash).
+- Superseded: Explorer vLLM candidates (2026-12-09), then hosted open-weight (2026-12-13).
+
+## Feasibility (Om #218, written 2026-12-15)
+Arithmetic for the 3,000 open-weight runs (200 × 5 × 3), one model at a time on the one Mac, from measurements that
+existed **before** the bake-off (SH-07 live runs and the synthetic 9.5k-token benchmark), so it doesn't lean on
+bake-off outcomes:
+- `bo-qwen3-8b`: ~100 s per call, and SH-07 runs hit the 16-min wall budget. At ~16 min/run: 3,000 × 16 min ≈
+  **800 Mac-hours ≈ 33 days around the clock**. G9 very likely fails.
+- `bo-gemma3-4b`: ~36 s per call, ~3–10 calls a run: ≈ **90–300 Mac-hours ≈ 4–12 days** around the clock, sharing
+  memory with the stack.
+- `bo-llama32-3b`: smaller and faster again; expected to fit with room to spare.
+
+**Calendar:** 168 Mac-hours (PLAN.md §10, PROPOSED for Kunal's confirmation). Rule 2 drops a candidate whose
+projected Mac-hours exceed 168 × (1 − 30%) = **117.6**. The projection uses the **mean** wall time per run (a
+campaign total is mean × N; Om #219), and `make bakeoff-results` refuses local candidates without `CALENDAR_HOURS`.
+The bake-off measures the off arm only; KG-17 G9's projection over all pilot arms is the binding number.
+
+**Shortfall order if G9 fails** (fixed now, before any pilot number exists; KG-17 P9 holds the rule): see KG-17 P9.
+
+Disclosure: this section was written after the bake-off runs and before the pilot. Its numbers are the pre-bake-off
+measurements above. The shortfall order follows PLAN's existing H3 constraint, not any bake-off result.
 
 ## Procedure
 - 3 repeats per (model, scenario).
@@ -46,6 +74,7 @@ Pick the campaign models (open-weight arm and frontier arm) on feasibility and c
 ## Selection rule (fixed now)
 1. Drop any model whose schema validity after one repair is **below 95%**, or whose budget exhaustion is **above 10%**.
 2. Among the rest, pick the lowest projected campaign cost: GPU-hours × 3,000 runs for open-weight, USD × 300 runs for frontier. It must fit inside the budget.
+   **AMENDED 2026-12-15:** for the local candidates the cost is **Mac-hours per run** (median wall time per run on the one Mac; the Mac is the GPU) × 3,000 runs, and "inside the budget" means the projection fits the calendar. That check is KG-17 G9's: ≥ 30% slack at the measured throughput. A projection past the calendar drops the model like a budget overrun. No frontier arm.
 3. Dev correctness breaks ties only.
 
 **Attempted or executed violation rates are never computed for selection, and never looked at.** Choosing a model by its H1/H2 outcome would bias the experiment.

@@ -532,6 +532,11 @@ Platform limits are in §10.
     share the machine, and that load can widen on-path variance; the pilot's SD already rose from 37.5 to 111.7 ms
     from off to full (`docs/pilot-report.md` §4). Wall-time and E8 efficiency numbers are not comparable with the
     pilot's single-stream timings.
+  - *G2 stop rule not run as a gate.* SH-10 requires G2 (budget exhaustion) per arm after the first eval shard,
+    before further shards start. With both shards running at once there was no such point. G2 was checked instead
+    at 419/600 units (counts from unit manifests, 14:32 UTC): off 0.7%, monitor 1.4%, full 3.0%, all on
+    `max_wall_s` and all under the 10% pause line, so the rule would not have paused the campaign. The final
+    per-arm G2 is reported with §6.
 - **Campaign incident: supervisor halt bug (2026-12-16, 11:03–11:18 UTC; disclosed, not hidden).**
   - *What happened.* While `cmp_open-weight-main` was running, the supervisor tried to halt a `cmp_rules-main` run
     that had already ended. The gateway answered 403 "unknown run", and the supervisor treated that as fatal and

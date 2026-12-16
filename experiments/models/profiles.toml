@@ -83,7 +83,7 @@ reasoning = "off"
 [profiles.bo-llama32-3b]
 backend = "openai_compat"
 use = "KG-10 bake-off candidate, Ollama on Kunal's Mac (PROTOCOL AMENDED 2026-12-15)"
-status = "PLANNED"
+status = "FROZEN"
 model = "sl-llama3.2-3b-16k"  # experiments/models/Modelfile.llama3.2-3b-16k (FROM llama3.2:3b, num_ctx 16384); Llama 3.2 Community License
 base_url = "http://localhost:11434/v1"
 digest_source = "ollama"

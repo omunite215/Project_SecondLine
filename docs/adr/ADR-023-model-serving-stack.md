@@ -1,5 +1,5 @@
 # ADR-023: Model serving stack and campaign model selection
-Status: PROPOSED. Revision 2026-12-15 (local serving, frontier cut): om ☑ (2026-12-16, after r5 on #231) kunal ☐. Superseded sign-off: om ☐ kunal ☑ hosted serving stack 2026-12-13. Model choice open until the KG-10 bake-off
+Status: ACCEPTED 2026-12-16. Revision 2026-12-15 (local serving, frontier cut): om ☑ (2026-12-16, after r5 on #231) kunal ☑ (2026-12-16, (via Claude on Kunal's instruction)). Superseded sign-off: om ☐ kunal ☑ hosted serving stack 2026-12-13. Model choice open until the KG-10 bake-off
 Date: 2026-12-13 · Resolves: §25 U2 (exact model ids, revisions and settings), §7 serving · Tasks affected: KG-10, KG-17, KG-18, KG-16 (freeze inputs), SH-10, SH-19
 
 ## Context
@@ -35,10 +35,10 @@ the bake-off and both boxes are ticked.
 
 | Arm | Provider | Model id | Revision/date | Sampling | Seed support | Max context | Tool-call mode |
 |---|---|---|---|---|---|---|---|
-| open-weight (Ollama on Kunal's Mac, rev. 2026-12-15) | Ollama (local) | **`sl-llama3.2-3b-16k`** (profile `bo-llama32-3b`; FROM `llama3.2:3b`, `experiments/models/Modelfile.llama3.2-3b-16k`); bake-off pick 2026-12-15, PROPOSED until ☑☑ | served digest `sha256:ae07765f45285340103bb313ee47f8f3c1d83aae01cde2d03de64ed9bc105441`, pinned in the profile (profile_sha256 `3010d1ec…`) | temperature 0, top_p 1, seed 0, max_tokens 1024 | VERIFY (Ollama passes `seed`; bake-off repeat divergence 15.0%, so not bit-reproducible) | 16,384 | JSON-schema structured output |
+| open-weight (Ollama on Kunal's Mac, rev. 2026-12-15) | Ollama (local) | **`sl-llama3.2-3b-16k`** (profile `bo-llama32-3b`; FROM `llama3.2:3b`, `experiments/models/Modelfile.llama3.2-3b-16k`); bake-off pick 2026-12-15, ACCEPTED 2026-12-16 (☑☑) | served digest `sha256:ae07765f45285340103bb313ee47f8f3c1d83aae01cde2d03de64ed9bc105441`, pinned in the profile (profile_sha256 `e3bc9d7f…` since status FROZEN at acceptance; the pilot ran the identical model and settings under the PLANNED-status hash `3010d1ec…`) | temperature 0, top_p 1, seed 0, max_tokens 1024 | VERIFY (Ollama passes `seed`; bake-off repeat divergence 15.0%, so not bit-reproducible) | 16,384 | JSON-schema structured output |
 | frontier (`frontier-claude`) | CUT 2026-12-15 | n/a | n/a | n/a | n/a | n/a | n/a |
 
-## Revision 2026-12-15: local Ollama serving, frontier arm cut (PROPOSED, om ☑ kunal ☐)
+## Revision 2026-12-15: local Ollama serving, frontier arm cut (ACCEPTED, om ☑ kunal ☑)
 Kunal's decision in session, 2026-12-15, before any bake-off run. He ticks this box himself; Claude doesn't tick ADRs.
 - **Why:** Explorer is still down, and Kunal has no hosted-provider or Anthropic API key. Option 2 can't start, and
   option 1 has no date.

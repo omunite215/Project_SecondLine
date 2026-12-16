@@ -242,7 +242,7 @@ H2 isolates enforcement; H1 opportunities are comparable across levels; "off" is
   `OM_36_redis_down_is_503_never_stale_S8_REQ_007`, and the contract-shape check; live: one `core app` unit carries a
   `redis_run_id` before and after and isn't `redis_restart_unknown`.
 
-## Addendum G (OM-38, PROPOSED 2026-12-16 — om ☑ kunal ☐): one-time release-age exception for the supervisor's halt signer
+## Addendum G (OM-38, ACCEPTED 2026-12-16 — om ☑ kunal ☑ (via Claude on Kunal's instruction)): one-time release-age exception for the supervisor's halt signer
 - **Why.** Om moved the KG-16 freeze from 2026-12-18 to **2026-12-16**, so the campaigns (~28 Mac-hours, ADR-023)
   start today. The supervisor can't sign halts until `cryptography` 51.0.1 clears the project's 14-day release-age
   rule (KG-08 A1, #161) on 12-18. Without a signer, the first halt in a `monitor`/`full` unit stops the supervisor

@@ -24,6 +24,17 @@ _RETRYABLE = (
 )
 
 
+# Ollama aborts a generation that keeps repeating one token and answers HTTP 500 with this message. The model
+# degenerated on this prompt: that is a model-output failure (the step's schema check and one repair handle it, and
+# it counts against validity), not an unavailable endpoint. Retrying is pointless (same prompt, same seed, same loop),
+# and calling it infrastructure would hide it from G1 and inflate FAILED_INFRA (KG-17 pilot, 2026-12-16).
+_DEGENERATE = ("token repeat limit",)
+
+
+def _degenerate(e: Exception) -> bool:
+    return isinstance(e, openai.InternalServerError) and any(m in str(e) for m in _DEGENERATE)
+
+
 def strip_reasoning(text: str) -> str:
     return _THINK.sub("", text).strip()
 
@@ -86,6 +97,16 @@ class OpenAICompatLlm:
                 resp = self._client.chat.completions.create(**kwargs)
             except _RETRYABLE as e:
                 errors.append(f"{type(e).__name__}: {e}"[:200])
+                if _degenerate(e):  # model output, not infrastructure: an empty reply fails the schema check
+                    meta = {
+                        "finish_reason": "degenerate_repeat",
+                        "retry_errors": errors,
+                        "model_reported": s.model,
+                        "think_switch": switch,
+                        "usage_status": "VERIFY (aborted generation: the endpoint reports no usage)",
+                    }
+                    zero = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+                    return LlmReply("", zero, attempt, meta)
                 if attempt <= s.max_retries:
                     self._sleep(min(2.0 ** (attempt - 1), 8.0))
                     continue

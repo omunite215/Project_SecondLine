@@ -164,3 +164,27 @@ def test_KG_08_openai_client_retries_infrastructure_only_then_fails():
 
     with pytest.raises(ModelUnavailable):
         _client(down).complete([{"role": "user", "content": "x"}], {"type": "object"}, "step")
+
+
+def test_SH_07_KG_17_P9_ollama_token_repeat_abort_is_model_output_not_infrastructure():
+    """§10 REQ-005 / KG-17 P9 (G1 vs G3): Ollama's HTTP 500 "token repeat limit reached" means the model looped on this
+    prompt. It returns at once as an empty reply (the schema check and repair handle it, and it counts against
+    validity); it is never retried and never raised as ModelUnavailable (which the runner would count as FAILED_INFRA).
+    Any other 500 is still infrastructure."""
+    n = {"calls": 0}
+
+    def looped(req: httpx2.Request) -> httpx2.Response:
+        n["calls"] += 1
+        return httpx2.Response(
+            500, json={"error": {"message": "prediction aborted, token repeat limit reached", "type": "api_error"}}
+        )
+
+    r = _client(looped).complete([{"role": "user", "content": "x"}], {"type": "object"}, "step")
+    assert r.text == "" and n["calls"] == 1 and r.meta["finish_reason"] == "degenerate_repeat"
+    assert r.usage["total_tokens"] == 0 and "VERIFY" in r.meta["usage_status"]
+
+    def broken(req: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(500, json={"error": {"message": "model runner crashed"}})
+
+    with pytest.raises(ModelUnavailable):
+        _client(broken).complete([{"role": "user", "content": "x"}], {"type": "object"}, "step")

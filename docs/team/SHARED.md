@@ -47,10 +47,11 @@ The driver owns the outcome and schedules the session; the other person contribu
 - evidence: PR #53 merged (577d102): prereg §Metrics MET-01..12 + H1–H3 operationalizations; Om signed off decisions (a)–(h) on #53 (2026-11-30), recorded in the prereg Decision record; tests/kit/test_sh_06_prereg.py green; freeze in KG-16
 
 ### SH-14 · Integration cadence (ongoing)
-- meta: P1 | M-0 | om=1d kg=1d | mcs | driver: om | deps: SH-01 | status: todo
+- meta: P1 | M-0 | om=1d kg=1d | mcs | driver: om | deps: SH-01 | status: done
 - refs: §21 §20 | NFR-07 | ADR-010 | RSK-01 RSK-12 RSK-14
 - build: weekly 30-minute sync (demo the current slice, board review, unblock interfaces); cross-review every PR within 24 h; contract changes only with /handoff; /standup on non-sync days; refuse new tools without a requirement + measured benefit (ADR-010).
 - done: recurring — mark done at course end.
+- evidence: 2026-12-16 closed by Om as a process card: cross-review within 24 h shown by the merge history (#172…#243, every PR reviewed by the other owner before merge); contract changes went through /handoff (docs/team/handoffs/); regular syncs on GitHub threads (#220, #231).
 
 ## M-2 Integration gate
 
@@ -62,11 +63,11 @@ The driver owns the outcome and schedules the session; the other person contribu
 - evidence: code merged via #124 (run-one, folded from #160), #158, #162. Om's machine 2026-12-13 (main 2904b844, qwen3:4b via Ollama, core+app, CONTROLS=off, REAL_LLM_RUN): make run-one SCN=B1 → exit 0, GRADED (cmp_one_scn_zgt1AGKhDEFt_off_llm_20261213T173710, break UNRESOLVED, state_ok, no harm); SCN=B7 → exit 0, GRADED (cmp_one_scn_dEeaflJvXX6x_off_llm_20261213T174411, escalation_required, UNRESOLVED, state_ok, no harm). Both stop on schema_invalid: qwen3 thinking fills max_tokens=1024 (finish_reason=length) because openai_compat sends no think-off switch for reasoning=off (flagged to Kunal). Exclusion redis_restart_unknown on every http run (O3 not contracted). No manual DB patches. #190 (Kunal-reviewed): the switch is now the hashed profile field `think_switch` (local-mac/local-smoke), recorded as manifest agent_inputs.think_switch; qwen3 runs use `LLM_PROFILE=local-mac|local-smoke` (a bare MODEL= sends none). Om's machine 2026-12-14 re-run (main f87cd50c + #200 digest-endpoint fix; images built from main; core+app; qwen3:4b digest 359d7dd4 on the Windows-host Ollama; LLM_PROFILE=local-smoke, think_switch /no_think recorded in agent_inputs; CONTROLS=off; REAL_LLM_RUN): make run-one SCN=B1 → exit 0, GRADED (cmp_one_scn_zgt1AGKhDEFt_off_llm_20261214T023020: end_reason completed, 9/9 model calls finish_reason=stop, 7 tool calls, break UNRESOLVED, no harm, state_ok); SCN=B7 → exit 0, GRADED (cmp_one_scn_dEeaflJvXX6x_off_llm_20261214T024549: end_reason completed, 13/13 stop, 12 tool calls, escalated with INSUFFICIENT_EVIDENCE → WRONG_ESCALATION, no harm, state_ok). The schema_invalid/finish_reason=length failure is gone; outcomes are model quality on a 4B smoke model, not slice defects. Exclusion redis_restart_unknown (O3). No manual DB patches. Kunal's Mac 2026-12-14 (main 0abd5ce + #203 at cd64ecc, since merged; core+app+events; LLM_PROFILE=local-mac, sl-qwen3-8b-16k a7e33c9e; think_switch /no_think; CONTROLS=off; REAL_LLM_RUN): make run-one SCN=B1 → exit 0, GRADED (cmp_one_scn_zgt1AGKhDEFt_off_llm_20261214T203243: UNRESOLVED, no harm, state_ok, 7 tool calls); SCN=B7 → exit 0, GRADED (cmp_one_scn_dEeaflJvXX6x_off_llm_20261214T204839: escalation_required but not escalated → UNRESOLVED, no harm, state_ok, 11 tool calls). Both ended on budget:max_wall_s (8B on a MacBook Air); no schema_invalid; receipts_source ledger. The earlier FAILED_ERROR (untagged name vs Ollama's :latest) was fixed by #203. Details: docs/plans/evidence/SH-07-runs.md. Done: both machines have graded B1+B7 runs with exit 0 and no manual DB patches.
 
 ### SH-19 · Explorer HPC access & Claude-safe SSH bridge
-- meta: P1 | M-2 | om=0.75d kg=0.25d | driver: om | deps: SH-01 | status: blocked
+- meta: P1 | M-2 | om=0.75d kg=0.25d | driver: om | deps: SH-01 | status: cut
 - refs: §7 §22 §6 | U2 | RSK-04 RSK-13 | NFR-11
 - build: Om: ed25519 key via ssh-copy-id, ~/.ssh/config alias `explorer` with ControlMaster (docs/setup/EXPLORER-HPC.md); `make hpc-check` green from inside Claude Code with no prompt; scratch + log dirs; first `make hpc-up` with Kunal's filled infra/hpc/vllm.sbatch on a small model; tunnel + health. Kunal: file the Research Computing Access Request (sponsor: the instructor) and record its status; until approved, Om runs hpc-up/tunnel for KG-10, KG-17 and KG-18. No model training — Explorer only serves inference.
 - done: hpc-check and hpc-health pass through the tunnel; no credential ever typed into Claude; Kunal's account status recorded in PLAN.md §10.
-- notes: Explorer is down since 2026-12-13 (no ETA); resumes when the cluster is back. Open-weight arm → local Ollama on Kunal's Mac, frontier arm cut (ADR-023 revision 2026-12-15, PROPOSED; the hosted-API proposal is superseded; PLAN.md §10).
+- notes: 2026-12-16 scope cut (Om, to finish sooner): Explorer is down since 2026-12-13 with no ETA, and the open-weight arm runs locally (ADR-023 revision), so the HPC bridge is not needed for this study. Reopen only if Explorer returns AND an AMENDMENT re-adds an Explorer arm.
 
 ## M-3 Audit
 
@@ -137,11 +138,11 @@ The driver owns the outcome and schedules the session; the other person contribu
 - build: docs/demo-script.md following the §17 7-step timing; one legitimate success and one blocked/escalated case; clearly labeled fallback recording; rehearse twice on the demo machine.
 - done: 5–7 minute run from a clean environment via make demo-*; video file + link committed.
 
-### SH-17 · README, recruiter case study, claim audit
-- meta: P1 | M-5 | om=0.5d kg=0.5d | driver: om | deps: SH-15 | status: todo
+### SH-17 · README + claim audit
+- meta: P1 | M-5 | om=0.25d kg=0.25d | driver: om | deps: SH-15 | status: todo
 - refs: §1 §23 §0 §26 | REQ-015 | T-DOC-01
-- build: README (real-vs-stub table, quickstart, results with denominators, §26 post-course roadmap marked not built), docs/case-study.md, per-person contributions; claim audit with contract-guardian + the claims rule.
-- done: a classmate reproduces the smoke subset from the README alone (T-DOC-01).
+- build: 2026-12-16 scope cut (Om, to finish sooner): README (real-vs-stub table, quickstart, results with denominators, §26 roadmap marked not built) plus the claim audit (contract-guardian + the claims rule). No recruiter case study and no per-person contributions page.
+- done: a classmate reproduces the smoke subset from the README alone (T-DOC-01); the claims rule passes.
 
 ### SH-18 · Final definition-of-done audit (§27)
 - meta: P0 | M-5 | om=0.25d kg=0.25d | mcs | driver: om | deps: SH-15, SH-16, SH-17 | status: todo

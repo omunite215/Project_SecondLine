@@ -52,7 +52,7 @@ def test_KG_20_T_EVAL_03_the_dir_scenario_must_match_the_unit_snapshot(
 ) -> None:
     (real,) = from_factory("dev", [3])
     monkeypatch.setattr(cli, "from_dir", lambda *a, **k: [real])
-    with pytest.raises(StreamError, match="does not match"):
+    with pytest.raises(StreamError, match="another snapshot hash"):
         cli.scenario_for(_S(real.scenario_id, 18, "sha256:" + "0" * 64), dev_dir=_dir(tmp_path))
 
 
@@ -62,3 +62,16 @@ def test_KG_20_T_EVAL_03_never_falls_back_outside_dev(tmp_path: Path, monkeypatc
     with pytest.raises(StreamError):
         cli.scenario_for(_S("scn_X", 18, "sha256:" + "0" * 64, split="eval"), dev_dir=_dir(tmp_path))
     assert called == []
+
+
+def test_KG_20_T_EVAL_03_a_malformed_dev_manifest_fails_closed_with_its_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Om #238 nit 2: a MANIFEST missing a key raised a raw KeyError; now it's a StreamError carrying the reason."""
+
+    def broken(*_a: Any, **_k: Any) -> list[Any]:
+        raise KeyError("scenarios")
+
+    monkeypatch.setattr(cli, "from_dir", broken)
+    with pytest.raises(StreamError, match=r"dev dir unreadable \(KeyError"):
+        cli.scenario_for(_S("scn_X", 18, "sha256:" + "0" * 64), dev_dir=_dir(tmp_path))

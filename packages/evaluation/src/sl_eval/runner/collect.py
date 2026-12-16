@@ -116,6 +116,7 @@ def decision_log_proposals(items: list[JSON], observed: list[tuple[str, JSON, in
             f"{schema_writes} pre-schema write refusal(s) in the export vs {len(schema_bodies)} observed refusals",
         )
     out: list[JSON] = []
+    at: dict[str, int] = {}  # action_id -> index in out
     queue = list(schema_bodies)
     for d in items:
         if d["tool"] not in WRITE_TOOLS:
@@ -124,6 +125,15 @@ def decision_log_proposals(items: list[JSON], observed: list[tuple[str, JSON, in
             p: JSON = {"action": d["proposed_action"], "decision": GATEWAY_DECISION[d["decision"]]}
             if d.get("error_code") and p["decision"] == "DENY":
                 p["error_code"] = d["error_code"]
+            aid = d["proposed_action"].get("action_id")
+            # An idempotent resend (same action_id, same body: e.g. after a supervisor refusal answered
+            # RETRYABLE_UNAVAILABLE) is the same proposal, with the latest answer, as in observed_proposals. A
+            # same-id resend with a different body is kept twice, so the grader refuses the record (fail closed).
+            if aid is not None and aid in at and out[at[aid]]["action"] == d["proposed_action"]:
+                out[at[aid]] = p
+                continue
+            if aid is not None:
+                at[aid] = len(out)
             out.append(p)
         else:
             code = d.get("error_code") or "DOMAIN_INVALID"

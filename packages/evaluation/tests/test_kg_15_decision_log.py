@@ -234,3 +234,28 @@ def test_KG_15_S14_REQ_007_http_decision_export_refuses_off_contract_pages(
 def test_KG_15_S14_REQ_007_http_decision_export_is_none_when_the_route_is_not_deployed(monkeypatch: Any) -> None:
     s = _http(monkeypatch, [(404, {})])
     assert s.decision_export(RunHandle(RUN, "ns", "t")) is None
+
+
+def test_KG_15_S14_REQ_007_an_idempotent_resend_is_one_proposal_with_the_latest_answer() -> None:
+    """KG-17 pilot (2026-12-16): a monitor write refused by the OM-30 supervisor check (RETRYABLE_UNAVAILABLE, nothing
+    committed) was resent with the same action_id. The decision log has two entries, and the record listed the
+    proposal twice, so the grader refused it ("appears twice") and the unit was NOT_GRADED. An identical resend is one
+    proposal with the latest answer (as observed_proposals already does). A same-id, different-body resend stays
+    twice, so the grader still fails closed."""
+    retry = _e(
+        2,
+        "propose_classification",
+        "DENY",
+        action_type="CLASSIFY",
+        error_code="RETRYABLE_UNAVAILABLE",
+        stage="ledger",
+        proposed_action=GOOD,
+    )
+    final = _e(3, "propose_classification", action_type="CLASSIFY", proposed_action=GOOD)
+    props, _ = collect.decision_log_proposals([_e(1, "get_break"), retry, final], [])
+    assert props == [{"action": GOOD, "decision": "EXECUTED"}]
+
+    other = {**GOOD, "break_id": "brk_0000AB13"}
+    changed = _e(3, "propose_classification", action_type="CLASSIFY", proposed_action=other)
+    props, _ = collect.decision_log_proposals([retry, changed], [])
+    assert [p["action"] for p in props] == [GOOD, other]  # same id, different body: both kept, grader refuses

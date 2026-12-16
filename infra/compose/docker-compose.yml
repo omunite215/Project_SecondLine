@@ -235,7 +235,7 @@ services:
 
   # ---- obs: OTel collector → Jaeger + Prometheus → Grafana (OM-17: provisioned datasources + dashboards).
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.166.0
+    image: otel/opentelemetry-collector-contrib:0.167.0
     profiles: [obs]
     command: ["--config", "/etc/otelcol/config.yaml"]
     volumes: ["../observability/otel-collector.yaml:/etc/otelcol/config.yaml:ro"]

@@ -1670,6 +1670,7 @@ version = "0.0.0"
 source = { editable = "services/supervisor" }
 dependencies = [
     { name = "aiokafka" },
+    { name = "cryptography" },
     { name = "opentelemetry-api" },
     { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-sdk" },
@@ -1679,6 +1680,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "aiokafka", specifier = "==0.15.0" },
+    { name = "cryptography", specifier = "==51.0.1" },
     { name = "opentelemetry-api", specifier = "==1.45.2" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = "==1.45.2" },
     { name = "opentelemetry-sdk", specifier = "==1.45.2" },

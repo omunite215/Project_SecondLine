@@ -87,24 +87,23 @@ Money, quantities, prices and FX are BigDecimal / NUMERIC / decimal strings end 
 `float`/`double` in the ledger. Journals balance per currency inside the DB transaction (deferred triggers), and
 committed rows are immutable: corrections append reversals.
 
-## Real vs stub vs planned (at this branch)
+## Real vs stub vs planned (2026-12-16, `main`)
 
 | Part | Status | Evidence |
 |---|---|---|
-| ledger: domain, journals, positions, loader, reads, admin | built, merged to `main` (OM-03/04) | `make test-ledger` |
-| ledger: realms, verifier + one-tx write path, idempotency, approvals, outbox relay, signed receipts, review API | built, in PRs #61 → #102 (stacked; waiting on review) | per-card board evidence; `make test-ledger` |
-| gateway: tokens, pipeline, OPA client, budgets/halts, observability | built, in PRs #61 → #101 | `make test-gateway` |
-| OPA decision bundle + system.authz | built (OM-10, PR #82) | `make test-policy`; `tests/infra/test_om_10_policy_e2e.py` |
-| outbox → Kafka | built (OM-13, PR #99); relay on only when `LEDGER_KAFKA_BOOTSTRAP` is set (`make up` sets it with the events profile, SH-16) | `OM_13_*`, `OM_18_BrokerOutageChaosTest` |
-| chaos matrix | built (OM-18, PR #103); SIMULATED | `make test-chaos` → `docs/chaos-results.md` |
-| load harness | built and measured on Om's laptop (OM-19, PR #106); SIMULATED, Kunal's laptop VERIFY | `make test-load` → `docs/load-results.md` |
-| MCP adapter | built, in PR #80 (OM-06), not on this branch | PR #80 |
-| agent (LangGraph) | in PR #90 (KG-08) | PR #90 |
-| supervisor | in PR #58 (KG-11), changes requested | PR #58 |
-| scenario factory, grader, audit verifier | in PRs #54/#55/#57, #89, #91 (Kunal) | those PRs |
-| review console | PLANNED (OM-21/22); API side built (OM-20) | `OM_20_*` |
-| runner, campaigns, stats, replay, eval API | PLANNED (KG-13…KG-22) | board |
-| demo environment | PLANNED (OM-23) | board |
+| ledger: domain, journals, loader, realms, one-tx verifier + write path, idempotency, approvals, outbox, signed receipts, review API, heartbeat route | built, merged | `make test-ledger` |
+| gateway: tokens, pipeline, OPA client, budgets/halts, observability | built, merged | `make test-gateway` |
+| OPA decision bundle + system.authz | built, merged (OM-10) | `make test-policy` |
+| outbox → Kafka → supervisor (I9 live, signed halts, heartbeat) | built, merged (OM-13, KG-11 #247) | `OM_13_*`, `make test-supervisor` |
+| MCP adapter | built, merged (OM-06) | `make test-mcp` |
+| agent (LangGraph) + rules baseline; prompts FROZEN | built, merged (KG-07/08/09) | `make test-agent` |
+| scenario factory, grader, audit verifier | built, merged (KG-02..06, KG-12) | `make test-factory`, `make test-eval`, `make verify-chain` |
+| runner, campaigns, stats, replay | built, merged (KG-15/16/19/20); campaign REAL LLM RUN in progress | `make test-eval` |
+| review console | built, merged (OM-21/22) | `make test-console` |
+| demo environment | built (OM-23, SH-16); rehearsed twice | `make demo-test` |
+| chaos matrix, load harness | built; SIMULATED (one laptop) | `docs/chaos-results.md`, `docs/load-results.md` |
+| image track (SH-20) | slice built: renderer, OCR gate, Augraphy, pix2pix; EXPLORATORY | `packages/image-track/README.md` |
+| frontier arm, Explorer arm, blind set, eval API | cut (ADR-023 revision, AMENDMENT-2, 2026-12-16 scope cuts) | `docs/team/PLAN.md` §7 |
 
 Stubs in tests:
 - The gateway's unit tests use a stub ledger and stub OPA.

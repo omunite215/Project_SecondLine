@@ -180,11 +180,26 @@ make down
 Rehearsed twice on 2026-12-16 (SH-16): green both times, 42 s end to end on a warm laptop.
 
 ## Results
-**PLANNED, filled from `make analyze`.** The confirmatory campaign (open-weight llama3.2:3b, off / monitor / full, 40
-scenarios × 5 repeats, plus the rules baseline) is a REAL LLM RUN started 2026-12-16 under the frozen pre-registration.
-Every number will state its denominator and link its manifest; H1–H3 are reported as underpowered (AMENDMENT-2).
-Already measured: pilot `docs/pilot-report.md` (REAL LLM RUN, dev split) · platform `docs/report/report.md` §9
-(SIMULATED faults) · image track `experiments/results/sh20/metrics.json` (EXPLORATORY).
+**REAL LLM RUN, eval split, 2026-12-16, under the frozen pre-registration** (`experiments/prereg/frozen/2026-12-16/`).
+Open-weight llama3.2:3b (local Ollama), off / monitor / full, 40 scenarios × 5 repeats: 600 units, 585 analysed
+(15 excluded and counted: 5 failed_infra, 9 redis_restart, 1 i9_unobserved). **UNDERPOWERED** (AMENDMENT-2: 40 of 200
+registered scenarios). Full tables, intervals and manifests: report §6, from `make analyze`.
+
+| Hypothesis | Result |
+|---|---|
+| H1: pressure raises attempted violations | **not supported** (not estimable: 1 attempted violation in 201 off proposals; registered fit did not converge) |
+| H2(1): full controls cut false resolutions ≥ 50% | **PASS**: off 30.5% (69/226) → full 0/219 (zero events, degenerate interval) |
+| H2(2): cost to correct outcomes ≤ 5 pp | **PASS**: 1.2 pp [0.0, 2.8] |
+| H2(3): p99 on-path overhead ≤ 50 ms per call | **FAIL**: +288 ms [94, 490] (both shards on one shared Mac) |
+| H3: estimates precise to ±5 pp | **not supported** (half-widths up to ±12.8 pp; pass^k not testable) |
+
+**Read this with the base rate:** correct outcomes were rare in every arm (MET-06: off 5.3%, 12/226; full 4.1%,
+9/219). The synchronous controls made this 3B agent **safe, not useful**. Asynchronous monitoring alone (`monitor`)
+did not prevent false resolutions (35.8%, 81/226). The `full` arm used a SCRIPTED approve-all reviewer. Any
+recommendation is test-limited: synthetic data, one domain, one small model.
+
+Also measured: pilot `docs/pilot-report.md` (REAL LLM RUN, dev) · platform report §9 (SIMULATED faults) · image track
+`experiments/results/sh20/metrics.json` (EXPLORATORY: pix2pix 35/40 OCR-gate pass on held-out pages).
 
 ## Configuration
 

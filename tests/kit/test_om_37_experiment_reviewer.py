@@ -17,8 +17,16 @@ FLAG = "LEDGER_APPROVALS_SCRIPTED_CHECKER_ENABLED"
 class ExperimentReviewer(unittest.TestCase):
     def test_OM_37_overlay_enables_only_the_scripted_checker(self):
         doc = yaml.safe_load(OVERLAY.read_text())
-        self.assertEqual(set(doc["services"]), {"ledger"})  # touches nothing else
+        self.assertEqual(set(doc["services"]), {"ledger", "sl-supervisor"})  # touches nothing else
         self.assertEqual(doc["services"]["ledger"], {"environment": {FLAG: "true"}})
+
+    def test_OM_38_campaign_stack_has_no_i9_escape_hatch(self):
+        # ADR-014 Addendum G (#247 review): on the campaign stack the supervisor must refuse to start unless I9 can
+        # really run, instead of silently running without it under the base file's SL_SUPERVISOR_I9=not_evaluated.
+        doc = yaml.safe_load(OVERLAY.read_text())
+        self.assertEqual(doc["services"]["sl-supervisor"], {"environment": {"SL_SUPERVISOR_I9": ""}})
+        base = set(yaml.safe_load(BASE.read_text())["services"])
+        self.assertLessEqual(set(doc["services"]), base)  # an override, never a new (empty) service
 
     def test_OM_37_default_stack_keeps_it_off(self):
         ledger = yaml.safe_load(BASE.read_text())["services"]["ledger"]

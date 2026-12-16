@@ -436,15 +436,18 @@ def test_KG_16_prompt_hash_matches_the_agent() -> None:
 
 
 def test_KG_16_real_repo_dry_run_refuses_today_and_reads_no_sealed_split(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Today's repo is not freezable (DRAFT prereg, no stats code …; the KG-09 prompt bundle is FROZEN): the dry
-    run must say so without raising, and in an agent session it must not open sealed manifests."""
+    """Today's repo is not freezable until ADR-023 is ☑☑ (profile FROZEN) and the operator reads the sealed manifests:
+    the dry run must say so without raising, and in an agent session it must not open sealed manifests."""
     opened: list[str] = []
     real = fz._Collector.read
     monkeypatch.setattr(fz._Collector, "read", lambda self, rel: (opened.append(rel), real(self, rel))[1])
     _, problems = fz.collect(fz.REPO, agent=True)
     assert problems
-    assert {"prereg_text", "analysis", "bootstrap"} <= names(problems)
-    assert "prompt_bundle" not in names(problems)  # every prompt FROZEN and FROZEN.sha256 holds the bundle hash
+    # #234 freeze prep + #248 prompt freeze: what remains is ADR-023 (profile FROZEN) and the operator's manifests.
+    assert "model_profiles" in names(problems)
+    assert not {"prompt_bundle", "prereg_text", "analysis", "bootstrap", "campaign_templates", "signoffs"} & names(
+        problems
+    )
     assert not set(opened) & set(fz.SEALED_MANIFESTS.values())
 
 

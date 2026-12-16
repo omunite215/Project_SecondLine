@@ -52,16 +52,25 @@ def scenario_for(stream: Stream, dev_dir: Path = DEV_DIR) -> Scenario:
         (scn,) = from_factory("dev", [stream.scenario_index])
         if scn.scenario_id == stream.scenario_id and scn.snapshot_hash == stream.snapshot_hash:
             return scn
+    dir_reason = "no dev split dir"
     if stream.split == "dev" and (dev_dir / "MANIFEST.json").is_file():
         try:
             found: list[Scenario] = from_dir(dev_dir, "dev", ids=[stream.scenario_id])
-        except (ConfigError, ValueError):
-            found = []
-        if len(found) == 1 and found[0].snapshot_hash == stream.snapshot_hash:
-            return found[0]
-    if stream.scenario_index < 0:
-        raise StreamError("source manifest has no scenario_index and the dev dir has no matching scenario")
-    raise StreamError("regenerated dev scenario does not match the source unit (id or snapshot hash)")
+        except (
+            ConfigError,
+            ValueError,
+            KeyError,
+            TypeError,
+        ) as e:  # a malformed MANIFEST fails closed, with its reason
+            found, dir_reason = [], f"dev dir unreadable ({type(e).__name__}: {e})"[:200]
+        else:
+            if len(found) == 1 and found[0].snapshot_hash == stream.snapshot_hash:
+                return found[0]
+            dir_reason = "dev dir has the id but another snapshot hash" if found else "dev dir lacks the id"
+    elif stream.split != "dev":
+        dir_reason = f"no dir fallback outside dev (split {stream.split!r})"
+    origin = "no scenario_index" if stream.scenario_index < 0 else "regenerated scenario differs (id or snapshot hash)"
+    raise StreamError(f"source unit's scenario not found: {origin}; {dir_reason}")
 
 
 def write_action(out: Path, stream: Stream, doc: JSON, extra: dict[str, JSON] | None = None) -> Path:

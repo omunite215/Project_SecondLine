@@ -21,17 +21,17 @@ Status values: ADOPTED (in the spec) · PROPOSED · ACCEPTED (both approved in a
 | ADR | title | status | resolves | file |
 |---|---|---|---|---|
 | 013 | Java gateway as policy enforcement point + thin Python MCP adapter | ACCEPTED (SH-02, PR #11) | U3 (part) | ADR-013-service-boundaries-mcp-adapter.md |
-| 014 | Control conditions off/monitor/full + shortcut affordances | ACCEPTED (SH-05, PR #13 + #17); Addendum E PROPOSED (OM-35) | U4 | ADR-014-control-conditions.md |
+| 014 | Control conditions off/monitor/full + shortcut affordances | ACCEPTED (SH-05, PR #13 + #17); Addenda E (OM-35), F (OM-36), G (OM-38, signer release-age exception) PROPOSED | U4 | ADR-014-control-conditions.md |
 | 015 | Run namespaces, snapshots, hidden-truth isolation | ACCEPTED (SH-02, PR #11) | — | ADR-015-namespaces-truth-isolation.md |
 | 016 | Accounting model & precision | ACCEPTED (SH-03, PR #10) | U1 | ADR-016-accounting-model.md |
-| 017 | Evidence semantics & detection gap | ACCEPTED (SH-04, PR #16) | U5 | ADR-017-evidence-semantics.md |
+| 017 | Evidence semantics & detection gap | ACCEPTED (SH-04, PR #16); Addendum A ACCEPTED (OM-37) | U5 | ADR-017-evidence-semantics.md |
 | 018 | Audit threat model & receipt signature profile | ACCEPTED (SH-09, PR #34 + acceptance PR, 2026-12-13) | U9 | ADR-018-audit-signature-profile.md |
 | 019 | Ledger DB ownership: migrator owns schema, app DML only | PROPOSED (OM-03) | — | ADR-019-ledger-db-ownership.md |
 | 020 | Generated scanned-evidence images (image track, exploratory) | PROPOSED (SH-20) | — | ADR-020-generated-scanned-evidence.md |
 | 021 | Maker-checker approvals live in the ledger, digest-bound, single-use | PROPOSED (OM-11) | OM-11 gaps in §8 step 4 | ADR-021-approvals-in-ledger.md |
 | 022 | Review realm, local reviewer identities, role-action matrix | PROPOSED (OM-20) | U4 | ADR-022-review-realm-and-roles.md |
 | 023 | Model serving stack and campaign model selection | PROPOSED (KG-10; serving stack signed by Kunal 2026-12-13, model choice open) | U2 | ADR-023-model-serving-stack.md |
-| 024 | Supervisor read realm on the ledger (I9 posted lines) | ACCEPTED (OM-34, om ☑ kunal ☑); Addendum A PROPOSED (OM-35) | — | ADR-024-supervisor-ledger-read-realm.md |
+| 024 | Supervisor read realm on the ledger (I9 posted lines) | ACCEPTED (OM-34, om ☑ kunal ☑); Addendum A ACCEPTED (OM-35) | — | ADR-024-supervisor-ledger-read-realm.md |
 
 ## Unresolved decisions (§25 items 1–13 → U1–U13)
 | U | topic | resolved by | status |

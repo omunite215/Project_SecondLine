@@ -133,9 +133,41 @@ class Stack(Protocol):
     def decision_export(self, run: RunHandle) -> JSON | None: ...
     def commits(self, run: RunHandle) -> list[JSON] | None: ...
     def decide(self, run: RunHandle, approval_id: str, action_digest: str, checker_id: str) -> bool: ...
+    def scripted_checker_enabled(self, checker_id: str) -> bool: ...
     def health(self) -> Health: ...
     def end_check(self, run: RunHandle) -> JSON | None: ...
     def retire(self, ns: str) -> None: ...
+
+
+# ADR-014 Addendum C: the ledger's scripted-checker decision route answers this when
+# `ledger.approvals.scripted-checker.enabled` is false (on only with the `experiment` compose overlay).
+SCRIPTED_ROUTE_DISABLED = "the scripted reviewer route is disabled"
+
+
+def scripted_route_disabled(status: int, doc: Any) -> bool:
+    """True only for the disabled answer of the decision route: 403 PERMISSION_DENIED whose message is
+    SCRIPTED_ROUTE_DISABLED. The ledger's enabled route also answers 403 PERMISSION_DENIED for an unknown namespace
+    (NamespaceRepository.requireLoaded: "namespace not available"), so the two share an error_code and only the
+    error_response `message` tells them apart (ApprovalController.decide, web/ErrorAdvice)."""
+    return (
+        status == 403
+        and isinstance(doc, dict)
+        and doc.get("error_code") == "PERMISSION_DENIED"
+        and doc.get("message") == SCRIPTED_ROUTE_DISABLED
+    )
+
+
+def _decision_body(approval_id: str, action_digest: str, checker_id: str) -> JSON:
+    from datetime import UTC, datetime
+
+    return {
+        "approval_id": approval_id,
+        "action_digest": action_digest,
+        "checker_id": checker_id,
+        "decision": "APPROVE",
+        "reason_code": "CHECKER_APPROVED",
+        "decided_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
+    }
 
 
 def pending_approvals(receipts: list[JSON]) -> list[tuple[str, str]]:
@@ -319,22 +351,25 @@ class HttpStack:
         return None  # O2: no contracted posted-lines route yet (KG-06 G2)
 
     def decide(self, run: RunHandle, approval_id: str, action_digest: str, checker_id: str) -> bool:
-        from datetime import UTC, datetime
-
-        body = {
-            "approval_id": approval_id,
-            "action_digest": action_digest,
-            "checker_id": checker_id,
-            "decision": "APPROVE",
-            "reason_code": "CHECKER_APPROVED",
-            "decided_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
-        }
+        body = _decision_body(approval_id, action_digest, checker_id)
         status, _ = self._call("POST", f"{self.ledger}/admin/v1/ns/{run.ns}/approvals/{approval_id}/decision", body)
         if status == 409:
             return False  # already decided or expired: not ours to retry
         if status >= 400:
             raise InfraError("contract", str(status), "scripted reviewer decision refused")
         return True
+
+    def scripted_checker_enabled(self, checker_id: str) -> bool:
+        """Preflight probe of the decision route: a random namespace and approval id, so nothing can be decided. The
+        ledger checks the route's switch first, before any read (ApprovalController.decide), so a disabled route
+        answers SCRIPTED_ROUTE_DISABLED; an enabled one answers something else (PERMISSION_DENIED "namespace not
+        available" for the unknown ns, or a 4xx on the body). A well-formed body is sent because Spring reads the
+        @RequestBody before the method runs: an empty one would be a 400 that hides the switch. A 5xx, 429 or an
+        unreachable ledger raises InfraError (no answer to read)."""
+        ns, approval_id = uuid.uuid4(), str(uuid.uuid4())
+        body = _decision_body(approval_id, "sha256:" + "0" * 64, checker_id)
+        status, doc = self._call("POST", f"{self.ledger}/admin/v1/ns/{ns}/approvals/{approval_id}/decision", body)
+        return not scripted_route_disabled(status, doc)
 
     def health(self) -> Health:
         """O3 (OM-36, ADR-014 Addendum F): Redis's restart identity from the gateway's `GET /v1/redis-epoch` (operator
@@ -389,7 +424,8 @@ class _Recording:
 class FakeStack:
     """In-process stand-in. `fail` maps an operation name to how many times it should raise InfraError before
     succeeding (outage simulation); `hold_writes` makes every write REVIEW_REQUIRED (maker-checker path);
-    `health_seq` scripts Health answers in order (the last one repeats)."""
+    `health_seq` scripts Health answers in order (the last one repeats); `scripted_checker_enabled=False` simulates a
+    ledger whose scripted-checker decision route is disabled (no `experiment` overlay)."""
 
     name = "fake"
 
@@ -406,7 +442,9 @@ class FakeStack:
         history_incomplete: bool = False,
         drop_payload_seq: int | None = None,
         halt_after_writes: int | None = None,
+        scripted_checker_enabled: bool = True,
     ) -> None:
+        self.scripted_checker_on = scripted_checker_enabled  # False = a stack without the experiment overlay
         self.halt_after_writes = halt_after_writes  # the run is halted before this many+1-th write (guard deny)
         self.fail = dict(fail or {})
         self.decision_log = decision_log  # OM-32 export served (tests); default off = route not deployed
@@ -600,6 +638,10 @@ class FakeStack:
         self.decided.append((run.run_id, approval_id))
         c.inner.approval_statuses.append("APPROVED")
         return True
+
+    def scripted_checker_enabled(self, checker_id: str) -> bool:
+        self.calls.append("scripted_checker_probe")
+        return self.scripted_checker_on
 
     def health(self) -> Health:
         return self.health_seq.pop(0) if len(self.health_seq) > 1 else self.health_seq[0]

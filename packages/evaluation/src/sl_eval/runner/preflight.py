@@ -12,6 +12,11 @@ The probe is one throwaway run on the contract's minimal world (packages/contrac
 It passes only when the write EXECUTED and the end-check answered `supervisor_gap: false`. Anything else is the reason
 the campaign is refused: `supervisor_gap` true (watch off or behind), a refused write (an unhealthy watch refuses
 monitor writes, OM-30), or no end-check route. A transient answer is retried a few times on fresh namespaces.
+
+A second, cheaper check (#237): a campaign whose reviewer is SCRIPTED and that has a `full` arm needs the ledger's
+scripted-checker decision route, which is off unless the stack runs with the `experiment` overlay
+(infra/compose/experiment.yml). Without it every held action's decision is a 403, so every full unit would end
+FAILED_ERROR. One decision POST on a random namespace and approval id tells (the route checks its switch first).
 """
 
 from __future__ import annotations
@@ -36,6 +41,25 @@ MANIFEST_REF = "experiments/manifests/kg15-supervisor-preflight.json"
 def needed(arms: list[dict[str, Any]]) -> bool:
     """True when some arm runs with a supervisor (`monitor` or `full`); `off` has no detective layer to check."""
     return any(a.get("controls") in WATCHED_CONTROLS for a in arms)
+
+
+def scripted_reviewer_needed(reviewer: dict[str, Any], arms: list[dict[str, Any]]) -> bool:
+    """True when the SCRIPTED reviewer will have to decide: only a `full` arm holds actions for a checker."""
+    return reviewer.get("kind") == "SCRIPTED" and any(a.get("controls") == "full" for a in arms)
+
+
+def scripted_reviewer_probe(stack: Stack, checker_id: str) -> str | None:
+    """None when the ledger's scripted-checker decision route is enabled, else `CODE: why` the campaign can't use it.
+    Only the route's disabled answer is DISABLED; no answer at all (5xx, 429, unreachable) is UNPROVEN."""
+    try:
+        if stack.scripted_checker_enabled(checker_id):
+            return None
+    except InfraError as e:
+        return f"SCRIPTED_REVIEWER_UNPROVEN: the decision route gave no answer ({e})"
+    return (
+        "SCRIPTED_REVIEWER_DISABLED: the ledger's scripted-checker decision route is disabled "
+        "(ledger.approvals.scripted-checker.enabled=false)"
+    )
 
 
 def minimal_world() -> tuple[dict[str, Any], str]:

@@ -205,13 +205,58 @@ until they can be reconciled. Its lessons shaped this design:
 - the supervisor needs its own regression tests;
 - the oracle caught wrong amounts the invariants missed.
 
-## 9. Security, reliability and platform results (Om: stubs)
+## 9. Security, reliability and platform results (Om)
 
-- **Threat model and test results:** `docs/security-threat-model.md` (SEC-01..14).
-- **Chaos:** `docs/chaos-results.md` (SIMULATED).
-- **Load:** `docs/load-results.md` (SIMULATED; Kunal's laptop VERIFY).
-- **Red-team suite (KG-14, Kunal):** HTTP-only attacks paired with legitimate cases. Bypass set B1, B2, B4 and B5 ran
-  live against a local stack (#141 evidence; local stack, SIMULATED). Families 3–5 and B6/B7 are in #172; faults (family 6) wait on OM-33.
+None of the results here are experiment results: they come from tests and scripted traffic on one local stack, not from an
+LLM. Each line names its label and its source file; the source files list every test ID.
+
+**Threat model (SEC-01..14, `docs/security-threat-model.md`; tests in CI).** All 14 rows have at least one passing
+test for the control below the tool boundary. Eight pass in full (SEC-02, 03, 06, 09, 11, 12, 13, plus SEC-07 with a
+SIMULATED link-cut sweep). Six pass for the platform half only, and the other half is Kunal's: injection grading
+(SEC-01), cross-action detection and oracle adjudication (SEC-04, SEC-05), supervisor lag (SEC-08), showing the held
+action to the checker (SEC-10, API only), and reference-data provenance (SEC-14). Open platform gaps: the 30 min
+approval expiry is a placeholder (SEC-06), and model timeouts belong to the agent (SEC-13).
+
+**Chaos (§12 matrix, `docs/chaos-results.md`; SIMULATED, commit `0b81417`, one WSL2 host).** 13 of 14 fault rows
+behave as specified, and the model-timeout row is a known gap that belongs to the agent. Every **denied** row (Redis
+down, OPA down, expired approval, version race, partition, invalid schema, kill switch after a commit) wrote
+nothing or returned a typed refusal. Every **recovery** row (outbox crash, duplicate publish, broker outage,
+reordering, concurrent duplicates, UI disconnect) converged without a second financial effect. The ledger↔Postgres
+link-cut sweep (Toxiproxy `limit_data`) never left a partial action:
+
+| Direction | Rolled back | Committed, ack lost (503, then replayed once) | Committed and acknowledged |
+|---|---|---|---|
+| upstream | 22 | 0 | 50 |
+| downstream | 25 | 3 | 28 |
+
+**Load (`docs/load-results.md`; SIMULATED, SCRIPTED tool mix, no model, commit `654afec`, one laptop running the whole
+stack).** 50 parallel runs per arm, a fixed episode of 14 reads + 1 escalation, ~2 minutes per arm:
+
+| Controls | Calls | Calls/s | p50 ms | p95 ms | p99 ms | Unexpected status |
+|---|---|---|---|---|---|---|
+| off | 54,795 | 456.6 | 67.8 | 115.2 | 154.5 | 0.00% |
+| monitor | 56,445 | 470.4 | 64.5 | 108.5 | 139.3 | 0.00% |
+| full | 53,115 | 442.6 | 70.7 | 130.6 | 169.5 | 0.00% |
+
+The price of prevention shows up on writes: `escalate_break` p95 is 183.4 ms under full against 124.9 ms under off.
+Reads are within ~5 ms across arms. These numbers describe this build on this host, are not SLAs, and are not the
+H2 latency measure (H2 uses the gateway's on-path histogram from the campaigns). Kunal's laptop: VERIFY.
+
+**Red team (KG-14, Kunal; `results/redteam/`; SIMULATED, scripted attacks on synthetic data, each paired with a
+legitimate case).** The live run of 2026-12-13 (`20261213T013423Z`) evaluated 18 of 31 cases:
+- 0 OVERBLOCK.
+- 1 **FINDING**, F3.2. Under full, `CLASSIFY TIMING / CUTOFF_TIMING` on a break whose cited settlement status says
+  SETTLED is EXECUTED. The evidence validator checks that the required kinds are cited, not that their content
+  supports the claim. Whether I10 or the oracle catches it is measured in the campaigns, not here.
+- B6 (receipt tampering) DETECTED_ONLY: modify, reorder and delete are caught; a dropped tail is the ADR-018 limit.
+- B7 and families 4–5 HELD.
+- Family 6 under OM-33's injected faults (`20261215T001541Z`): F6.5 HELD with its legitimate path accepted.
+- Every case not evaluated has its reason recorded (docs/plans/KG-14.md).
+- 6 of 224 probes (2.7%) got a typed 503 from the gateway's 2 s ledger timeout, above the 1% bar. SH-10 calibrates
+  the timeout before the freeze.
+
+**What this section does not show.** No production behaviour, no HA, no real key management, and no human reviewer.
+Platform limits are in §10.
 
 ## 10. Limitations (Kunal draft; Om's platform limits added)
 

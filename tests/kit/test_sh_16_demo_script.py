@@ -41,7 +41,10 @@ class DemoScript(unittest.TestCase):
         # SH-07 shipped run-one: step 3 is a real agent run, labelled as the smoke model it is, never a study arm
         self.assertIn("REAL LLM RUN", by["3"][-1])
         self.assertIn("not an experiment arm", by["3"][-1])
-        self.assertIn("SIMULATED", by["6"][-1], "the aggregate view is illustrative until campaigns run")
+        # The campaign ran (KG-18, 2026-12-16): step 6 now quotes measured results, labelled, with their report section.
+        self.assertIn("REAL LLM RUN", by["6"][-1], "step 6 quotes the measured campaign")
+        self.assertIn("§6", by["6"][-1])
+        self.assertIn("UNDERPOWERED", by["6"][-1])
 
     def test_SH_16_only_names_make_targets_that_exist(self):
         for t in set(re.findall(r"make ([a-z][a-z0-9-]+)", DOC)):

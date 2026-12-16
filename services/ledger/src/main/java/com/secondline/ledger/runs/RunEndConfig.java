@@ -1,6 +1,7 @@
 package com.secondline.ledger.runs;
 
 import com.secondline.ledger.supervisor.SupervisorDrain;
+import com.secondline.ledger.supervisor.SupervisorI9;
 import java.time.Duration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -11,8 +12,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @Configuration
 class RunEndConfig {
     @Bean
-    RunEndCheck runEndCheck(JdbcClient jdbc, RunState runs, SupervisorDrain drain, Environment env) {
+    RunEndCheck runEndCheck(JdbcClient jdbc, RunState runs, SupervisorDrain drain, SupervisorI9 i9, Environment env) {
         return new RunEndCheck(jdbc, runs, drain,
-                Duration.ofMillis(env.getProperty("ledger.supervisor.drain-timeout-ms", Long.class, 30_000L)));
+                Duration.ofMillis(env.getProperty("ledger.supervisor.drain-timeout-ms", Long.class, 30_000L)), i9);
     }
 }

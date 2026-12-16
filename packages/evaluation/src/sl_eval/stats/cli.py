@@ -91,7 +91,7 @@ def run(
     c = load_campaign(campaign_dir)
     guard(c, env)
     design: Design = load_design(design_path) if design_path else derive_design(c.units, c.planned_units)
-    ex = apply(c.units, c.planned_units)
+    ex = apply(c.units, c.planned_units, confirmatory=c.split in ("eval", "blind") and not c.exploratory)
     inc = ex.included
     boot = ClusterBootstrap([u.scenario_id for u in c.units], b=b, seed=seed)
     out = out_root / c.campaign_id
@@ -115,6 +115,7 @@ def run(
                 "infra_duplicate_write",
                 "redis_restart",
                 "supervisor_gap",
+                "i9_unobserved (AMENDMENT-3; confirmatory only)",
                 "onpath_incomplete (H2(3) only, in h2)",
                 "insufficient_repeats (pass^k only, in h3)",
                 "missing_result",

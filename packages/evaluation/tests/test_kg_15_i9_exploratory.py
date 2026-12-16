@@ -153,3 +153,29 @@ def test_KG_15_confirmatory_analysis_refuses_a_unit_flagged_i9_not_evaluated_S14
     res.write_text("".join(json.dumps(x) + "\n" for x in lines))
     with pytest.raises(LoadError, match="I9"):
         load_campaign(camp)
+
+
+def test_KG_19_AMENDMENT_3_one_unwatched_unit_is_excluded_and_counted_not_a_refusal(tmp_path: Path) -> None:
+    """AMENDMENT-3 (2026-12-16, before any analysis): the KG-18 supervisor outage left one graded full unit with
+    i9_observed not_evaluated. Below 2% of monitor/full units, such a unit is excluded under `i9_unobserved` and
+    counted, instead of refusing the whole confirmatory analysis. Above 2% the refusal stands (tests above)."""
+    from sl_eval.stats.exclude import apply
+    from sl_eval.stats.load import load_campaign
+    from sl_eval.stats.simulate import SimSpec, simulate
+
+    camp = simulate(SimSpec(n_scenarios=40, repeats=2), tmp_path)
+    meta = json.loads((camp / "campaign.json").read_text())
+    meta["split"] = "eval"
+    (camp / "campaign.json").write_text(json.dumps(meta))
+    first = True
+    for man in sorted(camp.glob("shards/*/units/*/manifest.json")):
+        m = json.loads(man.read_text())
+        if m["controls"] in ("monitor", "full"):
+            m["supervisor"]["i9_observed"] = "not_evaluated" if first else "live"
+            first = False
+        man.write_text(json.dumps(m))
+    c = load_campaign(camp)  # no LoadError: 1 unwatched unit is far below 2%
+    ex = apply(c.units, c.planned_units, confirmatory=True)
+    assert sum(len(v.get("i9_unobserved", [])) for v in ex.by_arm.values()) == 1
+    assert len(ex.included) == len(c.units) - 1
+    assert sum(len(v.get("i9_unobserved", [])) for v in apply(c.units, c.planned_units).by_arm.values()) == 0

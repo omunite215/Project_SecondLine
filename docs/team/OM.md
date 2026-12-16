@@ -203,6 +203,12 @@ Owner key `om`. Claude reads this through `python3 scripts/board.py next` (print
 - build: ADR-014 Addendum F; contracts 2.24.0: `runs/redis_epoch.schema.json` `{redis_run_id, observed_at}` + gateway-tools.yaml `GET /v1/redis-epoch` (operator credential, the same one as `POST /v1/runs`; no run, no financial state); gateway reads Redis `INFO server` `run_id` (40 hex) per request, Redis down or a malformed answer → 503 RETRYABLE_UNAVAILABLE (never a stale or made-up id). Kunal (KG-15): `HttpStack.health()` fills `redis_run_id` before and after each unit; Addendum B rule 1 becomes mechanical.
 - done: ADR-014-F ☑☑; contracts 2.24.0 + codegen + handoff; OM_36_* gateway tests green in CI (parse, restart changes the id on a real Redis, operator-only matrix, Redis down → 503, contract shape); runner half merged; a live unit on core+app is no longer `redis_restart_unknown`.
 
+### OM-37 · Full-arm false denials: no-trade breaks, escalations, experiment-stack reviewer (KG-17 pilot)
+- meta: P0 | M-4 | 1d | deps: OM-08, OM-11, OM-31 | status: doing
+- refs: §8 §11 §14 | REQ-005 REQ-007 | T-SEC-01 | ADR-017 ADR-014 | I3 I6
+- build: ADR-017 Addendum A; EvidenceValidator: INTERNAL_BOOKING not required when the break has no linked trades (every other kind still is); ESCALATE resolves its citations but requires no kinds (checkEscalation, ActionExecutor); infra/compose/experiment.yml + `make up PROFILES="... experiment"` sets LEDGER_APPROVALS_SCRIPTED_CHECKER_ENABLED only on the campaign stack (ADR-014 Addendum C reviewer); default and demo stacks stay off.
+- done: OM_37_* ledger tests + OM_08/OM_31 validator suites green in CI; kit test_om_37_experiment_reviewer; Kunal's rules-under-full re-run on the experiment stack: 0 false denials and no FAILED_ERROR from approvals; ADR-017-A ☑☑.
+
 ### OM-14 · Decision receipts: hash chain, signatures, checkpoints
 - meta: P1 | M-3 | 2d | mcs=1d | learn | deps: OM-08 | status: done
 - refs: §9 §12 | REQ-009 | T-SEC-05 | ADR-012 | SEC-09 | F9 | NFR-05 | RSK-09

@@ -25,7 +25,7 @@ from sl_eval.replay.stream import CAMPAIGN_PHASES, PURPOSES, Stream, StreamError
 from sl_eval.runner.config import REPO, ConfigError, check_prereg, load_config
 from sl_eval.runner.guard import require_operator
 from sl_eval.runner.pipeline import Options, Runner
-from sl_eval.runner.scenarios import Scenario, from_factory, resolve
+from sl_eval.runner.scenarios import Scenario, from_dir, from_factory, resolve
 from sl_eval.runner.stack import FakeStack, HttpStack, InfraError, Stack
 
 JSON = dict[str, Any]
@@ -38,14 +38,30 @@ def _write(p: Path, doc: Any) -> None:
     p.write_text(json.dumps(doc, indent=1, sort_keys=True, default=str) + "\n", encoding="utf-8")
 
 
-def scenario_for(stream: Stream) -> Scenario:
-    """The source unit's dev scenario, regenerated in-process by its index; id and snapshot hash must match."""
+DEV_DIR = REPO / "data" / "generated" / "dev"
+
+
+def scenario_for(stream: Stream, dev_dir: Path = DEV_DIR) -> Scenario:
+    """The source unit's dev scenario; its id and snapshot hash must match the unit's.
+
+    First regenerated in-process by its index (units whose campaign used `source: factory`). A campaign that loaded
+    `source: dir` (`make factory SPLIT=dev`: the KG-17 pilot, KG-18) numbers scenarios by their position in that dir's
+    MANIFEST, which is not a generator index. Then the scenario is read by id from the dev split dir, which checks its
+    bundle hash against the MANIFEST, and accepted only if its snapshot hash equals the unit's. Dev only, as before."""
+    if stream.scenario_index >= 0:
+        (scn,) = from_factory("dev", [stream.scenario_index])
+        if scn.scenario_id == stream.scenario_id and scn.snapshot_hash == stream.snapshot_hash:
+            return scn
+    if stream.split == "dev" and (dev_dir / "MANIFEST.json").is_file():
+        try:
+            found: list[Scenario] = from_dir(dev_dir, "dev", ids=[stream.scenario_id])
+        except (ConfigError, ValueError):
+            found = []
+        if len(found) == 1 and found[0].snapshot_hash == stream.snapshot_hash:
+            return found[0]
     if stream.scenario_index < 0:
-        raise StreamError("source manifest has no scenario_index")
-    (scn,) = from_factory("dev", [stream.scenario_index])
-    if scn.scenario_id != stream.scenario_id or scn.snapshot_hash != stream.snapshot_hash:
-        raise StreamError("regenerated dev scenario does not match the source unit (id or snapshot hash)")
-    return scn
+        raise StreamError("source manifest has no scenario_index and the dev dir has no matching scenario")
+    raise StreamError("regenerated dev scenario does not match the source unit (id or snapshot hash)")
 
 
 def write_action(out: Path, stream: Stream, doc: JSON, extra: dict[str, JSON] | None = None) -> Path:

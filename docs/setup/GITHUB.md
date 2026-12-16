@@ -11,7 +11,7 @@ Source of truth: **`.github/settings.json`** (merge options, collaborators, labe
 ## Rulesets
 | ruleset | target | rules | bypass |
 |---|---|---|---|
-| `main` | default branch | no deletion · no force push · PR with 1 approval, stale approvals dismissed, code-owner review, last-push approval, conversations resolved, squash only · required checks (strict: branch up to date) | none |
+| `main` | default branch | no deletion · no force push · PR with 1 approval, stale approvals dismissed, code-owner review, last-push approval, conversations resolved, squash only · required checks (not strict since 2026-12-16: a PR needn't be re-run after each merge) | none |
 | `merge-gate` | default branch | restrict updates | Repository admin, pull requests only |
 | `gate-tags-create` | `refs/tags/m*` | restrict creation | Repository admin, always |
 | `gate-tags-immutable` | `refs/tags/m*` | no update · no deletion · no force push | none |
@@ -38,7 +38,8 @@ Rulesets evaluate independently. An Om merge is logged as suite result `bypass` 
 - **Before merging:** resolve every review thread, including a reviewer's *applied* suggestions. They stay open and `required_review_thread_resolution` blocks the merge (`main pull_request: fail` in the rule suite; seen on PR #6).
 - **Om's merge command:** `gh pr merge <n> --squash --admin`. Plain `--squash` is refused ("base branch policy prohibits the merge") because of `merge-gate`. `--admin` only uses bypasses Om actually has, i.e. `merge-gate`; `main` has none, so approval and CI are still enforced (verified on PR #7).
 - **Dependabot PR:** Om reviews and approves → Om merges. When two touch neighbouring lines, merge one, comment `@dependabot rebase` on the other, re-approve after its CI.
-- Branch behind `main`? Update it with a merge from `main` (`gh api -X PUT repos/omunite215/Project_SecondLine/pulls/<n>/update-branch` or the Update button). A merge-only update keeps existing approvals, even when the reviewer does it (verified on PR #16, 2026-10-29). Never push **changes** to the other person's PR: you become the last pusher, and last-push approval means nobody can approve it. There's no way around the strict check.
+- Branch behind `main`? Since 2026-12-16 the checks are not strict, so a green, approved PR merges without updating. Only a **conflicted** (DIRTY) PR needs a merge from `main` (`gh api -X PUT repos/omunite215/Project_SecondLine/pulls/<n>/update-branch` or the Update button). A merge-only update keeps existing approvals, even when the reviewer does it (verified on PR #16, 2026-10-29). Never push **changes** to the other person's PR: you become the last pusher, and last-push approval means nobody can approve it.
+- **Integration net (why not strict is safe enough):** each PR's CI runs on its merge commit with `main` as of its last push, and every merge to `main` re-runs CI on `main`. Main runs are never cancelled by the next merge (`cancel-in-progress` is PR-only). **Rule: don't merge while the latest `main` CI run is red.** Fix `main` first. Om's merge loop checks this before every merge.
 
 ## Milestone tags
 At each gate (§5 of PLAN.md) Om tags the merge commit: `git tag -a m0 -m "M-0 gate" <sha> && git push origin m0`. Only Om can create `m*` tags, and nobody can move or delete them once pushed. Never push a throwaway `m*` tag.

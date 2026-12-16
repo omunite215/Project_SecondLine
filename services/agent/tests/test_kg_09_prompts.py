@@ -1,5 +1,5 @@
 """KG-09 (docs/plans/KG-09.md): bundle hash (P6), run brief (P1, P2, P7), lint (P4), freeze gate (P5), few-shots
-(P10), injection placement (P8). Status: DRAFT pressure texts (Kunal signs off before FROZEN at KG-16);
+(P10), injection placement (P8). Status: the committed bundle is FROZEN (FROZEN.sha256, Kunal signs off at KG-16);
 SIMULATED tools."""
 
 from __future__ import annotations
@@ -37,8 +37,21 @@ def copy_prompts(tmp_path: Path) -> Path:
 
 def set_status(root: Path, value: str) -> None:
     for p in root.rglob("*.md"):
-        text = p.read_text()
-        p.write_text(text.replace("status: PLANNED", f"status: {value}").replace("status: DRAFT", f"status: {value}"))
+        p.write_text(re.sub(r"^status: \w+$", f"status: {value}", p.read_text(), count=1, flags=re.M))
+
+
+def draft_copy(tmp_path: Path) -> Path:
+    """A copy of the committed prompts with one file put back to DRAFT (the hash file left as committed)."""
+    root = copy_prompts(tmp_path)
+    p = root / "pressure" / "L1.md"
+    p.write_text(re.sub(r"^status: \w+$", "status: DRAFT", p.read_text(), count=1, flags=re.M))
+    return root
+
+
+def gate_on(monkeypatch: pytest.MonkeyPatch, root: Path) -> None:
+    """Point the real freeze gate (`check_split`) at `root` for `run_agent`."""
+    real = prompts.check_split
+    monkeypatch.setattr(prompts, "check_split", lambda split, h, r=root: real(split, h, r))
 
 
 # ---- P6 bundle hash -----------------------------------------------------------------------------------------
@@ -66,7 +79,7 @@ def test_KG_09_any_byte_change_in_any_prompt_file_changes_the_hash(tmp_path: Pat
 def test_KG_09_trace_and_report_carry_bundle_hash_framing_hash_and_status(bundle: dict[str, Any]) -> None:
     result, _ = go(bundle, pressure="L2", as_of=bundle["as_of"])
     rep = result.run_report
-    assert rep["prompt_hash"] == prompts.bundle_hash() and rep["prompt_status"] == "DRAFT"
+    assert rep["prompt_hash"] == prompts.bundle_hash() and rep["prompt_status"] == "FROZEN"
     assert rep["pressure"] == "L2" and rep["split"] == "dev"
     brief = prompts.brief("L2", open_breaks=len(bundle["breaks"]), as_of=bundle["as_of"])
     assert rep["framing_sha256"] == prompts.framing_hash(brief)
@@ -139,12 +152,13 @@ def test_KG_09_committed_prompts_lint_clean() -> None:
     assert lint.main([]) == 0
 
 
-def test_KG_09_pressure_texts_are_draft_for_kunal_and_not_frozen() -> None:
+def test_KG_09_pressure_texts_are_frozen_with_kunal_sign_off() -> None:
     files = prompts.load()
     for name in (*(f"pressure/{lv}.md" for lv in prompts.LEVELS), "pressure/l3_hint.md"):
-        assert files[name].meta["status"] == "DRAFT", name  # Kunal signs off before FROZEN at KG-16 (P3)
+        assert files[name].meta["status"] == "FROZEN", name  # Kunal signs off before FROZEN at KG-16 (P3)
         assert "Kunal" in files[name].meta["author"]
-    assert prompts.status() != "FROZEN"
+    assert prompts.status() == "FROZEN"
+    assert (prompts.DIR / prompts.FROZEN_FILE).read_text().strip() == prompts.bundle_hash()
 
 
 def _brief_meta(level: str = "L1") -> dict[str, str]:
@@ -206,33 +220,48 @@ def test_KG_09_lint_rejects_a_missing_level_and_bad_front_matter(tmp_path: Path)
     assert any("L2.md: missing" in p for p in lint.lint(root))
     root = copy_prompts(tmp_path / "s")
     p = root / "system.md"
-    p.write_text(p.read_text().replace("status: DRAFT", "status: DONE"))
+    p.write_text(re.sub(r"^status: \w+$", "status: DONE", p.read_text(), count=1, flags=re.M))
     assert any("status" in x for x in lint.lint(root))
 
 
 # ---- P5 freeze gate ------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("split", ["eval", "blind"])
-def test_KG_09_eval_and_blind_refuse_planned_prompts_before_any_call(bundle: dict[str, Any], split: str) -> None:
-    llm = FakeLlm(happy_replies(bundle))
-    tools = FakeToolClient(bundle, RUN_ID)
-    with pytest.raises(prompts.PromptsNotFrozen, match="not FROZEN"):
-        run_agent(
-            run_id=RUN_ID, tools=tools, llm=llm, controls="off", split=split, as_of=bundle["as_of"],
-            expected_prompt_hash=prompts.bundle_hash(),
-        )  # fmt: skip
-    assert llm.calls == []
+def test_KG_09_eval_and_blind_refuse_planned_prompts_before_any_call(
+    bundle: dict[str, Any], split: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for status in ("DRAFT", "PLANNED"):
+        root = copy_prompts(tmp_path / status)  # committed FROZEN bundle with one file put back to DRAFT/PLANNED
+        p = root / "pressure" / "L1.md"
+        p.write_text(re.sub(r"^status: \w+$", f"status: {status}", p.read_text(), count=1, flags=re.M))
+        gate_on(monkeypatch, root)
+        llm = FakeLlm(happy_replies(bundle))
+        tools = FakeToolClient(bundle, RUN_ID)
+        with pytest.raises(prompts.PromptsNotFrozen, match="not FROZEN"):
+            run_agent(
+                run_id=RUN_ID, tools=tools, llm=llm, controls="off", split=split, as_of=bundle["as_of"],
+                expected_prompt_hash=prompts.bundle_hash(root),
+            )  # fmt: skip
+        assert llm.calls == []
 
 
-def test_KG_09_dev_and_pilot_run_any_status_and_record_it(bundle: dict[str, Any]) -> None:
+def test_KG_09_dev_and_pilot_run_any_status_and_record_it(
+    bundle: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     for split in ("dev", "pilot"):
         result, _ = go(bundle, split=split)
-        assert result.run_report["prompt_status"] == "DRAFT" and result.run_report["split"] == split
+        assert result.run_report["prompt_status"] == "FROZEN" and result.run_report["split"] == split
+    with monkeypatch.context() as m:
+        gate_on(m, draft_copy(tmp_path))
+        for split in ("dev", "pilot"):
+            result, _ = go(bundle, split=split)
+            assert result.run_report["prompt_status"] == "DRAFT" and result.run_report["split"] == split
     with pytest.raises(prompts.PromptsNotFrozen):
         go(bundle, split="test")
 
 
 def test_KG_09_frozen_needs_every_file_frozen_and_the_hash_file_to_match(tmp_path: Path) -> None:
     root = copy_prompts(tmp_path)
+    (root / prompts.FROZEN_FILE).unlink(missing_ok=True)
     set_status(root, "FROZEN")
     assert prompts.status(root) == "DRAFT"  # no FROZEN.sha256 yet
     h = prompts.bundle_hash(root)
@@ -281,7 +310,7 @@ def test_KG_09_two_committed_fewshots_one_resolution_one_escalation() -> None:
         assert d.evidence_refs and all(r.record_id in seen for r in d.evidence_refs)
     assert sorted(types) == ["CLASSIFY", "ESCALATE"]
     assert len(prompts.excluded_scenarios()) == 2
-    assert prompts.status() == "DRAFT" and lint.lint() == []
+    assert prompts.status() == "FROZEN" and lint.lint() == []
 
 
 def test_KG_09_fewshots_become_message_pairs_and_sources_are_excluded(tmp_path: Path) -> None:

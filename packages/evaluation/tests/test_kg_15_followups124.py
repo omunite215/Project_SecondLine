@@ -273,6 +273,7 @@ def test_KG_15_a_supervisor_gap_excludes_and_refusals_are_reported_never_exclude
         "supervisor_gap": True,
         "supervisor_refusals": 3,
         "i9_declared": "not_evaluated",  # a full unit, default declaration (review #193 nit)
+        "i9_observed": "not_evaluated",  # OM-35: the end-check published no supervisor_i9
     }
     assert line["supervisor_refusals"] == 3
     assert "end_check" in gap.calls

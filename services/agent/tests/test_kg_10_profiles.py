@@ -43,7 +43,11 @@ def test_KG_10_committed_profiles_load_and_hash_is_stable():
     }
     assert all(a[n].sha256 == b[n].sha256 and len(a[n].sha256) == 64 for n in a)
     # nothing frozen before the bake-off / ADR-023; the frontier arm was cut 2026-12-15 (PROTOCOL AMENDED)
-    assert {n: p.status for n, p in a.items() if p.status != "PLANNED"} == {"frontier-claude": "CUT"}
+    # ADR-023 ACCEPTED 2026-12-16: the campaign model's profile is FROZEN; the frontier arm stays CUT
+    assert {n: p.status for n, p in a.items() if p.status != "PLANNED"} == {
+        "frontier-claude": "CUT",
+        "bo-llama32-3b": "FROZEN",
+    }
 
 
 def test_KG_10_bakeoff_candidates_are_three_pinned_local_families():

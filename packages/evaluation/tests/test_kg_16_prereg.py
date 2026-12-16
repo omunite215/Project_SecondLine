@@ -445,9 +445,11 @@ def test_KG_16_real_repo_dry_run_refuses_today_and_reads_no_sealed_split(monkeyp
     assert problems
     # 2026-12-16 freeze prep: the bootstrap seed and the R container digest are pinned, so "analysis" and "bootstrap"
     # no longer refuse. What remains needs a person: the prereg text, Kunal's prompt sign-off, ADR-023.
-    assert {"prompt_bundle", "model_profiles"} <= names(problems)  # Kunal's prompt sign-off; ADR-023 ☑☑
+    # ADR-023 ACCEPTED (bo-llama32-3b FROZEN): model_profiles no longer refuses. Prompts refuse until #248 is on main.
     # U7 decided (#234): the prereg text has no unfinished markers left
-    assert not {"prereg_text", "analysis", "bootstrap", "campaign_templates", "signoffs"} & names(problems)
+    assert not {"prereg_text", "analysis", "bootstrap", "campaign_templates", "signoffs", "model_profiles"} & names(
+        problems
+    )
     assert not set(opened) & set(fz.SEALED_MANIFESTS.values())
 
 

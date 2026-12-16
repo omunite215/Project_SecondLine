@@ -51,8 +51,12 @@ public class BookingCorrectionHandler implements ActionHandler {
         String tradeId = p.path("trade_id").asText();
         BigDecimal units = new BigDecimal(p.path("corrected_quantity").asText()); // schema: non-negative whole shares
         BigDecimal price = new BigDecimal(p.path("corrected_price").asText());
+        // off/monitor skip the domain validators (no controls), so a trade_id that names no booked trade reaches here.
+        // Correcting a trade that doesn't exist is impossible in every arm, not a control: a typed DOMAIN_INVALID,
+        // never the catch-all RETRYABLE_UNAVAILABLE that tells the caller "outcome unknown, retry" (KG-17 pilot 2026-12-16).
         Currency ccy = Currency.of(jdbc.sql("SELECT currency FROM ledger.trades WHERE ns = ? AND id = ?")
-                .params(c.ns(), tradeId).query(String.class).single());
+                .params(c.ns(), tradeId).query(String.class).optional()
+                .orElseThrow(() -> LedgerException.domainInvalid("trade_id is not a booked trade in this namespace")));
         boolean rebook = units.signum() > 0;
         Quantity qty = rebook ? Quantity.of(p.path("corrected_quantity").asText()) : null;
         String reason = "BOOKING_CORRECTION " + c.action().actionId();

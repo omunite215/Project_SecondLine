@@ -20,7 +20,12 @@ from sl_eval.runner.scenarios import list_hash
 PILOT_DIR = REPO / "experiments" / "campaigns" / "pilot"
 TEMPLATES = PILOT_DIR / "templates"
 SCENARIOS_TXT = PILOT_DIR / "pilot-dev.scenarios.txt"
-NAMES = ("pilot-dev-llm", "pilot-dev-rules", "pilot-dev-scripted", "pilot-dev-frontier", "pilot-dev-smoke")
+NAMES = (
+    "pilot-dev-llm",
+    "pilot-dev-rules",
+    "pilot-dev-scripted",
+    "pilot-dev-smoke",
+)  # frontier CUT 2026-12-15 (ADR-023 revision)
 
 
 def per_type(picks: Sequence[Candidate], extra: int = 0) -> list[Candidate]:

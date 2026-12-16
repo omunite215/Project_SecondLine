@@ -6,3 +6,10 @@ services:
   ledger:
     environment:
       LEDGER_APPROVALS_SCRIPTED_CHECKER_ENABLED: "true"
+  # OM-38 (ADR-014 Addendum G, #247 review): no I9 escape hatch on the campaign stack. The base file's
+  # SL_SUPERVISOR_I9=not_evaluated lets the supervisor start without I9; here it is blanked, so a broken or missing
+  # signing key or ledger URL stops the supervisor at startup, before any campaign unit, instead of a 28 h run that
+  # the analysis then flags i9_not_evaluated throughout. The default and demo stacks keep the hatch.
+  sl-supervisor:
+    environment:
+      SL_SUPERVISOR_I9: ""

@@ -8,7 +8,8 @@ Environment (no secrets are read from the environment; the signing key is a moun
   SL_SUPERVISOR_CONDITION      off | monitor | full (default full: the gateway applies a supervisor halt only in
                                monitor/full runs, ADR-014, so the service always asks and the gateway decides)
   SL_SUPERVISOR_HEARTBEAT      heartbeat file touched after every poll (default /tmp/sl-supervisor.alive)
-  SL_SUPERVISOR_JWK_PATH       the supervisor's private signing JWK (mounted; unused until a signer is approved)
+  SL_SUPERVISOR_JWK_PATH       the supervisor's private Ed25519 signing JWK (mounted file; ADR-014 Addendum G). Missing
+                               or unusable: halts fail closed and I9 stays NOT_EVALUATED
   SL_LEDGER_SUPERVISOR_URL     the ledger's OM-34 supervisor realm, e.g. http://ledger:8081 (#175). Unset: no
                                posted-lines reader at all
   SL_SUPERVISOR_I9             must be `not_evaluated` whenever I9 can't run (no SL_LEDGER_SUPERVISOR_URL, or no
@@ -31,7 +32,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from sl_supervisor.halt_http import HttpHaltSink, UnavailableSigner
+from sl_supervisor.halt_http import HttpHaltSink, load_signer
 from sl_supervisor.kafka_adapter import GROUP, TOPIC, Adapter, Stopped, read_history
 from sl_supervisor.ledger import HttpLedgerReader, LedgerReader, UnavailableLedger
 from sl_supervisor.obs import Telemetry, configure
@@ -58,7 +59,7 @@ def build_supervisor(
     """I9 reads OM-34's posted-lines route (#175) through HttpLedgerReader when SL_LEDGER_SUPERVISOR_URL is set. While
     I9 can't run (no URL, or no approved signer) the service refuses to start unless the operator set
     SL_SUPERVISOR_I9=not_evaluated, and says so at startup (review #183 must-fix 3)."""
-    signer = UnavailableSigner()
+    signer = load_signer(env.get("SL_SUPERVISOR_JWK_PATH", "").strip() or None)  # ADR-014 Addendum G
     url = env.get("SL_LEDGER_SUPERVISOR_URL", "").strip()
     ledger: LedgerReader = HttpLedgerReader(url, signer, log=_log) if url else UnavailableLedger()
     i9_runs = getattr(ledger, "available", True) is not False
@@ -110,6 +111,24 @@ async def _main() -> int:
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, stop.set)
     adapter = Adapter(sup, consumer, tp_factory=TopicPartition, on_heartbeat=heartbeat.touch)
+    beats: asyncio.Task[int] | None = None
+    ledger_url = os.environ.get("SL_LEDGER_SUPERVISOR_URL", "").strip()
+    if ledger_url:  # OM-35 step 4: the I9 heartbeat the ledger's :end-check observes
+        from datetime import UTC, datetime
+
+        from sl_supervisor.heartbeat import HeartbeatPoster, I9Mode, run_heartbeat
+
+        mode = I9Mode()
+        jwk = os.environ.get("SL_SUPERVISOR_JWK_PATH", "").strip() or None
+        poster = HeartbeatPoster(ledger_url, load_signer(jwk), log=_log)  # the same mounted supervisor key
+        beats = asyncio.create_task(
+            run_heartbeat(
+                poster,
+                lambda: mode.next(sup.i9_available, int(sup.metrics["i9_not_evaluated"])),
+                stop,
+                datetime.now(UTC),
+            )
+        )
     print(
         json.dumps(
             {
@@ -149,6 +168,10 @@ async def _main() -> int:
             flush=True,
         )
         return 3
+    finally:
+        stop.set()
+        if beats is not None:
+            await beats
     print(json.dumps({"event": "stop", "processed": adapter.processed, "alerts": sup.metrics["alerts"]}), flush=True)
     return 0
 

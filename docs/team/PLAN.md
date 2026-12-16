@@ -68,6 +68,7 @@ MCS = cards tagged `mcs` (`mcs=Xd` = reduced scope); totals in §3. Cut in this 
 3. **Crypto anchors + broad chaos:** OM-14 → unsigned chain + checkpoints; OM-18 → four key faults; OM-17 → Jaeger only; KG-14 → bypass, race, toxic sequence.
 4. **Commercial-model expansion:** shrink or drop the frontier arm (300 runs) and disclose it; drop KG-21 (console reads result files); fewer paired-live replications in KG-20.
 
+**2026-12-16 cuts (Om, to finish sooner; pre-freeze, so no AMENDMENT):** KG-10 → local Ollama arm only (Explorer vLLM, frontier arm and bake-off cut; ADR-023 revision); SH-19 cut (Explorer not needed); KG-21 cut (step 4); SH-14 closed as a process card; SH-17 → README + claim audit (no case study); KG-22 → one-page datasheet + one model card. SH-20 stays (protected course deliverable).
 **Protected:** image generator + OCR gate + GAN-vs-VAE evaluation (SH-20, course deliverable) · correct financial model (OM-03/04/08) · real tool-using LLM (OM-05/06, KG-08/09/10) · pre-commit safety (OM-07…11) · independent grading (KG-06) · core 3-condition experiment (OM-13, KG-11, KG-15…19) · honest evidence (SH-15/16/18).
 **Experiment shortfall rule:** decide in KG-17, before any eval run, as an AMENDMENT. Cut the frontier arm before cutting repeats — H3 needs 5 repeats per scenario. **2026-12-15:** the frontier arm is cut (ADR-023 revision); the next steps are fixed in advance in KG-17 P9 (scenarios before repeats, never arms).
 

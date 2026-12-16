@@ -1,5 +1,7 @@
 # KG-18 blind set (SH-11, KG-04): 40 blind scenarios × off/monitor/full × 1 repeat = 120 runs on the open-weight
 # model, as a check that results carry to scenarios nobody tuned on. A KG-16 freeze input. Operator only.
+# Conditions (Om, #234, 2026-12-16): (1) it runs with the identical frozen config as open-weight-main (model, prompt
+# hash, budgets, policy bundle); (2) it is analysed only after the main campaign's analysis is fixed.
 config_version: "1.0"
 campaign_id: cmp_blind
 title: "KG-18 blind set (confirmatory, blind)"

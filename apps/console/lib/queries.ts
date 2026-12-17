@@ -3,7 +3,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { OverviewCounts } from "./overview";
 
-export const OVERVIEW_POLL_MS = 15_000;
+const OVERVIEW_POLL_MS = 15_000;
 
 export const overviewQuery = queryOptions({
   queryKey: ["overview"],

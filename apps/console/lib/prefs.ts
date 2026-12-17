@@ -10,7 +10,7 @@ export type Density = "comfortable" | "compact";
 export type Prefs = { density: Density; motion: "auto" | "paused"; sort: Partial<Record<TableId, SortEntry[]>> };
 
 export const DEFAULT_PREFS: Prefs = { density: "comfortable", motion: "auto", sort: {} };
-export const PREFS_KEY = "sl.console.prefs.v1";
+const PREFS_KEY = "sl.console.prefs.v1";
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isSort = (v: unknown): v is SortEntry => isObj(v) && typeof v.id === "string" && v.id.length <= 40 && typeof v.desc === "boolean";

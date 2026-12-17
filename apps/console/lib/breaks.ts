@@ -6,7 +6,7 @@ import { api, type Result } from "./ledger";
 import type { BreakItem } from "./types";
 import { summarize, type OverviewCounts } from "./overview";
 
-export const MAX_NS = 12;
+const MAX_NS = 12;
 export type Breaks = { items: BreakItem[]; namespaces: string[]; more: boolean };
 
 export async function recentNamespaces(token: string): Promise<Result<{ namespaces: string[]; more: boolean }>> {

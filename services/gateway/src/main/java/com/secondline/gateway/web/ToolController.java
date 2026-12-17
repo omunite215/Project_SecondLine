@@ -3,8 +3,6 @@ package com.secondline.gateway.web;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.secondline.contracts.CanonicalJson;
 import com.secondline.contracts.ContractException;
-import com.secondline.contracts.generated.ErrorCode;
-import com.secondline.gateway.GatewayException;
 import com.secondline.gateway.pipeline.ToolCall;
 import com.secondline.gateway.pipeline.ToolPipeline;
 import com.secondline.gateway.pipeline.ToolResult;

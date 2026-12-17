@@ -4,8 +4,8 @@ import { DECISION_REASONS } from "./reasons";
 import type { DecisionReason } from "./types";
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-export const POLICY_HASH = /^sha256:[0-9a-f]{64}$/;
-export const REVIEWER_ID = /^[a-z]{2,6}_[0-9A-Za-z]{8,32}$/;
+const POLICY_HASH = /^sha256:[0-9a-f]{64}$/;
+const REVIEWER_ID = /^[a-z]{2,6}_[0-9A-Za-z]{8,32}$/;
 
 export const reviewerIdError = (v: string) =>
   !v.trim() ? "Enter your reviewer id." : REVIEWER_ID.test(v.trim()) ? undefined : "A reviewer id looks like usr_00001001.";

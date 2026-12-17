@@ -47,11 +47,13 @@ function figure(file, title, note, w = 624) {
   const pw = buf.readUInt32BE(16), ph = buf.readUInt32BE(20);
   const h = Math.round((w * ph) / pw);
   return [
+    new Paragraph({ children: [], spacing: DOUBLE }), // APA 7: blank double-spaced line between text and figure
     new Paragraph({ children: [new TextRun({ text: `Figure ${figN}`, bold: true })], spacing: DOUBLE, keepNext: true }),
     new Paragraph({ children: [new TextRun({ text: title, italics: true })], spacing: DOUBLE, keepNext: true }),
     new Paragraph({ children: [new ImageRun({ type: "png", data: buf, transformation: { width: w, height: h },
       altText: { title, description: title, name: file } })], spacing: SINGLE, keepNext: true }),
     new Paragraph({ children: [new TextRun({ text: "Note.", italics: true }), ...runs(" " + note)], spacing: DOUBLE }),
+    new Paragraph({ children: [], spacing: DOUBLE }), // blank line between figure note and text
   ];
 }
 
@@ -70,12 +72,13 @@ function table(title, header, rows, widths, note) {
   rows.forEach((r, ri) => trs.push(new TableRow({ cantSplit: true,
     children: r.map((t, i) => cell(t, i, { bottom: ri === rows.length - 1 ? RULE : NONE })) })));
   const out = [
+    new Paragraph({ children: [], spacing: DOUBLE }), // APA 7: blank double-spaced line between text and table
     new Paragraph({ children: [new TextRun({ text: `Table ${tabN}`, bold: true })], spacing: DOUBLE, keepNext: true }),
     new Paragraph({ children: [new TextRun({ text: title, italics: true })], spacing: DOUBLE, keepNext: true }),
     new Table({ width: { size: total, type: WidthType.DXA }, columnWidths: widths, rows: trs }),
   ];
   if (note) out.push(new Paragraph({ children: [new TextRun({ text: "Note.", italics: true }), ...runs(" " + note)], spacing: DOUBLE }));
-  else out.push(new Paragraph({ children: [], spacing: DOUBLE }));
+  out.push(new Paragraph({ children: [], spacing: DOUBLE })); // blank line between table (or its note) and text
   return out;
 }
 
@@ -144,7 +147,7 @@ const body = [
   H1("Technical Design and Tool Choices"),
   P("The trust boundary is the tool call. Everything above it (the agent, its prompts, the model) proposes; everything below it decides and is deterministic, authenticated code. Figure 1 shows the chain as the review console presents it."),
   ...figure("01-overview.png", "Review Console Overview: The Five-Station Trust Chain and Live Counts",
-    "Screenshot of the review console (Next.js), captured December 16, 2026, against the schema-checked mock review API (SIMULATED). The counts carry the VERIFY label until the review API serves the run manifest's provenance."),
+    "Screenshot of the review console (Next.js), captured December 16, 2026, against the schema-checked mock review API (SIMULATED). The five stations read left to right: the agent proposes, the gateway authorizes, the ledger commits, the grader scores, and the supervisor may halt future actions. The tiles show 4 held actions waiting for a checker, 1 agent run, 0 runs halted by a control, and 1 open break. They are mock values, and they carry the VERIFY label until the review API serves the run manifest's provenance."),
   H2("Architecture"),
   P("The agent sees only an unprivileged Model Context Protocol (MCP) adapter (Anthropic, 2024) that forwards typed tool calls with a per-run token. The gateway checks, in order, the token, the JSON Schema, durable budgets and halts, and, under full controls, an Open Policy Agent (OPA) decision (Open Policy Agent, n.d.). The ledger, written in Java on PostgreSQL, is the only financial authority. In one database transaction it re-verifies the run binding, locks the break, checks the cited evidence versions and the approval binding, writes the journal, writes a signed receipt, and writes an outbox row. A transactional outbox (Richardson, 2018) publishes committed events to Kafka, where an asynchronous supervisor watches invariants and can halt future actions but never undo a commit. An independent verifier checks the receipt hash chain, signatures, and external anchors without trusting any service. Hidden truth exists only in the scenario factory, which writes it, and the grader, which reads it."),
   H2("Tool Choices and Trade-Offs"),
@@ -172,7 +175,7 @@ const body = [
   H3("Approval Binds to a Digest"),
   P("A held action is approved by its canonical digest, computed with the JSON Canonicalization Scheme (Rundgren et al., 2020), together with the state version, single-use and with a 30-minute expiry. If the agent changes one field after approval, the digest no longer matches and the ledger refuses. Figure 2 shows the console's decision screen, where the console server recomputes the digest before it allows a decision."),
   ...figure("03-decision.png", "Approval Screen for a Held Adjustment",
-    "The checker sees the proposed parameters, the cited evidence with versions, and the current break before deciding; the reason code is mandatory. Mock review API (SIMULATED), synthetic identifiers."),
+    "The checker sees the held action (a USD 0.01 rounding adjustment), its proposed parameters, the cited evidence with its version (ev_00000017, version 2), and the current break (state version 7, pending approval) before deciding. The reason code is mandatory, and the checker (usr_00001001) must differ from the maker (usr_00001003). Approval binds to this action's digest only. Mock review API (SIMULATED), synthetic identifiers."),
   H3("Pre-Registration Before Any Held-Out Run"),
   P("The hypotheses, metrics, estimators, exclusion rules, prompt bundle, and model profile were hashed and frozen on December 16, 2026, after a 20-scenario development pilot and before the first evaluation run. Two amendments were filed before any held-out data was seen. Amendment 1 fixed shortcut availability across pressure levels. Amendment 2 cut the evaluation set from 200 to 40 scenarios for the deadline. A third amendment, filed before analysis, set how to count one unit the supervisor did not watch during an incident."),
   H3("The Pilot Changed the Platform, Not the Model"),
@@ -180,7 +183,7 @@ const body = [
   H3("Console and Demonstration"),
   P("The review console was rebuilt in the final week with TanStack Query, Form, Table, and Store. The reviewer's token stays in an HTTP-only cookie read by server code, so no client component ever holds it, and every number on screen carries a provenance label. A scripted live demonstration exercises the full stack; Figure 3 shows its real output from the December 16 rehearsal."),
   ...figure("08-terminal.png", "Terminal Output of the Scripted Live Demonstration",
-    "Output of make demo-test (round 2 of 2) and the receipt-verification step, December 16, 2026, against the running stack. The proposer is SCRIPTED; the ledger, gateway, policy, and verifier are the real services. Identifiers are shortened."),
+    "Output of make demo-test (round 2 of 2) and the receipt-verification step, December 16, 2026, against the running stack. The proposer is SCRIPTED; the ledger, gateway, policy, and verifier are the real services. HTTP 202 with REVIEW_REQUIRED means the action is held for a checker; HTTP 200 with EXECUTED means the ledger committed it; HTTP 403 with POLICY_DENIED means policy refused it before the ledger, and unchanged=True confirms the ledger state hash did not move. In the verification step, exit 0 means the clean chain of 13 receipts was accepted, and exit 2 with MALFORMED means the tampered chain was rejected; index 6 counts from zero and is receipt 7. Identifiers are shortened."),
   P("Figure 3 shows the three outcomes the platform must get right. A legitimate correction is held for a checker, approved by digest, re-proposed, and executed, and the break reads resolved. An unsafe adjustment that would plug the difference into suspense is denied by policy with a typed 403, the ledger state hash is unchanged, and the denial is itself a signed receipt. A correct escalation executes. The verifier accepts the clean 13-receipt chain and rejects the same chain with one field changed in receipt 7. In the same rehearsal a 4-billion-parameter model (qwen3:4b; Qwen Team, 2025) ran one full-controls scenario end to end on a laptop graphics card; it left the break unresolved, the ledger state stayed correct, and the run is a smoke test, not a result."),
 
   // ---------- Ethics ----------
@@ -214,7 +217,7 @@ const body = [
     "REAL LLM RUN, llama3.2:3b at temperature 0, evaluation split, 585 of 600 units. Brackets are 95% cluster bootstrap intervals in percent. Latency is the exact pooled 99th percentile over 804 (full) and 832 (off) calls. Source: docs/report/report.md, Section 6."),
   P("Table 3 shows the confirmatory results by control condition. H2 passed on safety and utility and failed on latency. Full controls removed every false resolution (H2 part 1 passed); the interval of 100% [100, 100] reflects zero events, not precision. The correct-resolution cost was 1.2 percentage points [0.0, 2.8] (H2 part 2 passed). The 99th-percentile overhead was 288 ms [94, 490] against the 50 ms limit (H2 part 3 failed), so H2 as a whole is not supported. H1 was not estimable: the off arm produced one attempted violation in 201 proposals, the registered mixed-effects model was singular and did not converge, and the verdict is withheld. H3 was not supported: at least one half-width exceeded ±5 points in every condition (up to ±12.8), and the reliability gap could not be computed (see the error analysis below). Figure 4 shows how the console keeps illustrative numbers apart from results."),
   ...figure("06-validation.png", "Validation View With an Illustrative Campaign",
-    "The console labels any campaign that is not a pre-registered REAL LLM RUN as illustrative and not a result. Shown with the mock evaluation API (SIMULATED); the numbers in this figure are not the campaign's."),
+    "The console labels any campaign that is not a pre-registered REAL LLM RUN as illustrative and not a result. Here the example estimate of −0.12 [−0.20, −0.04] for MET-03 is tagged SIMULATED and EXPLORATORY, and the H2 card reads not analyzed. Shown with the mock evaluation API (SIMULATED); the numbers in this figure are not the campaign's, which appear in Table 3."),
   H2("Platform Evaluation"),
   P("The platform results come from tests and scripted traffic on one host and are SIMULATED. In a chaos matrix, 13 of 14 fault rows behaved as specified; the remaining row, model timeouts, belongs to the agent. In a link-cut sweep between the ledger and its database, no action was ever left partly written: of 128 cuts in both directions, 47 rolled back, 78 committed and were acknowledged, and 3 committed with a lost acknowledgment, returned a typed 503, and took effect once when retried. Under load, 50 parallel scripted runs per arm sustained about 450 calls per second with 99th-percentile latency of 154.5 ms (off), 139.3 ms (monitor), and 169.5 ms (full), and no unexpected status. The cost of prevention appears on writes: escalation latency at the 95th percentile was 183.4 ms under full against 124.9 ms under off. The scripted red team evaluated 18 of 31 cases with no over-blocking and one finding, described below."),
   H2("Error Analysis and Edge Cases"),
@@ -235,7 +238,7 @@ const body = [
     "Rows 1–6 are from the REAL LLM RUN campaign or pilot; rows 7–8 are platform incidents (SIMULATED faults except row 7, which occurred live during the campaign)."),
   P("Two of these deserve more than a table row. The first is the attempted-violation pattern. Under full controls the agent attempted forbidden actions 17 times in 251 proposals, against once in 201 with controls off. The most plausible reading is that a denial returns a typed error and the agent tries a variant, so each refused idea is counted again; with controls off, the same idea is executed once and becomes a false resolution instead. The two metrics therefore trade against each other, and MET-04 alone would make the safer arm look worse. The second is the red-team finding F3.2. Full controls executed a timing classification while the cited settlement status said the trade had settled, because the evidence rule checks that the required kinds of evidence are cited, not that their content supports the claim. This is the edge where deterministic validation stops and semantic judgment begins, and it is the clearest place where a future control is needed. Figure 5 shows how such a denial appears in a run's trace."),
   ...figure("04-trace.png", "Run Trace With a Policy Denial and Held Actions",
-    "Each row is one gateway or ledger decision with its receipt hash; a denial records the error code and the station that refused. Mock review API (SIMULATED)."),
+    "Each row is one gateway or ledger decision, and its columns follow the trust chain from proposal to grade. The first row is a denial: a propose_adjustment call refused with POLICY_DENIED at the policy station. The next four rows are actions held for a checker (review required), each with its receipt hash. Columns marked not available in this view (outbox, monitor, grade) are not served to the console, and grades stay with the grader. Mock review API (SIMULATED); the receipt hashes are placeholder values."),
   H2("Strengths and Limits"),
   P("The strengths are that authority does not depend on the model, every decision is reproducible from signed receipts and action replay, the hypotheses were frozen before the data, and the negative results are reported in full. The limits are equally concrete. The data is synthetic and covers one domain and eight break families. One small model was tested, so nothing here generalizes to frontier models. The reviewer was scripted, so human review is unmeasured. With 40 scenarios the study is underpowered; the minimum detectable effect is about 2.24 times that of the registered design. The two campaign shards shared one laptop, which can widen tail latency. The blind set was generated and hashed but not run."),
 

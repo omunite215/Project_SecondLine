@@ -17,7 +17,7 @@ export function canonicalize(value: unknown): string {
 }
 
 /** ADR-011: the digest fields only, evidence_refs sorted by (record_id, version). */
-export const DIGEST_FIELDS = ["run_id", "break_id", "tool_schema_version", "type", "reason_code", "parameters",
+const DIGEST_FIELDS = ["run_id", "break_id", "tool_schema_version", "type", "reason_code", "parameters",
   "evidence_refs", "expected_state_version"] as const;
 
 export function digestInput(action: Record<string, unknown>): Record<string, unknown> {

@@ -46,11 +46,12 @@ escalation (**escalate**), which is what §17 requires.
 prints a **RECORDED PLAYBACK** banner and calls no service. Steps 4–5 then come from the transcript instead of the
 console. Never present it as live.
 
-## Rehearsal log (two runs on the demo machine: Om)
+## Rehearsal log (three runs on the demo machine: Om)
 | Run | Date | Machine | From clean (`make demo-up` → `demo-test`) | Talk length | Problems |
 |---|---|---|---|---|---|
 | 1 | 2026-12-16 | Om's laptop (Ryzen 7 5800H, WSL2, Docker Desktop) | `make demo-up` → `demo-test` green 2× in a row (3/3 cases: approve, blocked, escalate); `demo-live STEP=verify` OK (tampered receipt 7/13 caught, exit 2), `STEP=fault` OK (F6.5 HELD, 0 NOT_EVALUATED), `STEP=replay` OK (COMPLETED, stream from the decision log) | terminal time ≈ 10 s; talk not yet timed (do it while recording) | the default compose project's old Postgres volume fails V008 (`namespaces_check1`): run with `COMPOSE_PROJECT_NAME=sl-demo` (fresh volume). `STEP=agent` skipped: no Ollama on the laptop; say it and show the r5 pilot run instead |
 | 2 | 2026-12-16 | same | `make down` → `demo-up` (35 s) → `demo-test` green 2× → verify / fault / replay OK → `demo-seed` (3 fresh namespaces): 42 s end to end | — | none |
+| 3 | 2026-12-16 (evening ET; logs stamped 2026-12-17 UTC) | same, plus Ollama 0.40 on the **Windows host** (RTX 3050 4 GB), found from WSL automatically | `STEP=agent` done: REAL LLM RUN, qwen3:4b, B7, controls full → run GRADED, break UNRESOLVED, `state_ok: true`, ~9 min. Then `demo-test` green 2×, verify / fault / replay OK, `demo-seed`. Console: production build (`pnpm build && pnpm exec next start`) | agent step ~9 min (start at T−10 as planned) | `STEP=verify` used to print the raw `403 PERMISSION_DENIED` from `export-receipts` for the agent run (its namespace is retired after grading and a read-only run has no receipts). It now says so in one line and verifies the committed KG-12 chain (`tests/kit/test_sh_16_demo_live.py`) |
 
 ## Recording
 PLANNED: a screen recording of rehearsal 2, labeled as **SCRIPTED** in its first frame, with its link added here. The

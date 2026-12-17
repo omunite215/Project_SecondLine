@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Refusal } from "@/components/Refusal";
-import { Mono, Provenance, Tag, When } from "@/components/bits";
+import { BackLink, Mono, Provenance, Tag, When } from "@/components/bits";
 import { actionDigest } from "@/lib/jcs";
 import { api } from "@/lib/ledger";
 import { requireSession } from "@/lib/session";
@@ -32,7 +32,7 @@ export default async function ApprovalPage({ params }: { params: Promise<{ id: s
 
   return (
     <>
-      <p><Link href="/approvals">← Approvals</Link></p>
+      <p><BackLink href="/approvals">Approvals</BackLink></p>
       <h1>Hold <Mono v={a.request.approval_id} /> <Tag v={a.status} /> <Provenance /></h1>
       <div className="split">
         <section aria-labelledby="held">

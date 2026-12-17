@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { Refusal } from "@/components/Refusal";
-import { Mono, Provenance, Tag } from "@/components/bits";
+import { BackLink, Mono, Provenance, Tag } from "@/components/bits";
 import { evalApi } from "@/lib/eval";
 import { requireVerifiedSession } from "@/lib/verify";
 import { runsAreOpen } from "@/lib/validation";
@@ -45,7 +45,7 @@ async function Pick({ campaign }: { campaign: string }) {
   const graded = runs.value.items.filter((r) => r.status === "GRADED");
   return (
     <>
-      <p><Link href="/lab">← Campaigns</Link> · {c.value.title} <Mono v={c.value.campaign_id} /> <Provenance v={c.value.provenance} /></p>
+      <p><BackLink href="/lab">Campaigns</BackLink> · {c.value.title} <Mono v={c.value.campaign_id} /> <Provenance v={c.value.provenance} /></p>
       {graded.length === 0 ? <p className="notice">No graded runs in this campaign yet; only graded runs replay.</p>
         : <LabForm runs={graded} idempotencyKey={randomUUID()} />}
     </>

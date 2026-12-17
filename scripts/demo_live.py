@@ -145,7 +145,12 @@ def committed_chain() -> Chain:
 def live_chain(st: dict) -> Chain | None:
     d = ROOT / st["unit_dir"]
     rec, dec = d / "demo_receipts.jsonl", d / "demo_decisions.jsonl"
-    if make("export-receipts", f"NS={st['ns']}", f"RUN={st['run_id']}", f"OUT={rec}").returncode != 0:
+    exported = make("export-receipts", f"NS={st['ns']}", f"RUN={st['run_id']}", f"OUT={rec}", capture=True)
+    if exported.returncode != 0:
+        # Expected for a graded run: the runner retires its namespace after grading (ADR-019 Addendum A), and a run
+        # that only read evidence committed no receipts. Say so instead of printing the raw 403 to the audience.
+        print("the agent run's chain is not exportable: its namespace is retired after grading, and a run that only "
+              "read evidence leaves no receipts")
         return None
     if sum(1 for _ in rec.open()) < 2:
         print("the agent run committed fewer than 2 receipts: nothing in the middle to tamper with")

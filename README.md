@@ -177,7 +177,13 @@ make demo-test                             # must print "demo-test: green 2 time
 make demo-live STEP=verify                 # the independent verifier passes the signed chain, then catches one tampered field
 make down
 ```
-Rehearsed twice on 2026-12-16 (SH-16): green both times, 42 s end to end on a warm laptop.
+Rehearsed three times on 2026-12-16 (SH-16): green every time, 42 s end to end on a warm laptop. With a local Ollama
+(in WSL or on the Windows host, found automatically) and a ≤4B model, `make demo-live STEP=agent` adds a REAL LLM RUN
+smoke step (~9 min with qwen3:4b; a smoke model, never an experiment arm). Console: `pnpm --dir apps/console dev`
+(port 3001), or `pnpm build && pnpm exec next start` for an audience; walkthrough in `docs/demo-script.md`.
+
+Final course report (APA 7, AAI 6665): `docs/report/Second-Line_Final_Assessment_Report_APA.docx` (+ `.pdf`), built
+by `docs/report/build-apa-report.cjs` from the numbers in `docs/report/report.md`.
 
 ## Results
 **REAL LLM RUN, eval split, 2026-12-16, under the frozen pre-registration** (`experiments/prereg/frozen/2026-12-16/`).

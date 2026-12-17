@@ -10,6 +10,7 @@ make bootstrap                 # once: .env, keys, deps
 make demo-up                   # core + app profiles, waits for health, prewarms ledger/gateway/OPA
 make demo-test                 # seed + run, twice; must end "green 2 times in a row"
 cd apps/console && pnpm dev    # optional: console on http://127.0.0.1:3001 (sign in as usr_00001001, a checker)
+# for an audience prefer a production build: pnpm build && pnpm exec next start -p 3001 (faster, no dev overlay)
 ```
 
 ## The three cases (`make demo-seed && make demo-run`)
@@ -46,7 +47,11 @@ Console: the overview `/` shows the trust chain and live counts; **Take the tour
 (NextStep.js spotlight, 21 steps, crosses routes through `/approvals/latest` and `/runs/latest`).
 
 The model endpoint is found automatically: `SL_LLM_URL` if set, else `localhost:11434`, else the Windows host seen
-from WSL (Ollama on Windows with NAT networking).
+from WSL (Ollama on Windows with NAT networking). On a 4 GB laptop GPU run **one** Ollama: the Windows app is enough
+(rehearsal 3, `ollama pull qwen3:4b` on Windows); a second Ollama inside WSL would compete for the same VRAM.
+
+When the agent run has no exportable chain, `STEP=verify` prints one line saying why (namespace retired after grading;
+a read-only run leaves no receipts) instead of the raw 403, then verifies the committed KG-12 chain.
 
 ## Reset
 `make demo-seed` retires the previous demo namespaces and loads three fresh ones. It never touches other data. Run it

@@ -4,8 +4,9 @@ import "server-only";
 // (more runs, more namespaces than MAX_NS, or a namespace with more than one page), so the UI never reads as complete.
 import { api, type Result } from "./ledger";
 import type { BreakItem } from "./types";
+import { summarize, type OverviewCounts } from "./overview";
 
-export const MAX_NS = 12;
+const MAX_NS = 12;
 export type Breaks = { items: BreakItem[]; namespaces: string[]; more: boolean };
 
 export async function recentNamespaces(token: string): Promise<Result<{ namespaces: string[]; more: boolean }>> {
@@ -21,4 +22,12 @@ export async function breaksIn(token: string, namespaces: string[], moreAlready 
   if (refused && !refused.ok) return refused;
   const ok = pages.flatMap((x) => (x.ok ? [x.value] : []));
   return { ok: true, value: { items: ok.flatMap((p) => p.items), namespaces, more: moreAlready || ok.some((p) => !!p.next_cursor) } };
+}
+
+/** SH-16: the overview counts for this session (page render and the polled /api/overview). */
+export async function loadOverview(token: string): Promise<OverviewCounts> {
+  const [held, runs] = await Promise.all([api.approvals(token, { status: "PENDING" }), api.runs(token, {})]);
+  const recent = await recentNamespaces(token);
+  const breaks = recent.ok ? await breaksIn(token, recent.value.namespaces, recent.value.more) : recent;
+  return summarize(held, runs, breaks);
 }

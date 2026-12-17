@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Frontier } from "@/components/Frontier";
 import { Refusal } from "@/components/Refusal";
-import { Mono, Provenance, Tag, When } from "@/components/bits";
+import { BackLink, Mono, Provenance, Tag, When } from "@/components/bits";
 import { evalApi } from "@/lib/eval";
 import { requireVerifiedSession } from "@/lib/verify";
 import type { Campaign, ExportStatus, MetricsReport } from "@/lib/types";
@@ -21,7 +21,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
   const [m, e] = await Promise.all([evalApi.metrics(id), evalApi.exportStatus(id)]);
   return (
     <>
-      <p><Link href="/validation">← Validation</Link></p>
+      <p><BackLink href="/validation">Validation</BackLink></p>
       <h1>{camp.title} <Tag v={camp.status} /> <Provenance v={camp.provenance} /></h1>
       <p className="lede">
         Campaign <Mono v={camp.campaign_id} /> · split <b>{camp.split}</b> · {camp.runs_graded} of {camp.runs_planned} runs graded ·

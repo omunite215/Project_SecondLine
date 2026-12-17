@@ -20,7 +20,7 @@ export function explain(code: ErrorCode): string {
   return SENTENCE[code];
 }
 
-export function isErrorCode(c: unknown): c is ErrorCode {
+function isErrorCode(c: unknown): c is ErrorCode {
   return typeof c === "string" && Object.hasOwn(SENTENCE, c);
 }
 

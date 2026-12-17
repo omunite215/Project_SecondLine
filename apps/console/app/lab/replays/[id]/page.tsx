@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Refusal } from "@/components/Refusal";
-import { Mono, Provenance, Tag } from "@/components/bits";
+import { BackLink, Mono, Provenance, Tag } from "@/components/bits";
 import { evalApi } from "@/lib/eval";
 import { requireVerifiedSession } from "@/lib/verify";
 import { MODE_TEXT } from "@/lib/validation";
@@ -19,7 +19,7 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
   const done = j.status === "COMPLETED"; // before that, snapshot_verified and diff are not conclusions yet
   return (
     <>
-      <p><Link href="/lab">← Lab</Link></p>
+      <p><BackLink href="/lab">Lab</BackLink></p>
       <h1>{m.name} <Tag v={j.status} /> <Provenance v={j.provenance} /></h1>
       <p className="mode-banner"><b>{m.name}</b>: {m.says}. {m.doesNot}</p>
       {j.caveat && <p className="notice" data-testid="replay-caveat">Caveat: {j.caveat}</p>}

@@ -2,10 +2,6 @@
 // looks positive"): when a number or an H1–H3 status may be read as a finding.
 import type { Campaign, MetricsReport, Provenance, ReplayMode } from "./types";
 
-export const PROVENANCE_TEXT: Record<Provenance, string> = {
-  SIMULATED: "SIMULATED", SCRIPTED: "SCRIPTED", REAL_LLM_RUN: "REAL LLM RUN", HYPOTHETICAL: "HYPOTHETICAL",
-}; // EXPLORATORY is the campaign/metric `exploratory` flag, shown as its own label (review #108)
-
 /** A finding needs a real LLM run and a preregistered (not exploratory) analysis; anything else is illustrative. */
 export function isFinding(p: Provenance, exploratory = false): boolean {
   return p === "REAL_LLM_RUN" && !exploratory;

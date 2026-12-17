@@ -37,7 +37,7 @@ This leaves ~6 GB for Windows and the VS Code UI. Docker Desktop's WSL2 backend 
 6. `make skills-check` must print GREEN. Then restart VS Code (or the Claude session) and confirm the session opens with `[skills] GREEN`.
 
 ## 5. Local LLM (smoke tests only)
-Install Ollama inside WSL (`curl -fsSL https://ollama.com/install.sh | sh`; it uses CUDA through WSL). Pull one ≤4B instruct model whose page lists tool calling. It's for plumbing tests of the gateway/MCP path — never an experiment arm.
+Either Ollama on the Windows host (the Ollama Windows app; `make demo-live` finds it from WSL through the NAT gateway address, checked 2026-12-16 with qwen3:4b) or Ollama inside WSL (`curl -fsSL https://ollama.com/install.sh | sh`; CUDA through WSL) — not both, since they share the 4 GB of VRAM. Pull one ≤4B instruct model whose page lists tool calling (`ollama pull qwen3:4b`). It's for plumbing tests of the gateway/MCP path and the demo's agent step — never an experiment arm.
 
 ## 6. Running the stack on 16 GB (approximate — measure with `docker stats`)
 | profiles | adds roughly |

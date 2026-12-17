@@ -1,6 +1,7 @@
 import "@fontsource-variable/public-sans";
 import "./globals.css";
 import type { Metadata } from "next";
+import { Providers } from "@/components/Providers";
 import { Rail } from "@/components/Rail";
 import { TourProvider } from "@/components/tour/Tour";
 import { session } from "@/lib/session";
@@ -12,6 +13,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en">
       <body>
+        <Providers userId={s?.userId ?? null}>
         <TourProvider>
           <a className="skip" href="#main">Skip to content</a>
           <div className="shell">
@@ -19,6 +21,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <main id="main" tabIndex={-1}>{children}</main>
           </div>
         </TourProvider>
+        </Providers>
       </body>
     </html>
   );

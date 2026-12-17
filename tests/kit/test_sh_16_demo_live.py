@@ -42,6 +42,24 @@ class DemoLive(unittest.TestCase):
         self.assertEqual(diffs, [(2, "reason_code")], what)
         self.assertTrue(Path(str(dst) + ".checkpoints.json").exists())  # verify needs the checkpoints beside it
 
+    def test_SH_16_refused_export_is_explained_not_shown_raw(self):
+        # A graded agent run's namespace is retired (ADR-019 Addendum A), so the export answers 403: the demo must say
+        # why in plain words and fall back, not print the raw refusal as if the platform had failed.
+        unit = self.tmp / "unit"
+        unit.mkdir()
+        refused = subprocess.CompletedProcess([], 2, "", "export_receipts: GET /admin/... -> 403 PERMISSION_DENIED\n")
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from unittest import mock
+        buf = StringIO()
+        with mock.patch.object(demo_live, "make", return_value=refused) as m, redirect_stdout(buf):
+            c = demo_live.live_chain({"unit_dir": str(unit), "ns": "n", "run_id": "r"})
+        self.assertIsNone(c)
+        self.assertTrue(m.call_args.kwargs.get("capture"), "export output must be captured, not streamed")
+        out = buf.getvalue()
+        self.assertNotIn("PERMISSION_DENIED", out)
+        self.assertIn("retired after grading", out)
+
     def test_SH_16_newest_manifest_ignores_runs_before_the_step(self):
         runs = self.tmp / "runs"
         old = runs / "one" / "cmp_one_old" / "shards" / "1of1" / "units" / "u" / "manifest.json"

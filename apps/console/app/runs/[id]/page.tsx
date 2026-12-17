@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Refusal } from "@/components/Refusal";
-import { Mono, Provenance, Tag, When } from "@/components/bits";
+import { BackLink, Mono, Provenance, Tag, When } from "@/components/bits";
 import { all, api } from "@/lib/ledger";
 import { requireSession } from "@/lib/session";
 import { buildTrace, NOT_IN_VIEW, STAGES } from "@/lib/trace";
@@ -23,7 +23,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
   const rows = decisions.ok && receipts.ok ? buildTrace(decisions.value, receipts.value) : [];
   return (
     <>
-      <p><Link href="/runs">← Runs</Link></p>
+      <p><BackLink href="/runs">Runs</BackLink></p>
       <h1>Run <Mono v={r.run_id} /> <Tag v={r.status} /></h1>
       <p className="lede">
         Controls <b>{r.controls}</b> · agent <span className="mono">{r.agent_id}</span> · created <When at={r.created_at} /> ·{" "}

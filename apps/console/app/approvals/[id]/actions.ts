@@ -6,7 +6,7 @@ import { api } from "@/lib/ledger";
 import { requireSession } from "@/lib/session";
 import type { Refusal } from "@/lib/errors";
 import type { ApprovalDetail, DecisionReason } from "@/lib/types";
-import { DECISION_REASONS } from "@/lib/reasons";
+import { reasonError } from "@/lib/forms";
 
 export type DecideState = { refusal?: Refusal; error?: string; done?: ApprovalDetail } | undefined;
 
@@ -17,9 +17,10 @@ export async function decide(_prev: DecideState, form: FormData): Promise<Decide
   const decision = String(form.get("decision") ?? "");
   const reason = String(form.get("reason_code") ?? "");
   if (decision !== "APPROVE" && decision !== "REJECT") return { error: "Choose Approve or Reject." };
-  if (!DECISION_REASONS.includes(reason as DecisionReason)) return { error: "A reason code is required for every decision." };
+  const badReason = reasonError(reason);
+  if (badReason) return { error: badReason };
   const r = await api.decide(s.token, approvalId, {
-    approval_id: approvalId, action_digest: digest, checker_id: s.userId, decision, reason_code: reason,
+    approval_id: approvalId, action_digest: digest, checker_id: s.userId, decision, reason_code: reason as DecisionReason,
     decided_at: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
   });
   revalidatePath(`/approvals/${approvalId}`);

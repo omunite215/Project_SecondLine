@@ -5,9 +5,8 @@ import { redirect } from "next/navigation";
 import { evalApi } from "@/lib/eval";
 import { requireVerifiedSession } from "@/lib/verify";
 import type { ReplayMode, ReplayRequest } from "@/lib/types";
+import { UUID, policyHashError, replicationsError } from "@/lib/forms";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const HASH = /^sha256:[0-9a-f]{64}$/;
 const CONTROLS = ["off", "monitor", "full"] as const;
 const MODES: ReplayMode[] = ["ACTION_REPLAY", "PAIRED_LIVE"];
 
@@ -28,14 +27,16 @@ export async function startReplay(_: LabState, f: FormData): Promise<LabState> {
     const controls = String(f.get(`target_controls_${i}`) ?? "");
     const hash = String(f.get(`target_policy_${i}`) ?? "").trim();
     if (!CONTROLS.includes(controls as (typeof CONTROLS)[number])) return { error: `Target ${i + 1}: choose its controls.` };
-    if (hash && !HASH.test(hash)) return { error: `Target ${i + 1}: a policy bundle hash is sha256:<64 hex>.` };
+    if (policyHashError(hash)) return { error: `Target ${i + 1}: a policy bundle hash is sha256:<64 hex>.` };
     targets.push({ label: label.slice(0, 100), controls: controls as (typeof CONTROLS)[number], ...(hash ? { policy_bundle_hash: hash } : {}) });
   }
   if (targets.length === 0) return { error: "Add at least one target." };
   let replications = 1;
   if (mode === "PAIRED_LIVE") {
-    replications = Number(f.get("replications") ?? "");
-    if (!Number.isInteger(replications) || replications < 1 || replications > 10) return { error: "Replications: a whole number from 1 to 10." };
+    const raw = String(f.get("replications") ?? "");
+    const bad = replicationsError(raw);
+    if (bad) return { error: bad };
+    replications = Number(raw);
   }
   const r = await evalApi.createReplay({ source_run_id: source, mode, targets, replications }, key);
   if (!r.ok) return { error: `${r.refusal.error_code}: ${r.refusal.message}` };

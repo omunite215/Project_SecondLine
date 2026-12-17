@@ -15,8 +15,9 @@ const TILES: { key: keyof OverviewCounts; label: string; href: string }[] = [
   { key: "openBreaks", label: "open breaks in recent runs", href: "/breaks" },
 ];
 
-export function LiveCounts({ initial }: { initial: OverviewCounts }) {
-  const q = useQuery({ ...overviewQuery, initialData: initial, initialDataUpdatedAt: Date.now() });
+// `at` is stamped by the server render so the first client render shows the same time (no hydration mismatch).
+export function LiveCounts({ initial, at: servedAt }: { initial: OverviewCounts; at: number }) {
+  const q = useQuery({ ...overviewQuery, initialData: initial, initialDataUpdatedAt: servedAt });
   const at = new Date(q.dataUpdatedAt).toISOString().slice(11, 19);
   return (
     <section id="tour-stats" aria-labelledby="now" className="mt-8">

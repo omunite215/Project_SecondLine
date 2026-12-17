@@ -6,10 +6,12 @@ import { useEffect, useState } from "react";
 import { persistPrefs } from "@/lib/prefs";
 import { TooltipProvider } from "@/components/animate-ui/primitives/radix/tooltip";
 
-export function Providers({ children }: { children: React.ReactNode }) {
+export function Providers({ userId, children }: { userId: string | null; children: React.ReactNode }) {
   const [client] = useState(() => new QueryClient({
     defaultOptions: { queries: { staleTime: 10_000, retry: 1, refetchOnWindowFocus: true } },
   }));
   useEffect(() => persistPrefs(window.localStorage), []);
+  // A different reviewer (or none) must never see the previous one's cached counts.
+  useEffect(() => () => client.clear(), [client, userId]);
   return <QueryClientProvider client={client}><TooltipProvider delayDuration={250}>{children}</TooltipProvider></QueryClientProvider>;
 }

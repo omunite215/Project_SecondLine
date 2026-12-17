@@ -13,7 +13,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en">
       <body>
-        <Providers>
+        <Providers userId={s?.userId ?? null}>
         <TourProvider>
           <a className="skip" href="#main">Skip to content</a>
           <div className="shell">

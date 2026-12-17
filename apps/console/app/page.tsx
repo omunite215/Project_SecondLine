@@ -9,6 +9,7 @@ import { requireSession } from "@/lib/session";
 export default async function Overview() {
   const s = await requireSession();
   const counts = await loadOverview(s.token);
+  const at = Date.now();
 
   return (
     <>
@@ -27,7 +28,7 @@ export default async function Overview() {
 
       <Pipeline />
 
-      <LiveCounts initial={counts} />
+      <LiveCounts initial={counts} at={at} />
     </>
   );
 }

@@ -91,3 +91,14 @@ test("SH_16_provenance_label_explains_itself_on_focus", async ({ page }) => {
   await page.locator("[data-provenance]").first().focus();
   await expect(page.getByText(/Provenance not served by the review API yet/).first()).toBeVisible();
 });
+
+test("SH_16_overview_hydrates_without_mismatch", async ({ page }) => {
+  await login(page);
+  const errors: string[] = [];
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/");
+  await expect(page.getByText(/Updated \d\d:\d\d:\d\d UTC/)).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(errors.filter((e) => /hydrat|did not match/i.test(e))).toEqual([]);
+});

@@ -36,7 +36,7 @@ export function NavLinks() {
               {href === "/approvals" && held?.n ? (
                 <AnimatePresence mode="popLayout" initial={false}>
                   <motion.span key={held.n} className="nav-count" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 4 }} transition={FAST} aria-label={`${held.n}${held.more ? "+" : ""} pending`}>
+                    exit={{ opacity: 0, y: 4 }} transition={FAST} aria-label={`${held.n}${held.more ? "+" : ""} pending (provenance VERIFY)`} title="Pending holds from the review API. Provenance VERIFY: check the run manifest.">
                     {held.n}{held.more ? "+" : ""}
                   </motion.span>
                 </AnimatePresence>

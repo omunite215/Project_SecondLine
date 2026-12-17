@@ -5,7 +5,10 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Bot, ClipboardCheck, Landmark, ShieldCheck, Siren } from "lucide-react";
 import Link from "next/link";
+import { useSelector } from "@tanstack/react-store";
 import { useEffect, useState } from "react";
+import { BASE } from "@/lib/motion";
+import { prefsStore, setMotion } from "@/lib/prefs";
 
 const STATIONS = [
   { id: "agent", name: "Agent", verb: "proposes", detail: "LangGraph agent over an unprivileged MCP tool surface", href: "/runs", Icon: Bot },
@@ -19,7 +22,8 @@ const STEP_MS = 1100;
 
 export function Pipeline() {
   const reduced = useReducedMotion();
-  const [paused, setPaused] = useState(false); // WCAG 2.2.2: moving content can be paused
+  // WCAG 2.2.2: moving content can be paused; the choice persists (prefs store → localStorage).
+  const paused = useSelector(prefsStore, (p) => p.motion === "paused");
   const still = !!reduced;
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -38,24 +42,24 @@ export function Pipeline() {
     <section id="tour-pipeline" aria-labelledby="pipeline-title" className="relative overflow-hidden rounded-2xl bg-vault px-6 pb-7 pt-6 text-vault-ink">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="max-w-2xl">
-          <h2 id="pipeline-title" className="m-0 text-[1.6rem] leading-tight font-[750] tracking-tight text-white">
+          <h2 id="pipeline-title" className="m-0 text-[1.6rem] leading-tight font-semibold tracking-tight text-white">
             The agent proposes. Deterministic code decides.
           </h2>
-          <p className="mt-2 mb-0 text-[.95rem] text-[#a9c3bf]">
+          <p className="mt-2 mb-0 text-[.95rem] text-vault-ink-2">
             Every action an LLM agent wants to take on the ledger passes these five stations in order. Any station that
             can&apos;t verify what it needs refuses with a typed error, and nothing moves.
           </p>
         </div>
         {!still && (
           <div className="flex items-center gap-3">
-          <button type="button" onClick={() => setPaused((p) => !p)} aria-pressed={paused}
-            className="border-[#4d7a80] bg-transparent px-3 py-1 text-sm text-white hover:bg-vault-2">
+          <button type="button" onClick={() => setMotion(paused ? "auto" : "paused")} aria-pressed={paused}
+            className="border-vault-line bg-transparent px-3 py-1 text-sm text-white hover:bg-vault-2">
             {paused ? "Play" : "Pause"} animation
           </button>
-          <p className="m-0 text-sm text-[#a9c3bf]" aria-live="off">
+          <p className="m-0 text-sm text-vault-ink-2" aria-live="off">
             Example action:{" "}
             <AnimatePresence mode="wait">
-              <motion.span key={outcome} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
+              <motion.span key={outcome} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={BASE}
                 className={`inline-block rounded-full px-2.5 py-0.5 font-mono text-xs font-semibold ${outcome === "POLICY_DENIED" ? "bg-reject text-white" : "bg-teal text-white"}`}>
                 {outcome}
               </motion.span>
@@ -70,7 +74,7 @@ export function Pipeline() {
         {!still && (
           <motion.div aria-hidden className="absolute top-[2.15rem] left-[10%] hidden h-0.5 origin-left sm:block"
             style={{ width: "80%" }} animate={{ scaleX: at / 4, backgroundColor: denied && raw >= 1 ? "#b4372b" : "#0b7a6f" }}
-            transition={{ duration: 0.6, ease: "easeInOut" }} />
+            transition={{ ...BASE, duration: 0.6 }} />
         )}
       <ol className="relative grid grid-cols-1 gap-3 sm:grid-cols-5" aria-label="Trust chain, in order">
         {STATIONS.map((s, i) => {
@@ -83,19 +87,18 @@ export function Pipeline() {
                 animate={{
                   borderColor: refusedHere ? "#e1786c" : reached ? "#3fb5a6" : "#2b5862",
                   backgroundColor: refusedHere ? "#5a2522" : reached ? "#0f4a4f" : "#12333c",
-                  scale: !still && i === at && raw < 5 ? 1.08 : 1,
                 }}
-                transition={{ type: "spring", stiffness: 300, damping: 22 }}>
-                <s.Icon aria-hidden size={26} strokeWidth={1.7} className={reached ? "text-white" : "text-[#7fa29d]"} />
+                transition={BASE}>
+                <s.Icon aria-hidden size={26} strokeWidth={1.7} className={reached ? "text-white" : "text-vault-ink-3"} />
                 {refusedHere && (
-                  <motion.span initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: -8 }}
+                  <motion.span initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={BASE}
                     className="absolute -top-2 -right-6 rounded bg-reject px-1.5 py-0.5 font-mono text-[.65rem] font-bold text-white">DENY</motion.span>
                 )}
               </motion.span>
               <Link href={s.href} className="mt-3 text-[1.02rem] font-bold text-white no-underline hover:underline">
-                {s.name} <span className="font-normal text-[#a9c3bf]">{s.verb}</span>
+                {s.name} <span className="font-normal text-vault-ink-2">{s.verb}</span>
               </Link>
-              <span className="mt-1 max-w-[13rem] text-[.8rem] leading-snug text-[#8fb0ab]">{s.detail}</span>
+              <span className="mt-1 max-w-[13rem] text-[.8rem] leading-snug text-vault-ink-3">{s.detail}</span>
             </li>
           );
         })}

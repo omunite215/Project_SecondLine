@@ -1,6 +1,6 @@
-import { KeyTable } from "@/components/KeyTable";
+import { BreaksTable } from "@/components/table/tables";
 import { Refusal } from "@/components/Refusal";
-import { Provenance, Tag, When } from "@/components/bits";
+import { Provenance } from "@/components/bits";
 import { requireSession } from "@/lib/session";
 import { breaksIn, recentNamespaces } from "@/lib/breaks";
 import type { BreakItem } from "@/lib/types";
@@ -40,22 +40,7 @@ export default async function Breaks({ searchParams }: { searchParams: Promise<Q
       </form>
       <div id="tour-breaks-list">
       {!r.ok ? <Refusal r={r.refusal} /> : items.length === 0 ? <p className="notice">No breaks match.</p> : (
-        <KeyTable caption={`${items.length} of ${r.value.items.length} break(s)${r.value.more ? " — truncated: pick a namespace to see the rest" : ""}`}>
-          <thead><tr><th>Break</th><th>Status</th><th>Symptom</th><th className="num">Cash difference</th><th className="num">Quantity difference</th><th>Opened</th><th className="num">State version</th></tr></thead>
-          <tbody>
-            {items.map((b) => (
-              <tr key={`${b.ns}:${b.break_id}`}>
-                <td className="mono">{b.break_id}</td>
-                <td><Tag v={b.status} /></td>
-                <td>{b.symptom.toLowerCase().replaceAll("_", " ")}</td>
-                <td className="num mono">{b.cash_difference ? `${b.cash_difference} ${b.currency ?? ""}` : "—"}</td>
-                <td className="num mono">{b.quantity_difference ? `${b.quantity_difference} ${b.isin ?? ""}` : "—"}</td>
-                <td><When at={b.opened_at} /></td>
-                <td className="num">{b.state_version}</td>
-              </tr>
-            ))}
-          </tbody>
-        </KeyTable>
+        <BreaksTable rows={items} caption={`${items.length} of ${r.value.items.length} break(s)${r.value.more ? " — truncated: pick a namespace to see the rest" : ""}`} />
       )}
       </div>
     </>

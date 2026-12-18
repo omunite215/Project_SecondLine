@@ -215,7 +215,8 @@ def deploy_check(ref: str | None) -> Check:
     tmp = Path(tempfile.mkdtemp(prefix="sl-submission-"))
     env = dict(os.environ, COMPOSE_PROJECT_NAME=f"slsub{os.getpid()}")
     url = subprocess.run(["git", "remote", "get-url", "origin"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-    steps = [["git", "clone", "-q", "--depth", "1"] + (["--branch", ref] if ref else []) + [url, str(tmp / "repo")],
+    # Full history, as the README quickstart clones: the KG-16 frozen-history kit test refuses a shallow clone.
+    steps = [["git", "clone", "-q"] + (["--branch", ref] if ref else []) + [url, str(tmp / "repo")],
              ["make", "bootstrap"], ["make", "up", "PROFILES=core"], ["make", "test"]]
     log = []
     try:

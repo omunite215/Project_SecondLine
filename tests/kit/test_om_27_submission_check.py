@@ -8,6 +8,7 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -202,6 +203,22 @@ class Report(unittest.TestCase):
             self.assertIn("Static checks:", r.stdout)  # says what was measured
         finally:
             shutil.rmtree(tmp)
+
+
+class DeployClone(unittest.TestCase):
+    def test_OM_27_deploy_clone_keeps_full_history(self):
+        # The README quickstart clones with full history, and the KG-16 frozen-history kit test refuses a shallow
+        # clone (it would pass vacuously). The deploy check must follow the documented commands exactly.
+        calls = []
+
+        def fake_run(cmd, **kw):
+            calls.append(cmd)
+            return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="stop")
+
+        with mock.patch.object(sc.subprocess, "run", side_effect=fake_run):
+            sc.deploy_check(None)
+        clone = next(c for c in calls if c[:2] == ["git", "clone"])
+        self.assertNotIn("--depth", clone)
 
 
 if __name__ == "__main__":

@@ -182,9 +182,6 @@ Rehearsed three times on 2026-12-16 (SH-16): green every time, 42 s end to end o
 smoke step (~9 min with qwen3:4b; a smoke model, never an experiment arm). Console: `pnpm --dir apps/console dev`
 (port 3001), or `pnpm build && pnpm exec next start` for an audience; walkthrough in `docs/demo-script.md`.
 
-Final course report (APA 7, AAI 6665): `docs/report/Second-Line_Final_Assessment_Report_APA.docx` (+ `.pdf`), built
-by `docs/report/build-apa-report.cjs` from the numbers in `docs/report/report.md`.
-
 ## Results
 **REAL LLM RUN, eval split, 2026-12-16, under the frozen pre-registration** (`experiments/prereg/frozen/2026-12-16/`).
 Open-weight llama3.2:3b (local Ollama), off / monitor / full, 40 scenarios × 5 repeats: 600 units, 585 analysed

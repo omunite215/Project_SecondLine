@@ -57,6 +57,6 @@ Change flow: edit the schema → bump `VERSION` → update examples/vectors → 
 
 ## Links
 
-- Agent notes: [CLAUDE.md](CLAUDE.md) · rules: `.claude/rules/contracts.md`
+- Notes: [NOTES.md](NOTES.md) · rules: `docs/rules/contracts.md`
 - [ADR-015 truth isolation](../../docs/adr/ADR-015-namespaces-truth-isolation.md) · [ADR-017 evidence semantics](../../docs/adr/ADR-017-evidence-semantics.md) · [ADR-018 receipts](../../docs/adr/ADR-018-audit-signature-profile.md) · [ADR-021 approvals](../../docs/adr/ADR-021-approvals-in-ledger.md) · [ADR-024 supervisor realm](../../docs/adr/ADR-024-supervisor-ledger-read-realm.md)
 - Spec §9 (data contracts), §10 (tools): `docs/spec/INDEX.md`

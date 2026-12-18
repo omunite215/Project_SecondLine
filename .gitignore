@@ -1,7 +1,3 @@
-# Claude Code — personal files
-CLAUDE.local.md
-.claude/settings.local.json
-.claude/agent-memory-local/
 # Secrets
 .env
 .env.*
@@ -44,10 +40,8 @@ experiments/runs/
 Thumbs.db
 .idea/
 *.swp
-# Skills gate + HPC local state
-.claude/.skills-ok.json
+# HPC local state
 .hpc/
-services/agent/.claude/skills/langgraph-*/
 # VS Code: share only recommendations + workspace settings
 .vscode/*
 !.vscode/extensions.json

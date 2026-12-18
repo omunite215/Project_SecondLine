@@ -1,5 +1,5 @@
 # libs/contracts-java — contract types, validation, JCS, digests (owner: Om; shapes owned by both)
-Rules: .claude/rules/contracts.md. The schemas in packages/contracts are the source of truth; this library never redefines a shape.
+Rules: docs/rules/contracts.md. The schemas in packages/contracts are the source of truth; this library never redefines a shape.
 ```text
 src/main/java/com/secondline/contracts/
   SchemaRegistry      validate(target, JsonNode) → errors; 2020-12, classpath copy of the schemas, no network; unknown schema throws

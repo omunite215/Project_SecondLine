@@ -7,7 +7,7 @@
     <out>/<campaign_id>/shards/<i>of<n>/units/<unit_id>/{manifest,record,grade,run_report}.json, trace.jsonl
     <out>/<campaign_id>/merged/results.jsonl (+ results.parquet when pyarrow is installed)
 
-Everything under <out> is privileged raw output (experiments/runs/ is gitignored). Claude never reads it for an
+Everything under <out> is privileged raw output (experiments/runs/ is gitignored). no AI agent reads it for an
 eval or blind campaign; summaries go through `check` (counts only).
 """
 

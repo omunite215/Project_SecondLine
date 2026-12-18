@@ -1,4 +1,4 @@
-"""OM-01 compose hygiene (§7, infra/CLAUDE.md): every service healthchecked, memory-capped, pinned, profiled,
+"""OM-01 compose hygiene (§7, infra/NOTES.md): every service healthchecked, memory-capped, pinned, profiled,
 loopback-only, secrets from .env only. Reads `docker compose config`; needs docker (fails, not skips, in CI)."""
 import json
 import os

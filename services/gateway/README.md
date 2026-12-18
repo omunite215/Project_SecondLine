@@ -54,6 +54,6 @@ The end-to-end gateway-against-real-ledger test lives in the ledger module (`OM_
 
 ## Links
 
-- Agent notes: [CLAUDE.md](CLAUDE.md)
+- Notes: [NOTES.md](NOTES.md)
 - [ADR-013 service boundaries](../../docs/adr/ADR-013-service-boundaries-mcp-adapter.md) · [ADR-014 control conditions](../../docs/adr/ADR-014-control-conditions.md) · [ADR-021 approvals](../../docs/adr/ADR-021-approvals-in-ledger.md)
 - Spec §8 §10 §11: `docs/spec/INDEX.md`

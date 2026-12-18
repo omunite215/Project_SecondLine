@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Split docs/spec/MASTER_SPEC.md into per-section shards so Claude reads ~1-3k tokens instead of ~25k.
+"""Split docs/spec/MASTER_SPEC.md into per-section shards so readers open ~1-3k tokens instead of ~25k.
 
 Usage:
   python3 scripts/split_spec.py           # (re)generate docs/spec/sections/* and docs/spec/INDEX.md
   python3 scripts/split_spec.py --check   # CI: fail if shards drift from the master (exit 1)
 
 The master stays canonical (spec rule: change only with a versioned change log). Shards are derived,
-verbatim copies; never edit them by hand (Claude is deny-listed from editing both).
+verbatim copies; never edit them by hand (both are change-controlled).
 Stdlib only.
 """
 from __future__ import annotations

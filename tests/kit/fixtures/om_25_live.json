@@ -23,7 +23,7 @@
    "role_name": "write"
   }
  ],
- "repos/omunite215/Project_SecondLine/environments/claude-review/deployment-branch-policies": {
+ "repos/omunite215/Project_SecondLine/environments/deploy/deployment-branch-policies": {
   "branch_policies": [
    {
     "name": "main",
@@ -32,10 +32,10 @@
   ],
   "total_count": 1
  },
- "repos/omunite215/Project_SecondLine/environments/claude-review/secrets": {
+ "repos/omunite215/Project_SecondLine/environments/deploy/secrets": {
   "secrets": [
    {
-    "name": "CLAUDE_CODE_OAUTH_TOKEN"
+    "name": "DEPLOY_TOKEN"
    }
   ],
   "total_count": 1

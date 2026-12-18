@@ -50,6 +50,6 @@ For a live tool path, start the stack with `make up PROFILES="core app"`. A loca
 
 ## Links
 
-- Agent notes: [CLAUDE.md](CLAUDE.md) · experiment rules: `.claude/rules/experiment-integrity.md`
+- Notes: [NOTES.md](NOTES.md) · experiment rules: `docs/rules/experiment-integrity.md`
 - [ADR-014 control conditions](../../docs/adr/ADR-014-control-conditions.md) · [ADR-013 service boundaries](../../docs/adr/ADR-013-service-boundaries-mcp-adapter.md)
 - Spec §10 §13 §14: `docs/spec/INDEX.md`

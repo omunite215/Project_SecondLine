@@ -13,14 +13,14 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import submission_check as sc  # noqa: E402  # pyright: ignore[reportMissingImports]
 
-CLAUDE_MD = """# x
-## Repo map
-```text
-services/ledger/    Java ledger    Om
-scripts/            tooling
-```
-"""
 README = """# Demo
+## Repository layout
+
+| path | what it is | owner | status |
+|---|---|---|---|
+| `services/ledger/` | Java ledger | Om | built |
+| `scripts/` | tooling | both | working |
+
 ## Prerequisites
 - Docker Engine with Compose 2.17+ · Java 21 (only to run Java tests on the host) · Python 3.12 · uv 0.13+
 ## Quickstart
@@ -47,7 +47,6 @@ later: ## planned
 class Tree(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
-        self.put("CLAUDE.md", CLAUDE_MD)
         self.put("README.md", README)
         self.put("Makefile", MAKEFILE)
         self.put(".env.example", "# db\nPOSTGRES_PASSWORD=\n")
@@ -75,6 +74,15 @@ class Tree(unittest.TestCase):
 class Checks(Tree):
     def test_OM_27_clean_tree_fails_only_on_planned_targets(self):
         self.assertEqual(set(self.failing()), {"P1"})  # `later` is a stub target: placeholders count against completeness
+
+    def test_OM_27_git_ignored_root_files_are_local_not_flagged(self):
+        # personal tool configs excluded by .gitignore or .git/info/exclude live on disk but are never submitted
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        (self.root / ".git/info/exclude").write_text("NOTES.local.md\n")
+        self.put("NOTES.local.md", "personal\n")
+        self.assertNotIn("O2", self.failing())
+        self.put("stray.txt", "x\n")
+        self.assertFlags("O2")
 
     def test_OM_27_missing_repo_map_dir_flagged(self):
         shutil.rmtree(self.root / "services/ledger")

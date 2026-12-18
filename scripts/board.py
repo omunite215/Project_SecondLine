@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Second-Line task-board tool (stdlib only). Keeps Claude's context small: it prints exactly the
-card(s) needed instead of Claude reading whole boards.
+"""Second-Line task-board tool (stdlib only). Prints exactly the card(s) needed instead of whole boards.
 
 Boards: docs/team/OM.md, docs/team/KUNAL.md, docs/team/SHARED.md
 Card format (one per task):
@@ -21,7 +20,7 @@ Commands:
   check                           validate boards + coverage of every spec ID (exit 1 on problems)
   trace [--write]                 coverage matrix -> docs/team/TRACEABILITY.md (gitignored)
   summary [--brief] [--write]     effort per person (total / P0 / MCS / remaining); --write -> docs/team/SUMMARY.md (gitignored)
-Owner: --owner, else $SL_OWNER, else `owner:` line in CLAUDE.local.md.
+Owner: --owner, else $SL_OWNER, else `git config sl.owner` (om|kg).
 """
 from __future__ import annotations
 
@@ -40,7 +39,7 @@ MILESTONES = [f"M-{i}" for i in range(6)]
 PRIORITIES = ["P0", "P1", "P2"]
 NAMES = {"om": "Om", "kg": "Kunal"}
 HEAD_RE = re.compile(r"^### ((?:OM|KG|SH)-\d{2})\s*[·:\-–—]\s*(.+?)\s*$")
-FIELD_RE = re.compile(r"^- (meta|refs|skills|build|done|notes|evidence):\s*(.*)$")
+FIELD_RE = re.compile(r"^- (meta|refs|build|done|notes|evidence):\s*(.*)$")
 
 
 @dataclass
@@ -60,7 +59,6 @@ class Card:
     deps: list = field(default_factory=list)
     status: str = ""
     refs: set = field(default_factory=set)
-    skills: list = field(default_factory=list)
     errors: list = field(default_factory=list)
     owner: str = ""  # `owner: om|kg` meta token: a card reassigned without renumbering it (KG-21, 2026-12-10)
 
@@ -87,12 +85,11 @@ def detect_owner(cli: str | None = None) -> str | None:
     env = norm_owner(os.environ.get("SL_OWNER"))
     if env:
         return env
-    local = ROOT / "CLAUDE.local.md"
-    if local.exists():
-        m = re.search(r"^owner:\s*([A-Za-z]+)", local.read_text(encoding="utf-8"), re.M)
-        if m:
-            return norm_owner(m.group(1))
-    return None
+    try:
+        cfg = subprocess.run(["git", "-C", str(ROOT), "config", "--get", "sl.owner"], capture_output=True, text=True)
+    except OSError:
+        return None
+    return norm_owner(cfg.stdout.strip()) if cfg.returncode == 0 else None
 
 
 def expand(tok: str) -> list[str]:
@@ -203,7 +200,6 @@ def load() -> tuple[dict[str, Card], dict[Path, list[str]]]:
                     c.refs.add(t)
         if c.milestone:
             c.refs.add(c.milestone)
-        c.skills = [t for t in re.split(r"[,\s]+", c.fields.get("skills", "")) if t]
     return cards, texts
 
 
@@ -248,7 +244,7 @@ def cmd_brief(args: list[str]) -> int:
         cards, _ = load()
         owner = detect_owner(opt(args, "--owner"))
         if not owner:
-            print("[board] Owner unknown — copy docs/ai/CLAUDE.local.md.om.example or docs/ai/CLAUDE.local.md.kunal.example to CLAUDE.local.md (or set SL_OWNER).")
+            print("[board] Owner unknown — run `git config sl.owner om|kg` (or set SL_OWNER).")
             return 0
         cs = mine(cards, owner)
         doing = [c for c in cs if c.status == "doing"]
@@ -283,7 +279,7 @@ def cmd_next(args: list[str]) -> int:
                 print(fmt_card(cards[i], cards, texts) if i in cards else f"unknown task {i}\n")
             return 0
         if not owner:
-            print("Owner unknown: create CLAUDE.local.md from the example for your name, or pass --owner om|kg.")
+            print("Owner unknown: run `git config sl.owner om|kg`, set SL_OWNER, or pass --owner om|kg.")
             return 0
         cs = mine(cards, owner)
         doing = [c for c in cs if c.status == "doing"]
@@ -338,12 +334,6 @@ def cmd_set(args: list[str]) -> int:
     if not c:
         print(f"unknown task {tid}", file=sys.stderr)
         return 1
-    if status == "doing":
-        r = subprocess.run([sys.executable, str(ROOT / "scripts/skills.py"), "check", tid], capture_output=True, text=True)
-        if r.returncode != 0:
-            print(r.stdout.strip())
-            print(f"Refusing to start {tid}: the skills gate is RED. Fix it (make skills-install CARD={tid}) and retry.", file=sys.stderr)
-            return 1
     lines = texts[c.file]
     changed = 0
     for i in range(c.start, c.end):

@@ -23,13 +23,9 @@ jobs:
         run: python3 scripts/split_spec.py --check
       - name: Boards valid + every spec ID owned
         run: python3 scripts/board.py check
-      - name: Skills manifest + card skill references
-        run: python3 scripts/skills.py lint
       - name: Generated docs build (not committed; board-check is the coverage gate)
         run: |
           python3 scripts/board.py trace --write
           python3 scripts/board.py summary --write
       - name: Kit guardrail + integrity tests (OM-25, OM-26; pinned modules through uv, OM-14)
         run: make kit-test
-      - name: Always-loaded Claude context budget
-        run: python3 scripts/ctx_budget.py --max 3500

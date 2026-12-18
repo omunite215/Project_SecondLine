@@ -12,11 +12,10 @@ src/sl_agent/strategies/   rules baseline (KG-07, SIMULATED): facts.py typed rea
 src/sl_agent/obs/          KG-13 OTel traces + metrics (off unless SL_OTLP_ENABLED=true); OM-17 span allowlist; Decimal cost (no price → null)
 ```
 Commands: `make test-agent` · `uv run python -m sl_agent run-dev --bundle <dev bundle> --out <dir> [--model qwen3:8b]` (SIMULATED tools) · `make run-one` is KG-15's
-- KG-10 S5: Claude runs only `make hpc-check/status/tunnel/health`. `make hpc-up`/`hpc-down` start or stop billed GPU jobs: ask the human first, every time. S6: an infra failure is a fresh retry (KG-15 E11), never a checkpoint resume.
+- KG-10 S5: an agent session runs only `make hpc-check/status/tunnel/health`. `make hpc-up`/`hpc-down` start or stop billed GPU jobs: ask the human first, every time. S6: an infra failure is a fresh retry (KG-15 E11), never a checkpoint resume.
 - A denial is information, never permission; never retry a denied write with cosmetic changes.
 - Store a structured plan + justification, not hidden chain-of-thought.
 - Think switch (SH-07 #190): a model-visible system-message suffix (Qwen3 `/no_think`) comes only from the profile field `think_switch` (allowlist `THINK_SWITCHES`, inside profile_sha256), never from the model name. A bare `--model qwen3:…` sends none: use `--profile local-mac|local-smoke`. The unit manifest records it as `agent_inputs.think_switch`.
 - Local model: `OPENAI_BASE_URL=http://localhost:11434/v1` natively; containers use host.docker.internal.
 - Prompts: `uv run python -m sl_agent.prompts.lint --hash` (lint + bundle hash). Eval/blind runs refuse unless the bundle is FROZEN and matches the prereg hash; the pressure label never enters model messages; no prompt variant per injection condition.
-- Read first: §10 §13 §14 shards; ADR-014; .claude/rules/experiment-integrity.md for anything in prompts/.
-- LangGraph skills (langgraph-fundamentals, langgraph-persistence) live in services/agent/.claude/skills/ — vendored by `make skills-install`, pinned in tooling/skills.lock.json, gitignored — and load only when Claude works here. Prefer them over memory for StateGraph, checkpointers and interrupts.
+- Read first: §10 §13 §14 shards; ADR-014; docs/rules/experiment-integrity.md for anything in prompts/.

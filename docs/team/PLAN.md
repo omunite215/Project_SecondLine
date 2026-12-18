@@ -48,7 +48,7 @@ Board `deps` = what you need to START. Integration lives in each card's `done`, 
 | M-5 | console core, chaos + load results, datasheet + model cards, demo from a clean clone, report; SH-18 audit |
 
 ## 6. Phase plan (sequencing, not dates)
-Each phase ≈ one week of solid part-time work each. Estimates are unassisted focused days: Claude Code speeds up implementation-heavy cards (~1.5–2×), not integration, debugging or campaign wall-clock. Rough fit at ~4 focused days/week each: **full scope ≥ 8–10 weeks; MCS ≥ 6–7 weeks.** If Module 7 is closer, apply §7 now and tell the instructor in week 1 — never shrink the experiment silently.
+Each phase ≈ one week of solid part-time work each. Estimates are unassisted focused days: Rough fit at ~4 focused days/week each: **full scope ≥ 8–10 weeks; MCS ≥ 6–7 weeks.** If Module 7 is closer, apply §7 now and tell the instructor in week 1 — never shrink the experiment silently.
 
 | phase | Om | Kunal | gate |
 |---|---|---|---|
@@ -73,14 +73,12 @@ MCS = cards tagged `mcs` (`mcs=Xd` = reduced scope); totals in §3. Cut in this 
 **Experiment shortfall rule:** decide in KG-17, before any eval run, as an AMENDMENT. Cut the frontier arm before cutting repeats — H3 needs 5 repeats per scenario. **2026-12-15:** the frontier arm is cut (ADR-023 revision); the next steps are fixed in advance in KG-17 P9 (scenarios before repeats, never arms).
 
 ## 8. Collaboration protocol
-- **Om owns CI/CD and approves + merges every PR** (ruleset on main: PR + 1 approval + code-owner review + required checks). Kunal opens PRs with `/open-pr` and never merges; Om reviews with `/review-pr <n>` within 24 h.
+- **Om owns CI/CD and approves + merges every PR** (ruleset on main: PR + 1 approval + code-owner review + required checks). Kunal opens PRs and never merges; Om reviews within 24 h.
 - Om's own PRs: green CI + Kunal's approval (independence of controls), then Om merges. No ruleset bypass on `main`; only Om can merge (`merge-gate`). Details + break-glass: docs/setup/GITHUB.md (OM-25).
 - Branch `<owner>/<TASK-ID>-slug`; Conventional Commits with the task ID; small PRs.
-- Skills gate GREEN before any card (`make skills-check`); task skills are re-checked when a card goes `doing`.
-- Contracts change only through a PR both approve + `/handoff` + `make codegen`.
-- ADR before any trust-boundary change (`/adr`); registered-design changes only through `/amend`.
-- Weekly 30-minute sync (demo the slice, walk the boards, unblock interfaces); `/standup` on other days.
-- One Claude Code task per session; `/clear` between tasks.
+- Contracts change only through a PR both approve + a handoff note + `make codegen`.
+- ADR before any trust-boundary change; registered-design changes only through an amendment (docs/experiment-amendments.md).
+- Weekly 30-minute sync (demo the slice, walk the boards, unblock interfaces); a short async standup on other days.
 
 ## 9. Machine roles
 | | Om — Vivobook Pro 15 (Windows 11 + WSL2) | Kunal — MacBook Air (Apple M4, 16 GB) |
@@ -102,4 +100,4 @@ MCS = cards tagged `mcs` (`mcs=Xd` = reduced scope); totals in §3. Cut in this 
 | Kunal's GitHub handle | @kunalgupta06 (Write, added 2026-10-24) |
 | Kunal's Explorer account status | approved ☑ |
 | Explorer HPC status | **DOWN since 2026-12-13, no ETA**: no `make hpc-*`. Open-weight arm → **local Ollama on Kunal's Mac**, frontier arm cut (ADR-023 revision 2026-12-15, PROPOSED, om ☐ kunal ☐); the hosted-API proposal is superseded |
-| Campaign calendar (G9) | **168 Mac-hours** (7 days × 24 h on the Mac) for the 3,000 open-weight runs; G9 needs ≥ 30% slack, so ≤ 117.6 projected. PROPOSED 2026-12-15 (Claude, for Kunal); Kunal confirms or changes it before the KG-16 freeze |
+| Campaign calendar (G9) | **168 Mac-hours** (7 days × 24 h on the Mac) for the 3,000 open-weight runs; G9 needs ≥ 30% slack, so ≤ 117.6 projected. PROPOSED 2026-12-15 (for Kunal); Kunal confirms or changes it before the KG-16 freeze |

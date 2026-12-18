@@ -126,13 +126,5 @@ class Records(unittest.TestCase):
         self.assertNotIn("`C_msg` = 1 per break", adr)
         self.assertIn("`C_msg` = number of breaks in the run", adr)
 
-    def test_SH_02_setup_docs_copy_examples_from_docs_ai(self):
-        for doc in ("docs/setup/KUNAL-macos.md", "docs/setup/OM-windows-wsl.md"):
-            text = (ROOT / doc).read_text()
-            self.assertRegex(text, r"cp \S*CLAUDE\.local\.md\.\w+\.example", doc)  # the step still exists
-            for m in re.finditer(r"cp (\S*CLAUDE\.local\.md\.\w+\.example)", text):
-                self.assertTrue(m.group(1).startswith("docs/ai/"), (doc, m.group(1)))
-
-
 if __name__ == "__main__":
     unittest.main()

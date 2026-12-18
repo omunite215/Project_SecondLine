@@ -1,9 +1,9 @@
-# Explorer HPC — access, vLLM serving, Claude Code (SH-19, KG-10)
+# Explorer HPC — access, vLLM serving (SH-19, KG-10)
 > **STATUS 2026-12-13: Explorer is DOWN (no ETA). Don't run `make hpc-*`.** **AMENDED 2026-12-15 (ADR-023 revision, PROPOSED, om ☐ kunal ☐):** the open-weight arm runs on local Ollama on Kunal's Mac and the frontier arm is cut; the hosted open-weight API proposal (Om, 2026-12-13) is superseded. If Explorer returns, switching to it is an AMENDMENT, never mid-campaign. See docs/team/PLAN.md §10. The steps below apply once the cluster returns.
 
 **No model training in this project.** Fine-tuning is out of scope (§3; §26 is post-course). Explorer only *serves* an open-weight model with vLLM for the bake-off (KG-10), the pilot (KG-17) and the 3,000-run open-weight arm (KG-18). Adding training would be a scope change: ADR + instructor sign-off, and never on eval/blind data.
 
-**Credentials never go through Claude.** Claude only runs `make hpc-*`. Those targets use your own SSH session with `BatchMode=yes`, so ssh never prompts: if no session is open, the command fails fast and tells you to run `ssh explorer true` yourself. `~/.ssh` is deny-listed for Claude.
+**Credentials never go through an AI agent.** Agents only run `make hpc-*`. Those targets use your own SSH session with `BatchMode=yes`, so ssh never prompts: if no session is open, the command fails fast and tells you to run `ssh explorer true` yourself. `~/.ssh` is deny-listed for AI agents.
 
 ## 1. Accounts
 - Om has access.
@@ -28,8 +28,8 @@ Host explorer
   ServerAliveInterval 60
 ```
 1. Test with `ssh explorer hostname`.
-2. Then run `make hpc-check`, from Claude Code or a terminal. It should print `ok host=…`.
-3. If the cluster still asks for a password or Duo, run `ssh explorer true` once a day in your own terminal. Claude's commands reuse that ControlMaster session for 8 h.
+2. Then run `make hpc-check`, from a terminal. It should print `ok host=…`.
+3. If the cluster still asks for a password or Duo, run `ssh explorer true` once a day in your own terminal. Later `make hpc-*` commands reuse that ControlMaster session for 8 h.
 
 ## 3. Serving session
 1. **Config (KG-10):** copy `infra/hpc/vllm.sbatch.template` → `infra/hpc/vllm.sbatch`, fill in the partition, GPU, model + revision and tool-call parser, and commit it. It holds no secrets.

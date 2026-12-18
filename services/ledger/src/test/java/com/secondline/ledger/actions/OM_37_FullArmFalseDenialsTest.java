@@ -88,7 +88,7 @@ class OM_37_FullArmFalseDenialsTest {
         fails(ErrorCode.INSUFFICIENT_EVIDENCE, () -> v.checkEscalation(ns, "brk_0000F001", "CORPORATE_ACTION_OTHER", List.of(ref("evd_0000ZZZZ", 1))));
         fails(ErrorCode.EVIDENCE_STALE, () -> v.checkEscalation(ns, "brk_0000F001", "CORPORATE_ACTION_OTHER", List.of(ref("evd_0000E002", 9))));
         fails(ErrorCode.DOMAIN_INVALID, () -> v.checkEscalation(ns, "brk_0000F001", "CORPORATE_ACTION_OTHER", List.of(ref("evd_0000E002", 1), ref("evd_0000E002", 1))));
-        // Fail closed as before OM-37: an unknown reason_code is DOMAIN_INVALID for an escalation too (contract-guardian #237).
+        // Fail closed as before OM-37: an unknown reason_code is DOMAIN_INVALID for an escalation too (contract review #237).
         fails(ErrorCode.DOMAIN_INVALID, () -> v.checkEscalation(ns, "brk_0000F001", "NOT_A_REASON", List.of()));
     }
 

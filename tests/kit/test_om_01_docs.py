@@ -1,4 +1,4 @@
-"""OM-01 docs (§21 DoD, T-DOC-01): the commands CLAUDE.md files advertise exist and aren't TODO stubs.
+"""OM-01 docs (§21 DoD, T-DOC-01): the commands NOTES.md files advertise exist and aren't TODO stubs.
 Stdlib only, like the kit: python3 -m unittest discover -s tests/kit"""
 import re
 import subprocess
@@ -23,15 +23,15 @@ class Docs(unittest.TestCase):
         self.assertIn("POSTGRES_DB", dry_run("db-shell"))
         self.assertNotIn("-d secondline", dry_run("db-shell"))
 
-    def test_OM_01_infra_claude_lists_real_commands(self):
-        text = (ROOT / "infra/CLAUDE.md").read_text()
+    def test_OM_01_infra_notes_lists_real_commands(self):
+        text = (ROOT / "infra/NOTES.md").read_text()
         targets = set(re.findall(r"`make ([a-z][\w-]*)", text))
         self.assertTrue({"bootstrap", "up", "down", "ps", "logs", "db-shell", "lint"} <= targets, targets)
         for t in targets:
-            self.assertNotIn("TODO(", dry_run(t), f"infra/CLAUDE.md advertises stub `make {t}`")
+            self.assertNotIn("TODO(", dry_run(t), f"infra/NOTES.md advertises stub `make {t}`")
 
-    def test_OM_01_infra_claude_names_the_memory_budget(self):
-        text = (ROOT / "infra/CLAUDE.md").read_text()
+    def test_OM_01_infra_notes_names_the_memory_budget(self):
+        text = (ROOT / "infra/NOTES.md").read_text()
         for needle in ("768", "-Xmx512m", "free -g", "tests/infra"):
             self.assertIn(needle, text)
 

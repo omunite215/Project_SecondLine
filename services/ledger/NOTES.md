@@ -91,7 +91,7 @@ com.secondline.ledger
                  reviewer tokens (ReviewRealmFilter, OM-20) · /supervisor/** GET only + POST /supervisor/v1/heartbeat (OM-35), supervisor service JWT (SupervisorTokenVerifier:
                  aud ledger-supervisor, no ns claim; SupervisorTrust = PUBLIC key at LEDGER_SUPERVISOR_JWK_PATH, unset = admits
                  nobody, bad key = no start; OM-34, ADR-024) · the rest closed. Unset key/token = no start (not in profile migrate)        [built]
-resources/db/migration/   V###__*.sql (.claude/rules/migrations.md)
+resources/db/migration/   V###__*.sql (docs/rules/migrations.md)
   V001 namespaces · V002 domains + reference data · V003 operational records · V004 two ledgers,
   deferred balance triggers (P0002 cash / P0003 securities), immutability triggers (P0001), positions ·
   V005 ns lifecycle + write-once snapshot, committed_version stamped by trigger, refs, evidence/break

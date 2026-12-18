@@ -1,9 +1,6 @@
----
-paths:
-  - "services/ledger/src/main/resources/db/migration/**"
-  - "infra/db/**"
----
 # Migrations (Flyway)
+
+Applies to: `services/ledger/src/main/resources/db/migration/**`, `infra/db/**`.
 - File names `V###__snake_case.sql`. Never edit an applied migration — add a new one.
 - Every ledger table carries `ns`; keys are (ns, id). Amounts NUMERIC + CHAR(3) currency.
 - Committed-journal immutability is enforced by trigger; reversals link through `reverses_id`.

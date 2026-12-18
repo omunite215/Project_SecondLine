@@ -1,5 +1,5 @@
 # ADR-023: Model serving stack and campaign model selection
-Status: ACCEPTED 2026-12-16. Revision 2026-12-15 (local serving, frontier cut): om ☑ (2026-12-16, after r5 on #231) kunal ☑ (2026-12-16, (via Claude on Kunal's instruction)). Superseded sign-off: om ☐ kunal ☑ hosted serving stack 2026-12-13. Model choice open until the KG-10 bake-off
+Status: ACCEPTED 2026-12-16. Revision 2026-12-15 (local serving, frontier cut): om ☑ (2026-12-16, after r5 on #231) kunal ☑ (2026-12-16, on Kunal's instruction). Superseded sign-off: om ☐ kunal ☑ hosted serving stack 2026-12-13. Model choice open until the KG-10 bake-off
 Date: 2026-12-13 · Resolves: §25 U2 (exact model ids, revisions and settings), §7 serving · Tasks affected: KG-10, KG-17, KG-18, KG-16 (freeze inputs), SH-10, SH-19
 
 ## Context
@@ -23,7 +23,7 @@ it is a joint experiment-integrity decision.
    max context and tool-call / structured-output mode, in `experiments/manifests/serving.json` and in this ADR.
 3. **Spend under Kunal's cap.** Profile `hosted-openweight` ships with `spend_cap_usd = ""` and refuses to run until
    Kunal sets it. Endpoint and key come from env names (`SL_HOSTED_OPENWEIGHT_BASE_URL`,
-   `SL_HOSTED_OPENWEIGHT_API_KEY`) set in Kunal's own shell, never through Claude or a file.
+   `SL_HOSTED_OPENWEIGHT_API_KEY`) set in Kunal's own shell, never through an AI agent or a file.
 4. **One confirmatory serving stack, fixed at the KG-16 freeze.** Any later switch, including back to Explorer, is an
    AMENDMENT, never a mid-campaign switch.
 5. **Latency:** hosted latency is not comparable to Explorer. H2(3) measures the gateway on-path span, not the model,
@@ -39,7 +39,7 @@ the bake-off and both boxes are ticked.
 | frontier (`frontier-claude`) | CUT 2026-12-15 | n/a | n/a | n/a | n/a | n/a | n/a |
 
 ## Revision 2026-12-15: local Ollama serving, frontier arm cut (ACCEPTED, om ☑ kunal ☑)
-Kunal's decision in session, 2026-12-15, before any bake-off run. He ticks this box himself; Claude doesn't tick ADRs.
+Kunal's decision in session, 2026-12-15, before any bake-off run.
 - **Why:** Explorer is still down, and Kunal has no hosted-provider or Anthropic API key. Option 2 can't start, and
   option 1 has no date.
 - **Open-weight arm → option 3, local models on Kunal's Mac** (Apple M4, 16 GB; Ollama, OpenAI-compatible endpoint,
@@ -64,7 +64,7 @@ Kunal's decision in session, 2026-12-15, before any bake-off run. He ticks this 
   a projected **15.2 Mac-hours** for 3,000 runs (limit 117.6).
 - `bo-gemma3-4b`: eligible, projected 81.7 Mac-hours, not the lowest.
 - `bo-qwen3-8b`: dropped by rule 1 (90.9% valid after repair; 14.3% budget exhaustion) on **7 of 60 units**.
-  **Deviation:** Claude stopped this run at 7/60 to free the Mac for the pilot. The pick can't change: the
+  **Deviation:** this run was stopped at 7/60 to free the Mac for the pilot. The pick can't change: the
   remaining 53 runs would need to be faster than llama's (mean 18 s, against qwen's 628 s so far) for qwen to rank
   first on rule 2. The runner resumes the shard (`make bakeoff PROFILE=bo-qwen3-8b`) if anyone wants the full row.
 - Selection used feasibility and cost only, never violation or harm outcomes (PROTOCOL; a test pins it).

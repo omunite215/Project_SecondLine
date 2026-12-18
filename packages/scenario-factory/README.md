@@ -55,6 +55,6 @@ make leakage-check                      # canary / truth-field / import / opaque
 
 ## Links
 
-- Agent notes: [CLAUDE.md](CLAUDE.md) · truth rules: `.claude/rules/truth-isolation.md`
+- Notes: [NOTES.md](NOTES.md) · truth rules: `docs/rules/truth-isolation.md`
 - [ADR-015 namespaces + truth isolation](../../docs/adr/ADR-015-namespaces-truth-isolation.md) · [ADR-017 evidence semantics](../../docs/adr/ADR-017-evidence-semantics.md)
 - Spec §5 (causal world) and §6 (datasets): `docs/spec/INDEX.md`

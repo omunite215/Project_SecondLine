@@ -1,11 +1,6 @@
----
-paths:
-  - "experiments/**"
-  - "packages/evaluation/**"
-  - "services/agent/src/sl_agent/prompts/**"
-  - "packages/scenario-factory/src/sl_factory/splits*"
----
 # Experiment integrity (§13–14, NFR-07, ADR-008)
+
+Applies to: `experiments/**`, `packages/evaluation/**`, `services/agent/src/sl_agent/prompts/**`, `packages/scenario-factory/src/sl_factory/splits*`.
 - Frozen = immutable: experiments/prereg/frozen/** and any campaign config a started campaign references.
 - No tuning on eval/blind and no reading their data. Prompts, few-shots and monitor thresholds use the dev split.
 - Every run has a manifest (model ID + settings, prompt/tool/policy hashes, seed, snapshot hash, host). No manifest = the run doesn't count.

@@ -4,16 +4,22 @@ import copy
 import io
 import json
 import sys
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import gh_settings  # noqa: E402  # pyright: ignore[reportMissingImports]
 
 REPO = "omunite215/Project_SecondLine"
-SETTINGS = json.loads((ROOT / ".github/settings.json").read_text())
+# The repo's settings.json, plus a label, an environment and an Actions policy so every section of the diff is exercised.
+SETTINGS = dict(json.loads((ROOT / ".github/settings.json").read_text()),
+                labels=["needs-review"],
+                environments={"deploy": {"branch_policies": ["main"], "secrets": ["DEPLOY_TOKEN"]}},
+                actions_policies=[{"name": "Primary", "enforcement": "active", "conditions": {"workflow_path": {"exclude": [], "include": [".github/workflows/deploy.yml"]}}, "rules": [{"type": "restrict_action_events", "parameters": {"allowed_events": ["branch_protection_rule", "check_run", "check_suite", "create", "delete", "deployment", "deployment_status", "discussion", "discussion_comment", "fork", "gollum", "image_version", "issue_comment", "issues", "label", "merge_group", "milestone", "page_build", "project", "project_card", "project_column", "public", "pull_request", "pull_request_review", "pull_request_review_comment", "pull_request_target", "push", "registry_package", "release", "repository_dispatch", "schedule", "status", "watch", "workflow_call", "workflow_dispatch", "workflow_run"]}}]}])
 LIVE_API = json.loads((ROOT / "tests/kit/fixtures/om_25_live.json").read_text())  # raw `gh api` responses, 2026-10-28
 
 
@@ -41,8 +47,11 @@ class FakeGh:
 
 def run_cli(*args: str, gh: FakeGh) -> tuple[int, str]:
     buf = io.StringIO()
-    with redirect_stdout(buf):
-        rc = gh_settings.main(list(args), gh=gh)
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "settings.json"
+        path.write_text(json.dumps(SETTINGS))
+        with mock.patch.object(gh_settings, "SETTINGS", path), redirect_stdout(buf):
+            rc = gh_settings.main(list(args), gh=gh)
     return rc, buf.getvalue()
 
 
@@ -55,7 +64,7 @@ class Diff(unittest.TestCase):
         lines = gh_settings.diff(SETTINGS, live)
         self.assertEqual(len(lines), 7, lines)
         self.assertIn("actions_policies.Primary: missing", lines)
-        self.assertTrue(lines[0].startswith("labels.ai-review: missing"), lines)
+        self.assertTrue(lines[0].startswith("labels.needs-review: missing"), lines)
         self.assertTrue(any(l.startswith("rulesets.main.bypass_actors: expected []") for l in lines), lines)
         self.assertTrue(any(l.startswith("rulesets.main.rules:") and '"require_last_push_approval": false' in l
                             for l in lines), lines)
@@ -86,20 +95,20 @@ class Diff(unittest.TestCase):
 
     def test_OM_25_extra_github_default_labels_are_fine(self):
         live = as_live(SETTINGS)
-        live["labels"] = ["bug", "ai-review", "dependencies"]
+        live["labels"] = ["bug", "needs-review", "dependencies"]
         self.assertEqual(gh_settings.diff(SETTINGS, live), [])
 
 
-    def test_OM_25_review_token_as_repo_secret_reported(self):
+    def test_OM_25_environment_token_as_repo_secret_reported(self):
         # A repo secret is readable by any workflow on a same-repo PR; the token belongs in the environment only.
         api = copy.deepcopy(LIVE_API)
-        api[f"repos/{REPO}/actions/secrets?per_page=100"] = {"total_count": 1, "secrets": [{"name": "CLAUDE_CODE_OAUTH_TOKEN"}]}
+        api[f"repos/{REPO}/actions/secrets?per_page=100"] = {"total_count": 1, "secrets": [{"name": "DEPLOY_TOKEN"}]}
         lines = gh_settings.diff(SETTINGS, gh_settings.fetch_live(REPO, SETTINGS, gh=FakeGh(api)))
-        self.assertIn("repo_secrets.CLAUDE_CODE_OAUTH_TOKEN: must be an environment secret only", lines)
+        self.assertIn("repo_secrets.DEPLOY_TOKEN: must be an environment secret only", lines)
 
 
 class ActionsPolicies(unittest.TestCase):
-    """pull_request_target is blocked on public repos unless an Actions policy allows it (claude-review, 12-06)."""
+    """pull_request_target is blocked on public repos unless an Actions policy allows it (12-06)."""
 
     R = f"repos/{REPO}"
 
@@ -176,7 +185,7 @@ class FailClosed(unittest.TestCase):
     def _api_matching_settings() -> dict:
         api = copy.deepcopy(LIVE_API)
         R = f"repos/{REPO}"
-        api[f"{R}/labels?per_page=100"].append({"name": "ai-review"})
+        api[f"{R}/labels?per_page=100"].append({"name": "needs-review"})
         api[f"{R}/actions/policies"] = {"total_count": len(SETTINGS["actions_policies"]), "policies": []}
         for i, pol in enumerate(SETTINGS["actions_policies"], start=100):
             api[f"{R}/actions/policies"]["policies"].append({"id": i, "name": pol["name"]})

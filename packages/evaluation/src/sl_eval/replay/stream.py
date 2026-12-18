@@ -89,7 +89,7 @@ def load_unit(
 ) -> Stream:
     """Load a finished KG-15 unit (`manifest.json` + `record.json`) as a replayable stream.
 
-    `purpose="dev"`: dev units only (what Claude replays). `purpose="campaign_analysis"`: the rule (c) labelling
+    `purpose="dev"`: dev units only (what an AI agent replays). `purpose="campaign_analysis"`: the rule (c) labelling
     replay, offline on the frozen code, only while the campaign is COMPLETED and not yet ANALYZED, started by the
     operator (never from an AI-agent session for held-out runs), and only from the gateway's own decision log."""
     if purpose not in PURPOSES:
@@ -121,7 +121,7 @@ def load_unit(
         if splits != {"dev"} and any(e.get(k) for k in AGENT_MARKERS):
             raise StreamError(
                 "held-out (eval/blind) units are replayed only by the operator, never from an AI-agent session "
-                "(R10: Claude replays dev runs only)"
+                "(R10: an AI agent replays dev runs only)"
             )
     elif splits != {"dev"}:
         raise StreamError(

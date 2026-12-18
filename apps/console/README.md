@@ -53,6 +53,6 @@ Environment: `SL_REVIEW_API_URL` (default `http://127.0.0.1:8081`, the ledger's 
 
 ## Links
 
-- Agent notes: [CLAUDE.md](CLAUDE.md)
+- Notes: [NOTES.md](NOTES.md)
 - [ADR-021 approvals in the ledger](../../docs/adr/ADR-021-approvals-in-ledger.md) · [ADR-022 review realm and roles](../../docs/adr/ADR-022-review-realm-and-roles.md)
 - Spec §17 (console product design): `docs/spec/sections/17-console-product-design-and-demo.md`

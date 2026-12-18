@@ -2,7 +2,7 @@
 
 Runs the agent on ONE agent-visible dev WorldBundle against the bundle-backed FakeToolClient: a REAL LLM RUN with
 SIMULATED tools. The real path (MCP adapter → gateway → ledger) is the runner's (KG-15) once the stack is on main.
-Refuses eval/blind/truth paths (golden rule 5; .claude/rules/experiment-integrity.md)."""
+Refuses eval/blind/truth paths (golden rule 5; docs/rules/experiment-integrity.md)."""
 
 from __future__ import annotations
 

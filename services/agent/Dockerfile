@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# KG-01 · sl-agent image. Multi-arch (arm64 Kunal, amd64 Om/CI); pinned tags only (infra/CLAUDE.md).
+# KG-01 · sl-agent image. Multi-arch (arm64 Kunal, amd64 Om/CI); pinned tags only (infra/NOTES.md).
 # Build from the repo root: docker build -f services/agent/Dockerfile .
 
 FROM python:3.12.13-slim-trixie AS builder

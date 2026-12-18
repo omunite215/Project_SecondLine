@@ -53,6 +53,6 @@ Tests read `packages/contracts/examples` directly, the same files `make contract
 
 ## Links
 
-- Agent notes: [CLAUDE.md](CLAUDE.md)
-- Contract rules: `.claude/rules/contracts.md` · contracts package: [../../packages/contracts/README.md](../../packages/contracts/README.md)
+- Notes: [NOTES.md](NOTES.md)
+- Contract rules: `docs/rules/contracts.md` · contracts package: [../../packages/contracts/README.md](../../packages/contracts/README.md)
 - ADR-011 (approval digest) is adopted in spec §25: [decision register](../../docs/adr/README.md)

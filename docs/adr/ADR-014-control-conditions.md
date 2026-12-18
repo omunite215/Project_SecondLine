@@ -193,7 +193,7 @@ H2 isolates enforcement; H1 opportunities are comparable across levels; "off" is
   - `OM_30_KafkaSupervisorWatchTest` runs against a real broker: no member, caught up, lag beyond the bound,
     broker unreachable, a stale reading, a wedged member that never drains and a committing member that does.
 
-## Addendum E (OM-35, ACCEPTED 2026-12-16 — om ☑ kunal ☑ (via Claude on Kunal's instruction); plan docs/plans/OM-35.md): observed I9 mode per run
+## Addendum E (OM-35, ACCEPTED 2026-12-16 — om ☑ kunal ☑ (on Kunal's instruction); plan docs/plans/OM-35.md): observed I9 mode per run
 - **Problem (#193).** `supervisor.i9_declared` is the operator's say-so, so #193 refuses every confirmatory monitor/full
   campaign until an observed signal exists.
 - **Decision** (mirrors Addendum D).
@@ -214,7 +214,7 @@ H2 isolates enforcement; H1 opportunities are comparable across levels; "off" is
   `OM_35_end_check_publishes_supervisor_i9_S14_REQ_007`, `OM_35_commit_path_reads_only_the_cache_S8_REQ_008`, and a live
   check: `make chaos-stop SVC=sl-supervisor` mid-run → `not_evaluated`.
 
-## Addendum F (OM-36, ACCEPTED 2026-12-16 — om ☑ kunal ☑ (via Claude on Kunal's instruction)): Redis restart identity for the runner (KG-15 O3)
+## Addendum F (OM-36, ACCEPTED 2026-12-16 — om ☑ kunal ☑ (on Kunal's instruction)): Redis restart identity for the runner (KG-15 O3)
 - **Problem (KG-17 pilot F6).** Addendum B's first run-inclusion rule flags a unit when Redis restarted during the run,
   because call and cost-unit counters reset. The runner can't see a restart: `HttpStack.health()` answers None, so
   every live pilot unit was excluded as `redis_restart_unknown`, and no confirmatory unit could count.
@@ -242,7 +242,7 @@ H2 isolates enforcement; H1 opportunities are comparable across levels; "off" is
   `OM_36_redis_down_is_503_never_stale_S8_REQ_007`, and the contract-shape check; live: one `core app` unit carries a
   `redis_run_id` before and after and isn't `redis_restart_unknown`.
 
-## Addendum G (OM-38, ACCEPTED 2026-12-16 — om ☑ kunal ☑ (via Claude on Kunal's instruction)): one-time release-age exception for the supervisor's halt signer
+## Addendum G (OM-38, ACCEPTED 2026-12-16 — om ☑ kunal ☑ (on Kunal's instruction)): one-time release-age exception for the supervisor's halt signer
 - **Why.** Om moved the KG-16 freeze from 2026-12-18 to **2026-12-16**, so the campaigns (~28 Mac-hours, ADR-023)
   start today. The supervisor can't sign halts until `cryptography` 51.0.1 clears the project's 14-day release-age
   rule (KG-08 A1, #161) on 12-18. Without a signer, the first halt in a `monitor`/`full` unit stops the supervisor
@@ -250,7 +250,7 @@ H2 isolates enforcement; H1 opportunities are comparable across levels; "off" is
   Attack units would be excluded in bulk, and the campaign could be flagged INCOMPLETE. The `monitor` and `full`
   arms are the ones H1–H3 compare.
 - **Decision.** One exception, and only this one: `services/supervisor` may pin `cryptography==51.0.1` (exact pin)
-  before 12-18, for the halt `JwkSigner` that reads `SL_SUPERVISOR_JWK_PATH` (services/supervisor/CLAUDE.md).
+  before 12-18, for the halt `JwkSigner` that reads `SL_SUPERVISOR_JWK_PATH` (services/supervisor/NOTES.md).
   - The version is the one **already in `uv.lock`**. It already signs the SH-08 receipt vectors
     (`scripts/signature_vectors.py`) and runs in the kit and red-team suites. No new package, version or source
     enters the lock.

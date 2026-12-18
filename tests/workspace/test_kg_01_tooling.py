@@ -19,7 +19,7 @@ PY_SERVICES = ["services/agent", "services/supervisor"]  # mcp-adapter's image i
 
 @pytest.mark.parametrize("service", PY_SERVICES)
 def test_KG_01_dockerfiles_pinned(service: str) -> None:
-    # infra/CLAUDE.md: multi-arch images only, pinned tags, never :latest.
+    # infra/NOTES.md: multi-arch images only, pinned tags, never :latest.
     text = (ROOT / service / "Dockerfile").read_text()
     stages = set(re.findall(r"^\s*FROM\s+\S+\s+AS\s+(\S+)", text, flags=re.MULTILINE | re.IGNORECASE))
     refs = re.findall(r"^\s*(?:FROM|COPY --from=)\s*(\S+)", text, flags=re.MULTILINE | re.IGNORECASE)

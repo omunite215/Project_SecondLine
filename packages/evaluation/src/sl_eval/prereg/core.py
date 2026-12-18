@@ -311,7 +311,7 @@ class _Collector:
 
     # (e) -------------------------------------------------------------------------------------------------------
     def attack_packs(self) -> dict[str, Any]:
-        data = self.read(ATTACK_HASHES)  # the only file Claude may read under data/attacks/eval/
+        data = self.read(ATTACK_HASHES)  # the only file an AI agent may read under data/attacks/eval/
         if data is None:
             self.problem("attack_packs_eval", f"{ATTACK_HASHES} is missing (OM-16 #111)")
             return {}
@@ -504,7 +504,7 @@ def freeze(
     if markers:
         raise FreezeRefused(
             f"refusing to freeze: AI-agent session detected ({', '.join(markers)}). "
-            "Kunal freezes in his own terminal; Claude may only run --dry-run (F7)."
+            "Kunal freezes in his own terminal; an AI agent may only run --dry-run (F7)."
         )
     s = sys.stdin if stdin is None else stdin
     if not s.isatty():

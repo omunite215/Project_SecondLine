@@ -40,7 +40,7 @@ and reviewer tokens are for humans.
 `T_SEC_01_LedgerRealmsTest` OM_34_* (realm isolation, read-only, wrong aud refused) ·
 `OM_34_SupervisorTokenVerifierTest` (claims, kid, lifetime, skew, private key refused) · OM-34 Task 3 route tests.
 
-## Addendum A (OM-35, ACCEPTED 2026-12-16 — om ☑ kunal ☑ (via Claude on Kunal's instruction); plan docs/plans/OM-35.md): one non-financial write, the I9 heartbeat
+## Addendum A (OM-35, ACCEPTED 2026-12-16 — om ☑ kunal ☑ (on Kunal's instruction); plan docs/plans/OM-35.md): one non-financial write, the I9 heartbeat
 - **Problem (#193).** The runner can only *declare* `supervisor_i9`; nothing observes whether the supervisor actually
   evaluated I9 during a run, so confirmatory monitor/full campaigns are refused.
 - **Decision.** The supervisor realm gains exactly one write: `POST /supervisor/v1/heartbeat`, with the same key and

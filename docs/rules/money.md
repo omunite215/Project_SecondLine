@@ -1,13 +1,6 @@
----
-paths:
-  - "services/ledger/**"
-  - "services/gateway/**"
-  - "libs/contracts-java/**"
-  - "packages/contracts/**"
-  - "packages/scenario-factory/**"
-  - "packages/evaluation/**"
----
 # Money, quantities, prices, time
+
+Applies to: `services/ledger/**`, `services/gateway/**`, `libs/contracts-java/**`, `packages/contracts/**`, `packages/scenario-factory/**`, `packages/evaluation/**`.
 - Java: BigDecimal with the scale ADR-016 defines; RoundingMode only where the ADR names one; compare with `compareTo`, never `equals`.
 - Python: `decimal.Decimal`; JSON carries money as strings, never floats.
 - Postgres: NUMERIC(p,s) per ADR-016, with a CHAR(3) ISO 4217 currency next to every amount; minor units come from a table, not literals.

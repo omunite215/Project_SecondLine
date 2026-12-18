@@ -1,4 +1,4 @@
-"""OM-26 kit integrity (§19 §21): board checks, skills gate sources, permission layer, CI parity.
+"""OM-26 kit integrity (§19 §21): board checks, CI parity.
 Stdlib only, like the kit: python3 -m unittest discover -s tests/kit"""
 import json
 import re
@@ -12,7 +12,6 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-import skills  # noqa: E402  # pyright: ignore[reportMissingImports]
 
 
 class BoardInTempCopy(unittest.TestCase):
@@ -70,48 +69,6 @@ class BoardInTempCopy(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0, r.stdout)
 
 
-class SkillsGateSources(unittest.TestCase):
-    P = {"name": "superpowers", "marketplace": "claude-plugins-official"}
-
-    def test_OM_26_plugin_from_other_marketplace_is_not_accepted(self):
-        self.assertIsNone(skills.plugin_state({"superpowers@evil-mkt": True}, self.P))
-
-    def test_OM_26_plugin_listed_without_marketplace_still_matches(self):
-        self.assertTrue(skills.plugin_state({"superpowers": True}, self.P))
-        self.assertTrue(skills.plugin_state({"superpowers@claude-plugins-official": True}, self.P))
-
-    def test_OM_26_vendored_skill_must_be_pinned(self):
-        self.assertIn("not pinned", skills.lock_problem("langgraph-fundamentals", "abc123", {}) or "")
-        self.assertIn("not at the locked commit",
-                      skills.lock_problem("langgraph-fundamentals", "abc123", {"langgraph-fundamentals": {"commit": "def456"}}) or "")
-        self.assertIsNone(skills.lock_problem("langgraph-fundamentals", "abc123",
-                                              {"langgraph-fundamentals": {"commit": "abc123"}}))
-
-    def test_OM_26_corrupt_lock_is_not_swallowed(self):
-        with tempfile.TemporaryDirectory() as d:
-            bad = Path(d, "skills.lock.json")
-            bad.write_text("{not json")
-            with mock.patch.object(skills, "LOCK", bad):
-                with self.assertRaises(ValueError):
-                    skills.load_lock()
-            with mock.patch.object(skills, "LOCK", Path(d, "missing.json")):
-                self.assertEqual(skills.load_lock(), {})
-
-
-class PermissionLayer(unittest.TestCase):
-    def test_OM_26_skill_installs_need_human_approval(self):
-        perms = json.loads((ROOT / ".claude/settings.json").read_text())["permissions"]
-        self.assertNotIn("Bash(python3 scripts/*)", perms["allow"])
-        self.assertFalse([r for r in perms["allow"] if "skills.py" in r and "install" in r or r.endswith("skills.py *)")])
-        self.assertIn("Bash(python3 scripts/skills.py install *)", perms["ask"])
-
-    def test_OM_26_project_skills_only_preapprove_the_gate(self):
-        for f in sorted((ROOT / ".claude/skills").glob("*/SKILL.md")):
-            for line in f.read_text().splitlines():
-                if "skills.py" in line and line.strip().startswith("- 'Bash("):
-                    self.assertIn('skills.py" gate *', line, f"{f.parent.name}: {line.strip()}")
-
-
 class CiParity(unittest.TestCase):
     def test_OM_26_kit_check_includes_generated_docs_check(self):
         mk = (ROOT / "Makefile").read_text()
@@ -120,19 +77,6 @@ class CiParity(unittest.TestCase):
         deps = m.group(1).split()
         self.assertIn("trace-check", deps)
         self.assertRegex(mk, r"(?m)^trace-check:")
-
-    def test_OM_26_claude_review_runs_the_trusted_workflow(self):
-        """pull_request_target: workflow + label check come from protected main. The token is an environment
-        secret limited to main by a deployment-branch policy, so no PR-branch workflow can read it
-        (required reviewers would need Enterprise on a private repo; branch policies don't)."""
-        wf = (ROOT / ".github/workflows/claude-review.yml").read_text()
-        self.assertRegex(wf, r"(?m)^  pull_request_target:\n    types: \[labeled\]$")
-        self.assertNotRegex(wf, r"(?m)^  pull_request:")
-        self.assertRegex(wf, r"(?m)^    environment: claude-review$")
-        self.assertIn("github.event.sender.login == 'omunite215'", wf)
-        self.assertNotRegex(wf, r"(?m)^\s+ref:", "never check out the PR head before the action (secrets are in scope)")
-        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", wf)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -11,9 +11,7 @@ data/generated
 data/attacks
 secrets
 experiments/runs
-.superpowers
 .venv
-CLAUDE.local.md
 **/__pycache__
 **/.mypy_cache
 **/.ruff_cache

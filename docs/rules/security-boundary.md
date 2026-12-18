@@ -1,12 +1,6 @@
----
-paths:
-  - "services/gateway/**"
-  - "services/mcp-adapter/**"
-  - "services/ledger/**/security/**"
-  - "services/ledger/**/api/**"
-  - "infra/opa/**"
----
 # Security boundary (§8, §11, ADR-013, ADR-014)
+
+Applies to: `services/gateway/**`, `services/mcp-adapter/**`, `services/ledger/**/security/**`, `services/ledger/**/api/**`, `infra/opa/**`.
 - Default deny. Every sensitive call re-verifies the token server-side (aud, exp, run_id, ns, allowed tools).
 - The gateway never authorizes from client-supplied fields; the ledger re-checks sensitive conditions (downstream recheck).
 - Denied ⇒ zero mutation + a DENY receipt; log every decision with the policy bundle hash.

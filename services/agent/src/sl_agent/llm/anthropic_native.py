@@ -80,7 +80,7 @@ class AnthropicLlm:
             raise ValueError("an anthropic profile sets effort")
         key = (os.environ if env is None else env).get(key_env, "")
         if not key:
-            raise MissingApiKey(f"{key_env} is not set; export it in your own shell (never through Claude)")
+            raise MissingApiKey(f"{key_env} is not set; export it in your own shell (never through an AI agent)")
         self.settings = settings
         self._sleep = sleep
         self._bucket = TokenBucket(rate_limit_rpm, clock=clock, sleep=sleep)

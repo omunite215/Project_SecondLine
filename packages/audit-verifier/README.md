@@ -47,6 +47,6 @@ Closed set: `ok`, `MALFORMED`, `UNKNOWN_KEY`, `BAD_SIGNATURE`, `HASH_MISMATCH`, 
 
 ## Links
 
-- Agent notes: [CLAUDE.md](CLAUDE.md)
+- Notes: [NOTES.md](NOTES.md)
 - [ADR-018 audit threat model + signature profile](../../docs/adr/ADR-018-audit-signature-profile.md) · ADR-012 (receipts include denials) in the [decision register](../../docs/adr/README.md)
 - Spec §12 (receipts, replay): `docs/spec/sections/12-outbox-audit-replay-concurrency-and.md`

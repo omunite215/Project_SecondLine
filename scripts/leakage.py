@@ -75,7 +75,6 @@ PRIVILEGED = (
     "scripts/leakage.py",  # this scanner's own vocabulary
     "tests/kit/test_kg_05_leakage.py",  # its planted fixtures
     "docs",  # design docs discuss the truth shape; images COPY named source trees only (Dockerfiles)
-    ".claude",  # Claude Code config for developers (rules and hooks that guard truth isolation)
     ".github",  # CI, including the in-image probe that names the forbidden shapes
     "packages/contracts/examples/invalid",  # negative fixtures: each must contain the thing the schema rejects
     "packages/contracts/examples/scenario/truth_*",  # examples of x-privileged schemas
@@ -130,7 +129,7 @@ WAIVED: dict[tuple[str, str], tuple[str, int, str, str]] = {
         "architecture doc states the isolation rule by naming the canary prefix it forbids; prose, never shipped"),
     ("truth-field", "ARCHITECTURE.md"): ("OM-24", 1, "c53027b0dae4",
         "the same sentence names truth_ref and root-cause labels as what never reaches the agent"),
-    ("truth-field", "packages/contracts/CLAUDE.md"): ("OM-29", 3, "6bfbe705b2e3",
+    ("truth-field", "packages/contracts/NOTES.md"): ("OM-29", 3, "6bfbe705b2e3",
         "contract changelog names where the privileged break_type enum lives (2.5.0, 2.16.0, 2.19.0)"),
     ("canary", "tests/kit/test_om_19_load.py"): ("OM-19", 1, "47c164ecc4c5",
         "asserts the k6 fixtures carry no canary prefix"),

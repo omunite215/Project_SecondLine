@@ -1,6 +1,5 @@
 {
   "recommendations": [
-    "anthropic.claude-code",
     "vscjava.vscode-java-pack",
     "vmware.vscode-boot-dev-pack",
     "ms-python.python",

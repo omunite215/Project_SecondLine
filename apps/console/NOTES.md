@@ -19,4 +19,4 @@ Commands: `make test-console` (typecheck + vitest + Playwright mock project) · 
 - Never render truth/oracle data before grading; eval data only via the eval API.
 - Only a preregistered REAL LLM RUN is a result (`lib/validation.ts` isFinding); anything else says "illustrative — not a result". The two replay modes use `MODE_TEXT` everywhere and are never mixed in one view.
 - Accessibility: j/k/Enter in tables, a/r focus decision buttons, visible focus, explicit error states (NFR-12).
-- OM-21/22 require the frontend-design skill; T-UI-01 uses Playwright (VS Code extension recommended in .vscode/extensions.json).
+- T-UI-01 uses Playwright (VS Code extension recommended in .vscode/extensions.json).

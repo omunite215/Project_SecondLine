@@ -48,7 +48,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         cfg = load_config(a.config)
         shard = Shard.parse(a.shard)
-        require_operator(cfg)  # eval/blind: operator only, in their own terminal (never Claude)
+        require_operator(cfg)  # eval/blind: operator only, in their own terminal (never an AI agent)
         check_prereg(cfg)
         scenarios = resolve(cfg, held_out_ok=cfg.held_out)  # only reached past the guard
     except (ConfigError, ValueError) as e:

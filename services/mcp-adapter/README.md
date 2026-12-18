@@ -48,6 +48,6 @@ Regenerate `catalog.json` after any contracts version bump, or the drift test fa
 
 ## Links
 
-- Agent notes: [CLAUDE.md](CLAUDE.md)
+- Notes: [NOTES.md](NOTES.md)
 - [ADR-013 service boundaries + MCP adapter](../../docs/adr/ADR-013-service-boundaries-mcp-adapter.md)
 - Spec §10 (tool catalog): `docs/spec/sections/10-tool-catalog-and-llm-workflow.md`

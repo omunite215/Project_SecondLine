@@ -29,14 +29,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CRITERIA = {"O": ("Code organization", 20), "D": ("Technical documentation", 20), "Q": ("Code quality", 15),
             "P": ("Completeness", 20), "R": ("Deployment and reproducibility", 25)}
-SKIP = {".git", "build", ".gradle", "node_modules", ".venv", ".next", "__pycache__", "_generated", ".superpowers",
+SKIP = {".git", "build", ".gradle", "node_modules", ".venv", ".next", "__pycache__", "_generated",
         ".mypy_cache", ".ruff_cache", ".pytest_cache"}
 SKIP_PATHS = ("data/generated", "experiments/runs")
-ROOT_FILES = {"README.md", "ARCHITECTURE.md", "CLAUDE.md", ".gitleaks.toml", "LICENSE", "Makefile", ".gitignore", ".gitattributes",
+ROOT_FILES = {"README.md", "ARCHITECTURE.md", ".gitleaks.toml", "LICENSE", "Makefile", ".gitignore", ".gitattributes",
               ".dockerignore", ".env.example", ".pre-commit-config.yaml", ".python-version", "pyproject.toml",
               "uv.lock", "settings.gradle.kts", "build.gradle.kts", "gradle.properties", "gradlew", "gradlew.bat",
               }
-ROOT_LOCAL = {".env", "CLAUDE.local.md"}  # gitignored, personal: allowed on disk, never required
+ROOT_LOCAL = {".env"}  # gitignored, personal: allowed on disk, never required
 COMPONENT_PARENTS = ("apps/", "services/", "packages/", "libs/")
 CODE_SUFFIXES = {".py", ".java", ".kt", ".ts", ".tsx", ".js", ".go", ".rego", ".sql", ".sh"}
 # Only in a comment (#, //, --, /* or *), and only when no (TASK-ID) follows: TODO(OM-04) is traceable.
@@ -61,12 +61,20 @@ def files(root: Path):
 
 
 def repo_map(root: Path) -> list[str]:
-    text = (root / "CLAUDE.md").read_text() if (root / "CLAUDE.md").exists() else ""
-    imp = re.match(r"\s*@(\S+)\s*$", text)  # root CLAUDE.md may be an @import stub (docs/ai/CLAUDE.md)
-    if imp and (root / imp.group(1)).exists():
-        text = (root / imp.group(1)).read_text()
-    block = re.search(r"## Repo map\s*```text\n(.*?)```", text, re.S)
-    return [line.split()[0].rstrip("/") for line in block.group(1).splitlines() if line.strip()] if block else []
+    """Paths in the README's "Repository layout" table (first column, `path/`)."""
+    text = (root / "README.md").read_text() if (root / "README.md").exists() else ""
+    block = re.search(r"## Repository layout\n(.*?)(?=\n## |\Z)", text, re.S)
+    return re.findall(r"(?m)^\|\s*`([^`]+?)/?`\s*\|", block.group(1)) if block else []
+
+
+def git_ignored(root: Path) -> set[str]:
+    """Untracked files git ignores (.gitignore, .git/info/exclude): personal, on disk only, never submitted."""
+    try:
+        r = subprocess.run(["git", "-C", str(root), "ls-files", "--others", "--ignored", "--exclude-standard",
+                            "--directory"], capture_output=True, text=True)
+    except OSError:
+        return set()
+    return {line.rstrip("/") for line in r.stdout.splitlines()} if r.returncode == 0 else set()
 
 
 def make_targets(root: Path) -> dict[str, bool]:
@@ -80,7 +88,6 @@ def make_targets(root: Path) -> dict[str, bool]:
 
 def human_docs(root: Path, all_files: list[str]) -> list[str]:
     docs = [f for f in ("README.md",) if (root / f).exists()]
-    docs += [f for f in all_files if f == "docs/ai/README.md"]
     docs += [f for f in all_files if f.startswith("docs/setup/") and f.endswith(".md")]
     docs += [f for f in all_files if f.startswith(COMPONENT_PARENTS) and f.endswith("/README.md") and f.count("/") == 2]
     return docs
@@ -100,12 +107,13 @@ def run_checks(root: Path, deploy: bool = False, ref: str | None = None) -> list
 
     # --- Code organization -------------------------------------------------------------------------------
     rmap = repo_map(root)
-    add("O1", "Every directory in the CLAUDE.md repo map exists",
-        [d for d in rmap if not (root / d).is_dir()] or ([] if rmap else ["CLAUDE.md has no repo map"]),
+    ignored = git_ignored(root)
+    add("O1", "Every directory in the README repository layout exists",
+        [d for d in rmap if not (root / d).is_dir()] or ([] if rmap else ["README.md has no repository layout"]),
         f"{len(rmap)} mapped directories present")
     add("O2", "Root holds only known project files", sorted(
-        f for f in fs if "/" not in f and f not in ROOT_FILES and f not in ROOT_LOCAL), "root is clean")
-    add("O3", "Every component has a human README.md (not only agent notes)",
+        f for f in fs if "/" not in f and f not in ROOT_FILES and f not in ROOT_LOCAL and f not in ignored), "root is clean")
+    add("O3", "Every component has a human README.md (not only NOTES.md)",
         [c for c in components(root) if not (root / c / "README.md").exists()], "all components documented")
 
     # --- Technical documentation -------------------------------------------------------------------------

@@ -51,6 +51,6 @@ DB roles follow ADR-019. `ledger_migrator` owns the schema, and Flyway runs only
 
 ## Links
 
-- Agent notes: [CLAUDE.md](CLAUDE.md)
+- Notes: [NOTES.md](NOTES.md)
 - ADRs: [015](../../docs/adr/ADR-015-namespaces-truth-isolation.md) · [016](../../docs/adr/ADR-016-accounting-model.md) · [017](../../docs/adr/ADR-017-evidence-semantics.md) · [018](../../docs/adr/ADR-018-audit-signature-profile.md) · [019](../../docs/adr/ADR-019-ledger-db-ownership.md) · [021](../../docs/adr/ADR-021-approvals-in-ledger.md) · [022](../../docs/adr/ADR-022-review-realm-and-roles.md) · [024](../../docs/adr/ADR-024-supervisor-ledger-read-realm.md)
 - Spec §5 §8 §9 §12: `docs/spec/INDEX.md`

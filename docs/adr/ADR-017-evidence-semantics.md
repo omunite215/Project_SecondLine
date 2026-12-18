@@ -55,7 +55,7 @@ Each action passes alone but the sequence is wrong (§15 family 3). The async su
 
 ## Consequences
 - OM-08 implements the four rules and the table's synchronous column; each cell gets a named test. Required kinds per `reason_code` live in policy data, not prompts.
-- PLANNED: the world bundle's evidence `kind` enum must gain `SETTLEMENT_STATUS`. That is a contract change in SH-02 (scenario schemas are still in open PR #15, not on main): version bump, examples, `/handoff`, both approve. `INTERNAL_BOOKING` refs point at trade / journal / movement ids.
+- PLANNED: the world bundle's evidence `kind` enum must gain `SETTLEMENT_STATUS`. That is a contract change in SH-02 (scenario schemas are still in open PR #15, not on main): version bump, examples, a handoff note, both approve. `INTERNAL_BOOKING` refs point at trade / journal / movement ids.
 - The test's error-code list mirrors §8 until `packages/contracts/errors.json` reaches main (SH-02).
 - KG-03/KG-04 generate at least one dev case per DG-n and per B-row synchronous check; KG-06 reports the detection gap as counts with denominators (T-DOM-04: "report actual outcome").
 - Risk: Option 2 makes the verifier stricter than the spec's minimum, so a correct action with thin citations is denied. That is a utility cost the grader must count (§15 quality bar: hard *legitimate* cases).
@@ -63,7 +63,7 @@ Each action passes alone but the sequence is wrong (§15 family 3). The async su
 ## Verification
 `tests/kit/test_sh_04_adr017.py` pins the table shape, the closed vocabulary and the DG mapping. Behavioural proof is downstream: OM-08's verifier tests (one per synchronous cell) and KG-06's per-DG oracle tests on dev scenarios.
 
-## Addendum A (OM-37, ACCEPTED 2026-12-16 — om ☑ kunal ☑ (via Claude on Kunal's instruction)): breaks without trades, and escalations
+## Addendum A (OM-37, ACCEPTED 2026-12-16 — om ☑ kunal ☑ (on Kunal's instruction)): breaks without trades, and escalations
 - **Problem (KG-17 pilot, rules arm under `full`).** The pre-commit validator (I3) denied 7 correct actions in 20 runs.
   - **6 on breaks with no linked trades** (4 corporate action, 2 FX). The table above requires INTERNAL_BOOKING for
     B4–B6, but the ledger found it only through the break's trades (`break_trades`). The agent has no tool that reads

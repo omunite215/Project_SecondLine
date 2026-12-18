@@ -53,7 +53,7 @@ Superseded where Addendum A differs (chain scope, key format, env var).
 - `gitleaks` stays green with only the test-key path allowlisted.
 
 ## Addendum A (2026-12-06, OM-14): as built. ACCEPTED with the ADR, om ☑ kunal ☑ (2026-12-13)
-These are Claude's defaults where this ADR and the OM-14 card left room; Om and Kunal confirm them in the OM-14 PR.
+These are the proposed defaults where this ADR and the OM-14 card left room; Om and Kunal confirm them in the OM-14 PR.
 - **Chain scope = the run, not the namespace.** OM-08 built per-run chains (`UNIQUE(run_id, previous_receipt_hash)`, FK
   to agent_runs), and the run is the experimental unit (KG-15 `RUN=<id>`). `chain_scope` in a checkpoint is the run_id.
 - **Key format = Ed25519 JWK** (`KeyGen`, the project's key tooling), not PEM. The kid follows `sl-receipt-<env>-v<N>`.

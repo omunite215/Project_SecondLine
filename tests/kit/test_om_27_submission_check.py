@@ -143,8 +143,8 @@ class Checks(Tree):
 
 class NoFalsePositives(Tree):
     def test_OM_27_target_with_equals_in_help_is_found(self):
-        self.put("Makefile", MAKEFILE + "skills-check: ## Verify: make skills-check [CARD=OM-06]\n\t@echo ok\nX := 1\n")
-        self.assertIn("skills-check", sc.make_targets(self.root))
+        self.put("Makefile", MAKEFILE + "fmt-check: ## Verify: make fmt-check [CARD=OM-06]\n\t@echo ok\nX := 1\n")
+        self.assertIn("fmt-check", sc.make_targets(self.root))
         self.assertNotIn("X", sc.make_targets(self.root))
 
     def test_OM_27_doc_command_family_matches_any_member(self):

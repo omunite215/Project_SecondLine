@@ -230,7 +230,7 @@ Also measured: pilot `docs/pilot-report.md` (REAL LLM RUN, dev) · platform repo
 | `make bootstrap` · `make up PROFILES="…"` · `make down` · `make ps` · `make logs SVC=x TAIL=50` · `make db-shell` | run the local platform |
 | `make test` · `make test-ledger` · `make test-gateway` | Java + kit test suites |
 | `make lint` | pre-commit on every file (gitleaks, end-of-file, LF) |
-| `make kit-check` | spec shards, boards, skills manifest, generated docs, kit/security tests, context budget (= CI `kit` job) |
+| `make kit-check` | spec shards, boards, generated docs, kit/security tests (= CI `kit` job) |
 | `make contracts-check` | validate every contract schema, example and OpenAPI file (SH-02) |
 | `make submission-check [DEPLOY=1 REF=<branch>]` | course rubric check: organization, docs, quality, completeness, deployment |
 | `make gh-check` · `make gh-apply` | live GitHub settings vs `.github/settings.json` (admin only) |
@@ -240,7 +240,7 @@ Also measured: pilot `docs/pilot-report.md` (REAL LLM RUN, dev) · platform repo
 
 | gate | where | what it proves |
 |---|---|---|
-| `kit` | CI (`kit-checks.yml`), `make kit-check` | boards and spec consistent; guardrail, integrity and contract tests pass; context budget |
+| `kit` | CI (`kit-checks.yml`), `make kit-check` | boards and spec consistent; guardrail, integrity and contract tests pass |
 | `changes` | CI (`ci.yml`) | decides which jobs a diff needs. It fails closed (unknown diff runs everything) and is required, so a failure can't skip checks |
 | `lint` | CI, `make lint`, pre-commit hook | no secrets (gitleaks), clean line endings |
 | `java` | CI | Gradle wrapper validated; all JUnit suites |

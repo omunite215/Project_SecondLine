@@ -51,3 +51,6 @@ Thumbs.db
 docs/team/TRACEABILITY.md
 docs/team/SUMMARY.md
 /results/
+
+# written by `next dev` for coding agents; regenerated locally, never committed
+apps/console/AGENTS.md

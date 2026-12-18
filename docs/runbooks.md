@@ -10,14 +10,13 @@ in `.env` and `secrets/`. Never paste them into a terminal transcript, an issue 
    - Generates the Ed25519 JWKs in `secrets/`.
    - Never overwrites an existing value or key, and never prints one.
    - Re-run it after pulling: it appends only what is missing.
-2. `make skills-check` (Claude Code users): the gate must be GREEN.
-3. `make up PROFILES="core app"`: Postgres, Redis, OPA, the one-shot `ledger-migrate`, ledger and gateway; it waits
+2. `make up PROFILES="core app"`: Postgres, Redis, OPA, the one-shot `ledger-migrate`, ledger and gateway; it waits
    for health (120 s cap).
    - Add `events` for Kafka, the outbox relay and the supervisor watch: `make up` then passes
      `LEDGER_KAFKA_BOOTSTRAP=kafka:29092` itself (export another value to override). Needed for monitor/full runs.
    - Add `obs` for traces and dashboards (`make obs-check`).
    - On a 16 GB laptop, never start every profile at once, and check `free -g` first.
-4. Smoke checks: `make ps`, `make logs SVC=ledger TAIL=50`, `make obs-check` (with obs).
+3. Smoke checks: `make ps`, `make logs SVC=ledger TAIL=50`, `make obs-check` (with obs).
 
 ### Known setup failures
 | Symptom | Cause | Fix |

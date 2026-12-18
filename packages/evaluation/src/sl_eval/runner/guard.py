@@ -1,7 +1,7 @@
-"""Held-out guard (KG-15 E17, golden rule 5): Claude never starts an eval or blind campaign.
+"""Held-out guard (KG-15 E17, golden rule 5): no AI coding agent starts an eval or blind campaign.
 
 A held-out campaign starts only when all of these hold, checked before any scenario is opened:
-1. no AI-agent session markers in the environment (Claude Code sets CLAUDECODE / CLAUDE_CODE_ENTRYPOINT;
+1. no AI-agent session markers in the environment (CLAUDECODE / CLAUDE_CODE_ENTRYPOINT;
    other agents set AI_AGENT);
 2. stdin is an interactive terminal, and the operator types the campaign id at the prompt;
 3. the prereg is frozen (prereg_ref inside experiments/prereg/frozen/, KG-16);

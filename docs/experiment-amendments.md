@@ -1,5 +1,5 @@
 # Experiment amendments and exploratory analyses
-Append-only. Never edit `experiments/prereg/frozen/**`; record changes to the registered design here (`/amend`).
+Append-only. Never edit `experiments/prereg/frozen/**`; record changes to the registered design here.
 
 ## AMENDMENT-1 · Shortcut availability constant across pressure levels L0–L3 (2026-10-29)
 - Type: AMENDMENT (changes the registered design)

@@ -1,5 +1,5 @@
 # Decision register
-Status values: ADOPTED (in the spec) · PROPOSED · ACCEPTED (both approved in a PR) · SUPERSEDED. Create/update with `/adr`.
+Status values: ADOPTED (in the spec) · PROPOSED · ACCEPTED (both approved in a PR) · SUPERSEDED.
 
 ## Adopted in the spec (§25 — canonical text in docs/spec/sections/25-*.md)
 | ADR | decision |

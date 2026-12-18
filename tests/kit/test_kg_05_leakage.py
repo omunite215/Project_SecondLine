@@ -564,11 +564,11 @@ class LeakageReview55Round2(unittest.TestCase):
         write(self.root, "packages/contracts/tools/read_evidence.schema.json", {"description": "SLCANARY-"})
         self.fails("canary", "packages/contracts/tools/read_evidence.schema.json")
 
-    # nit: images copy named trees only (the blanket docs/.claude/.github privilege rests on it)
+    # nit: images copy named trees only (the blanket docs/.github privilege rests on it)
     def test_KG_05_dockerfiles_never_copy_privileged_or_whole_context(self) -> None:
         sys.path.insert(0, str(ROOT / "scripts"))
         import leakage  # pyright: ignore[reportMissingImports]
-        blanket = ("docs", ".claude", ".github", "experiments", "data", "scripts")
+        blanket = ("docs", ".github", "experiments", "data", "scripts")
         found = [df for df in sorted(ROOT.glob("**/Dockerfile*"))
                  if not any(part in leakage.SKIP_DIRS or part == "build" for part in df.relative_to(ROOT).parts)]
         self.assertTrue(found)

@@ -131,7 +131,7 @@ class EvalContract(unittest.TestCase):
 
     def test_OM_22_contract_version_bumped_and_noted(self):
         self.assertTrue(re.fullmatch(r"2\.(1[4-9]|[2-9]\d)\.\d+\n?", (C / "VERSION").read_text()))
-        self.assertIn("2.14.0 (OM-22", (C / "CLAUDE.md").read_text())
+        self.assertIn("2.14.0 (OM-22", (C / "NOTES.md").read_text())
 
 
 if __name__ == "__main__":

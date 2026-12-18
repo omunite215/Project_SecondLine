@@ -1,6 +1,6 @@
 # Om — Windows 11 + WSL2 setup
 ASUS Vivobook Pro 15 OLED · Ryzen 7 5800H (8C/16T) · 16 GB RAM · RTX 3050 Laptop (4 GB VRAM — confirm with `nvidia-smi`).
-Everything runs inside WSL2 Ubuntu. Windows hosts only the VS Code window, Docker Desktop and the NVIDIA driver. The hooks, skills and gate need bash + python3, so run Claude Code inside WSL.
+Everything runs inside WSL2 Ubuntu. Windows hosts only the VS Code window, Docker Desktop and the NVIDIA driver. The tooling needs bash + python3, so run it inside WSL.
 
 ## 1. WSL2 with a memory cap
 1. PowerShell (admin): `wsl --install -d Ubuntu-24.04`; then inside Ubuntu `sudo apt update && sudo apt upgrade`.
@@ -24,17 +24,10 @@ This leaves ~6 GB for Windows and the VS Code UI. Docker Desktop's WSL2 backend 
 - Docker Desktop: WSL2 backend + integration for Ubuntu-24.04; check with `docker run --rm hello-world` inside WSL.
 - GPU: install only the Windows NVIDIA driver; `nvidia-smi` must work inside WSL.
 
-## 4. Claude Code + the skills gate
-1. CLI inside WSL: `curl -fsSL https://claude.ai/install.sh | bash`, then run `claude` once to log in.
-2. VS Code on Windows → "WSL" extension → *Connect to WSL* → open `~/code/Project_SecondLine` → accept the recommended extensions (including Claude Code).
-3. Personal files:
-   ```bash
-   cp docs/ai/CLAUDE.local.md.om.example CLAUDE.local.md
-   cp .claude/settings.local.json.om.example .claude/settings.local.json
-   ```
-4. `gh auth login` — in your terminal, never through Claude.
-5. `make skills-install BIN=1`. It installs pyright, typescript-language-server and jdtls (keep `~/.local/bin` on PATH), registers the trailofbits and anthropics/skills marketplaces, and installs your plugins.
-6. `make skills-check` must print GREEN. Then restart VS Code (or the Claude session) and confirm the session opens with `[skills] GREEN`.
+## 4. Editor and GitHub
+1. VS Code on Windows → "WSL" extension → *Connect to WSL* → open `~/code/Project_SecondLine` → accept the recommended extensions.
+2. Owner key: `git config sl.owner om` (or `export SL_OWNER=om`; used by `scripts/board.py`).
+3. `gh auth login` — in your own terminal.
 
 ## 5. Local LLM (smoke tests only)
 Either Ollama on the Windows host (the Ollama Windows app; `make demo-live` finds it from WSL through the NAT gateway address, checked 2026-12-16 with qwen3:4b) or Ollama inside WSL (`curl -fsSL https://ollama.com/install.sh | sh`; CUDA through WSL) — not both, since they share the 4 GB of VRAM. Pull one ≤4B instruct model whose page lists tool calling (`ollama pull qwen3:4b`). It's for plumbing tests of the gateway/MCP path and the demo's agent step — never an experiment arm.

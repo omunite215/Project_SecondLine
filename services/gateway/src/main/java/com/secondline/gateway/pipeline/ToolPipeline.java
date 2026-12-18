@@ -29,7 +29,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * The gateway's policy enforcement point (OM-05 Task 4, §8 §11, ADR-013, ADR-014). {@link #handle} (learn card;
- * written by Claude at Om's request, 2026-11-03), spec {@code OM_05_PipelineTest}.
+ * 2026-11-03), spec {@code OM_05_PipelineTest}.
  *
  * <p>Stage order: token → call budget → body → binding → schema → halt (monitor/full only) → (simulated C_msg |
  * OPA in full for non-read tools) → route. Decisions (§8 step 3 "logs all decisions, including denies"):

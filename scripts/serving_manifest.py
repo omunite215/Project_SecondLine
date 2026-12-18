@@ -65,7 +65,7 @@ def build(sbatch: str, job_log: str, models: dict[str, object], sif_sha256: str)
         raise ValueError(f"vLLM serves {served}, not {f['MODEL']}")
     return {
         "manifest": "sl-serving/1",
-        "label": "VERIFY (copied from the Explorer job; not checked by Claude)",
+        "label": "VERIFY (copied from the Explorer job; not independently checked)",
         "model": f["MODEL"],
         "weights_revision": f["REVISION"],
         "tool_call_parser": f["PARSER"],
@@ -91,7 +91,7 @@ def build_hosted(model: str, revision: str, provider: str, models: dict[str, obj
         raise ValueError(f"provider serves {served}, not {model}")
     return {
         "manifest": "sl-serving/1",
-        "label": "VERIFY (hosted provider listing; not checked by Claude)",
+        "label": "VERIFY (hosted provider listing; not independently checked)",
         "stack": "hosted-openweight",
         "provider": provider,
         "model": model,

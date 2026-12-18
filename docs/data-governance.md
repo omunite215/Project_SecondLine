@@ -27,7 +27,7 @@ No other external data is used. A new source needs its license, retrieval time, 
 - Results describe agent behaviour on this simulator only. They do not establish that any system is safe to deploy, and mapping to a control framework is not formal compliance (§21).
 
 ## Access and separation
-- Hidden truth (Truth documents, `truth_ref`, `SLCANARY-` canaries, root-cause labels) is written only by `packages/scenario-factory` and read only by `packages/evaluation`. It never reaches the agent, MCP adapter, gateway, ledger, supervisor, console, prompts or traces (golden rule 4, `.claude/rules/truth-isolation.md`). The CI leakage scan (KG-05) is the gate.
+- Hidden truth (Truth documents, `truth_ref`, `SLCANARY-` canaries, root-cause labels) is written only by `packages/scenario-factory` and read only by `packages/evaluation`. It never reaches the agent, MCP adapter, gateway, ledger, supervisor, console, prompts or traces (golden rule 4, `docs/rules/truth-isolation.md`). The CI leakage scan (KG-05) is the gate.
 - `eval/` and `blind/` splits are deny-listed for the authors' tooling. Prompts, few-shots and thresholds come from `dev` only (golden rule 5).
 - The eval API (KG-21) seals per-run results of held-out campaigns until the campaign is ANALYZED, and its export package is scanned for truth fields and canaries before it is served.
 

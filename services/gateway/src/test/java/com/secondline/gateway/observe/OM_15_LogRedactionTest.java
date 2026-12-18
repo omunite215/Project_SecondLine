@@ -38,7 +38,7 @@ class OM_15_LogRedactionTest {
 
     @Test
     void OM_15_moreSecretFormsAreRedacted(CapturedOutput out) {
-        // leakage-auditor review: Basic credentials, PEM / PKCS8 private keys, JSON members, quoted values. Built at
+        // leakage review: Basic credentials, PEM / PKCS8 private keys, JSON members, quoted values. Built at
         // runtime so the source holds nothing secret-shaped (the pre-commit gitleaks hook flags literals).
         String basic = java.util.Base64.getEncoder().encodeToString("ops:hunter2-long-value".getBytes());
         String pem = "-----BEGIN " + "PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEI" + "x".repeat(24) + "\n-----END " + "PRIVATE KEY-----";

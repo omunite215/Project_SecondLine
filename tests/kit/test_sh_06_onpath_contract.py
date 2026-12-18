@@ -37,7 +37,7 @@ class OnPathContract(unittest.TestCase):
         admin = (C / "openapi/ledger-admin.yaml").read_text()
         self.assertIn("/internal/v1/ns/{ns}/onpath-samples:", internal)
         self.assertIn("/admin/v1/ns/{ns}/runs/{run_id}/onpath-samples:", admin)
-        self.assertIn("2.15.0 (OM-17 SH-06", (C / "CLAUDE.md").read_text())
+        self.assertIn("2.15.0 (OM-17 SH-06", (C / "NOTES.md").read_text())
 
 
 if __name__ == "__main__":

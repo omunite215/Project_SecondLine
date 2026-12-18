@@ -6,7 +6,7 @@ Reviewer: Kunal's PR → @omunite215 · Om's PR → @kunalgupta06 (the ruleset n
 
 ## Evidence (required — one line per `done` criterion)
 - [ ] 
-- [ ] `make kit-check` green · skills gate GREEN on the author's machine
+- [ ] `make kit-check` green
 
 ## Impact checks
 - [ ] Trust boundary changed → ADR:

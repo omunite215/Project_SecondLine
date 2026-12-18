@@ -60,6 +60,6 @@ The eval API requires a bearer `SL_EVAL_OPERATOR_TOKEN` of 32 characters or more
 
 ## Links
 
-- Agent notes: [CLAUDE.md](CLAUDE.md) · rules: `.claude/rules/experiment-integrity.md`
+- Notes: [NOTES.md](NOTES.md) · rules: `docs/rules/experiment-integrity.md`
 - ADR-006 (independent grader) and ADR-007 (replay modes) are adopted in spec §25: [decision register](../../docs/adr/README.md)
 - Spec §13 §14 (hypotheses, design), §12 (replay): `docs/spec/INDEX.md`

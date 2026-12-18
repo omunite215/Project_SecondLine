@@ -22,7 +22,7 @@ import java.util.UUID;
 /**
  * Issues and verifies run tokens (OM-05 G2 G3, §11 identity scheme, ADR-013, ADR-015).
  *
- * <p>{@link #issue} and {@link #verify} (learn card; written by Claude at Om's request, 2026-11-03). The spec is
+ * <p>{@link #issue} and {@link #verify} (learn card, 2026-11-03). The spec is
  * {@code OM_05_RunTokensTest}; the rules:
  * <ul>
  *   <li>Compact JWS, header {@code alg=EdDSA}, {@code kid} = {@link SigningKeys#kid()}, {@code typ=JWT}.</li>

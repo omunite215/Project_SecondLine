@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Explorer HPC helpers (SH-19 / KG-10). Uses YOUR ssh config alias (default: explorer).
 # BatchMode=yes: ssh never prompts. Without a key/agent/ControlMaster session it fails fast,
-# so Claude Code can run these targets without ever seeing a password, Duo prompt or key.
+# so these targets never see a password, Duo prompt or key.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 HOST="${SL_HPC_HOST:-explorer}"

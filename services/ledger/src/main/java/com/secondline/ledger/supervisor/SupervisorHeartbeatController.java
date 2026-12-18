@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * OM-35 (ADR-024 Addendum A): POST /supervisor/v1/heartbeat, supervisor realm (the OM-34 key). The supervisor reports
  * its own I9 mode every 5 s; the ledger keeps only the latest, in memory. 204, or a typed 422 for a body that is not
- * strict JSON, not a runs/supervisor_heartbeat, or over 4 KiB (read bounded, contract-guardian on #220). The realm filter answers every other caller with a typed 403.
+ * strict JSON, not a runs/supervisor_heartbeat, or over 4 KiB (read bounded, contract review on #220). The realm filter answers every other caller with a typed 403.
  */
 @RestController
 @ConditionalOnWebApplication

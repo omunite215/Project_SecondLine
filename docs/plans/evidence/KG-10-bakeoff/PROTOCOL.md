@@ -1,6 +1,6 @@
 # KG-10 bake-off protocol (written before any bake-off run)
 
-**Status:** PLANNED. Committed on 2026-12-09, before any bake-off run (plan S10). No result exists yet. Changing anything below after the first run needs an `/amend` entry with a reason. Edited 2026-12-15, still before any run: Candidates and rule 2 AMENDED (local serving, frontier cut); the measure wording now matches the #210 driver (per step; trace token sums), and the pilot-overlap note under Scenarios.
+**Status:** PLANNED. Committed on 2026-12-09, before any bake-off run (plan S10). No result exists yet. Changing anything below after the first run needs an amendment entry with a reason. Edited 2026-12-15, still before any run: Candidates and rule 2 AMENDED (local serving, frontier cut); the measure wording now matches the #210 driver (per step; trace token sums), and the pilot-overlap note under Scenarios.
 
 **Plan:** [docs/plans/KG-10.md](../../KG-10.md), approved by Kunal on 2026-12-09 (PR #117).
 

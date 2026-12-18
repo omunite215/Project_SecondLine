@@ -32,8 +32,8 @@ Option 1. The **scan generator, its OCR gate and the generator evaluation (pix2p
 6. **Release policy:** generator weights are not published, because a model that makes documents look scanned could help disguise forged paperwork.
 
 ## Consequences (tests, tasks, risks)
-- **Contracts:** the evidence read path needs an image variant (a content type plus an image reference, not inline truth). That is a `packages/contracts/` bump → `make codegen` → `/handoff` → both approve. It's not done in this ADR.
-- **Leakage (KG-05):** must OCR-scan generated pages for canaries and fail the build on a hit. `leakage-auditor` runs after the renderer and tool changes.
+- **Contracts:** the evidence read path needs an image variant (a content type plus an image reference, not inline truth). That is a `packages/contracts/` bump → `make codegen` → a handoff note → both approve. It's not done in this ADR.
+- **Leakage (KG-05):** must OCR-scan generated pages for canaries and fail the build on a hit. leakage review runs after the renderer and tool changes.
 - **Experiment:** the image arm is EXPLORATORY-1 in `docs/experiment-amendments.md`.
   - It uses a paired subset of 50 evaluation scenarios (text vs image evidence, everything else fixed).
   - Generator metrics: FID, KID, SSIM, and OCR character error rate on numeric fields.

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """GitHub repo settings as code for Second-Line (OM-25, stdlib only).
 
-.github/settings.json is the source of truth for merge options, collaborators, labels, the claude-review
-environment and every ruleset. Uses the human's own `gh` session; never reads tokens (secret NAMES only).
+.github/settings.json is the source of truth for merge options, collaborators, labels,
+environments and every ruleset. Uses the human's own `gh` session; never reads tokens (secret NAMES only).
 
   check [--repo OWNER/NAME]         Diff live settings against settings.json. Prints OK or one line per gap.
                                     Exit 1 on any gap, any gh error, or a non-admin view (fail closed).
@@ -66,7 +66,7 @@ def normalize_ruleset(raw: dict) -> dict:
 
 def normalize_policy(raw: dict) -> dict:
     """Actions policy (Settings > Actions > Policies) in comparable form: declared keys only, rules sorted by type,
-    event lists sorted. Public repos need one to allow pull_request_target (claude-review)."""
+    event lists sorted. Public repos need one to allow pull_request_target."""
     missing = [k for k in POLICY_KEYS if k not in raw]
     if missing:
         raise SettingsError(f"actions policy {raw.get('name')!r}: response lacks {missing}")

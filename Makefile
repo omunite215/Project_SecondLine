@@ -16,7 +16,7 @@ define todo
 endef
 
 .DEFAULT_GOAL := help
-.PHONY: help board-next board-check trace trace-check spec-check spec-split ctx kit-test kit-check gh-check gh-apply submission-check hpc-help \
+.PHONY: help board-next board-check trace trace-check spec-check spec-split kit-test kit-check gh-check gh-apply submission-check hpc-help \
  bootstrap up down ps logs reset db-shell lint test codegen codegen-java codegen-py lint-py contracts-check attacks-check attacks-hash \
  test-ledger test-gateway test-mcp test-policy test-py test-agent test-factory test-eval test-supervisor test-console \
  test-int test-sec test-redteam test-chaos test-load leakage-check refdata-verify refdata-fetch \
@@ -26,7 +26,7 @@ help: ## List targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-16s %s\n", $$1, $$2}'
 
 # ---- kit (works today) -------------------------------------------------------
-board-next: ## Next task card(s) for the owner in CLAUDE.local.md / SL_OWNER
+board-next: ## Next task card(s) for the owner: SL_OWNER=om|kg or --owner
 	@$(PY) scripts/board.py next
 board-check: ## Validate boards + coverage of every spec ID
 	@$(PY) scripts/board.py check
@@ -36,16 +36,14 @@ spec-check: ## Spec shards still match MASTER_SPEC.md
 	@$(PY) scripts/split_spec.py --check
 spec-split: ## Regenerate spec shards (only after an approved spec change)
 	@$(PY) scripts/split_spec.py
-ctx: ## Always-loaded Claude context budget
-	@$(PY) scripts/ctx_budget.py --max 3500
 KIT_TESTS ?= tests/security tests/kit
 # pinned third-party modules the kit tests import (yaml: OM-18 matrix; cryptography: SH-08 vectors), same in CI and here
 KIT_PY ?= uv run -q --no-project --with pyyaml==6.0.3 --with cryptography==46.0.3 --with jsonschema==4.26.0 python
-kit-test: ## Kit guardrail tests: hpc.sh, hooks, skills gate (OM-25, OM-26)
+kit-test: ## Kit guardrail tests: hpc.sh, CI guards, kit integrity (OM-25, OM-26)
 	@for d in $(KIT_TESTS); do out=$$($(KIT_PY) -m unittest discover -s $$d -p 'test_*.py' 2>&1) || { echo "$$out"; exit 1; }; echo "$$d: $$(echo "$$out" | tail -1)"; done
 trace-check: ## The generated docs build from the boards (CI parity; board-check is the coverage gate)
 	@$(PY) scripts/board.py trace >/dev/null && $(PY) scripts/board.py summary >/dev/null
-kit-check: spec-check board-check skills-lint ctx kit-test trace-check ## All kit checks (same as CI)
+kit-check: spec-check board-check kit-test trace-check ## All kit checks (same as CI)
 gh-check: ## Live GitHub settings == .github/settings.json (Om's admin gh session; not in CI)
 	@$(PY) scripts/gh_settings.py check
 gh-apply: ## Print the writes that would reconcile GitHub to settings.json (add --yes by hand to apply)
@@ -268,19 +266,7 @@ verify-chain: ## Verify receipts: make verify-chain FILE=<receipts.json|jsonl> [
 test-audit: ## Audit-chain verifier tests (KG-12)
 	@$(UV) run pytest packages/audit-verifier/tests
 
-# ---- skills gate (run install in YOUR terminal: plugins execute with your privileges) -----
-skills-install: ## Install + verify your Claude plugins/skills: make skills-install [CARD=OM-06] [BIN=1]
-	@$(PY) scripts/skills.py install $(CARD) $(if $(BIN),--with-binaries)
-skills-check: ## Verify the skills gate: make skills-check [CARD=OM-06]
-	@$(PY) scripts/skills.py check $(CARD)
-skills-list: ## What you need and why
-	@$(PY) scripts/skills.py list
-skills-update: ## Re-pin vendored skills to upstream HEAD (commit the lock in a PR)
-	@$(PY) scripts/skills.py install --update
-skills-lint: ## Manifest + board skill references (CI)
-	@$(PY) scripts/skills.py lint
-
-# ---- Explorer HPC (your SSH session — Claude never handles credentials) ----------------
+# ---- Explorer HPC (your own SSH session — credentials never leave it) ----------------
 hpc-check: ## Explorer reachable without prompts
 	@bash scripts/hpc.sh check
 hpc-up: ## Submit infra/hpc/vllm.sbatch

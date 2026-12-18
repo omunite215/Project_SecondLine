@@ -503,7 +503,7 @@ def test_KG_15_pending_approvals_come_from_the_receipt_chain() -> None:
     assert pending_approvals([held, {"action_id": "1", "decision": "EXECUTED"}]) == []
 
 
-# ---- held-out guard (E17): Claude never starts an eval/blind campaign ---------------------------------------
+# ---- held-out guard (E17): no AI agent starts an eval/blind campaign ---------------------------------------
 class _Tty(io.StringIO):
     def isatty(self) -> bool:
         return True

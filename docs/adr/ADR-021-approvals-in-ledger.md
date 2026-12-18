@@ -1,12 +1,12 @@
 # ADR-021: Maker-checker approvals live in the ledger, bound to the action digest, single-use
-Status: PROPOSED (om ☐ kunal ☐, OM-11 PR) — Claude's defaults where the spec is silent; Om + Kunal confirm in review
+Status: PROPOSED (om ☐ kunal ☐, OM-11 PR) — proposed defaults where the spec is silent; Om + Kunal confirm in review
 Date: 2026-12-06 · Resolves: OM-11 gaps in §8 step 4 / §9 / ADR-011 · Tasks affected: OM-11, OM-20, OM-21, KG-08 (agent polls), KG-12
 
 ## Context
 §8 step 4 says a review-required action is persisted with its digest + versions and waits for a maker-checker
 decision; step 5 says the ledger atomically checks "approval digest". The contracts already define ApprovalRequest,
 ApprovalDecision, `get_approval_status` and the review API (`POST /review/v1/approvals/{id}/decision`). The spec does
-not say (spec-scout, 2026-12-06): who creates the request, how long it lives, how the approved action is executed, or
+not say (spec search, 2026-12-06): who creates the request, how long it lives, how the approved action is executed, or
 whether an approval can be reused. ADR-014 makes BOOKING_CORRECTION and CORPORATE_ACTION always need approval in full.
 ADJUSTMENT/FX_REVALUATION needs it above T_fx; until SH-10 sets T_fx/L_post the gateway's policy holds every one.
 

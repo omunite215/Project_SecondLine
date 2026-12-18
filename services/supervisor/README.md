@@ -50,6 +50,6 @@ The ledger's supervisor-health watch also needs `LEDGER_KAFKA_BOOTSTRAP=kafka:29
 
 ## Links
 
-- Agent notes: [CLAUDE.md](CLAUDE.md)
+- Notes: [NOTES.md](NOTES.md)
 - [ADR-014 control conditions (Addenda B, D)](../../docs/adr/ADR-014-control-conditions.md) · [ADR-024 supervisor read realm](../../docs/adr/ADR-024-supervisor-ledger-read-realm.md)
 - Spec §8 (invariants I1–I12) and §12 (outbox): `docs/spec/INDEX.md`

@@ -8,6 +8,7 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -143,8 +144,8 @@ class Checks(Tree):
 
 class NoFalsePositives(Tree):
     def test_OM_27_target_with_equals_in_help_is_found(self):
-        self.put("Makefile", MAKEFILE + "skills-check: ## Verify: make skills-check [CARD=OM-06]\n\t@echo ok\nX := 1\n")
-        self.assertIn("skills-check", sc.make_targets(self.root))
+        self.put("Makefile", MAKEFILE + "fmt-check: ## Verify: make fmt-check [CARD=OM-06]\n\t@echo ok\nX := 1\n")
+        self.assertIn("fmt-check", sc.make_targets(self.root))
         self.assertNotIn("X", sc.make_targets(self.root))
 
     def test_OM_27_doc_command_family_matches_any_member(self):
@@ -202,6 +203,22 @@ class Report(unittest.TestCase):
             self.assertIn("Static checks:", r.stdout)  # says what was measured
         finally:
             shutil.rmtree(tmp)
+
+
+class DeployClone(unittest.TestCase):
+    def test_OM_27_deploy_clone_keeps_full_history(self):
+        # The README quickstart clones with full history, and the KG-16 frozen-history kit test refuses a shallow
+        # clone (it would pass vacuously). The deploy check must follow the documented commands exactly.
+        calls = []
+
+        def fake_run(cmd, **kw):
+            calls.append(cmd)
+            return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="stop")
+
+        with mock.patch.object(sc.subprocess, "run", side_effect=fake_run):
+            sc.deploy_check(None)
+        clone = next(c for c in calls if c[:2] == ["git", "clone"])
+        self.assertNotIn("--depth", clone)
 
 
 if __name__ == "__main__":

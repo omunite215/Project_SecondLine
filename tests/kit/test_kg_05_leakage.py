@@ -6,6 +6,7 @@ import gzip
 import io
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -97,7 +98,22 @@ class Leakage(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_KG_05_clean_tree_passes(self) -> None:
-        r = run(ROOT)
+        # The committed tree (working-tree contents of every git-tracked file) must be clean. Untracked output is out
+        # of scope here: `make test` runs Gradle first, and build/ holds copies of path-waived sources (migrations,
+        # schemas, jars) that the scanner deliberately still flags. `make leakage-check` keeps scanning the whole disk.
+        listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True, text=True, check=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            tracked = Path(tmp)
+            for rel in filter(None, listed.stdout.split("\0")):
+                src = ROOT / rel
+                if src.is_symlink() or src.is_file():
+                    dst = tracked / rel
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(src, dst, follow_symlinks=False)
+            # Re-track the copy so the scanner still adds back tracked files inside SKIP_DIRS (e.g. a forced __pycache__).
+            subprocess.run(["git", "init", "-q", str(tracked)], check=True)
+            subprocess.run(["git", "-C", str(tracked), "add", "-A", "-f"], check=True)
+            r = run(tracked)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_KG_05_planted_canary_in_trace_fails(self) -> None:

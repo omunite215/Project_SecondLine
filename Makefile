@@ -228,8 +228,10 @@ bakeoff-results: ## KG-10 bake-off: results.md + selection, e.g. make bakeoff-re
 	@$(UV) run python -m sl_eval.bakeoff results $(PROFILES) --tools $(TOOLS) $(if $(BUDGET_USD),--budget-usd $(BUDGET_USD)) $(if $(CALENDAR_HOURS),--calendar-hours $(CALENDAR_HOURS))
 pilot-draw: ## KG-17 step 1: draw the 20 pilot dev scenarios + render experiments/campaigns/pilot/*.yaml [SEED=1717]
 	@$(UV) run python -m sl_eval.pilot draw $(if $(SEED),--seed $(SEED))
-pilot: ## 20-scenario pilot (KG-17 steps 2-6: waits for the plan's "Starts when" gate and Om's O1-O4)
-	$(call todo,KG-17)
+pilot: ## 20-scenario dev pilot (KG-17): runs the rendered pilot configs in turn [ARMS="llm rules scripted"] (after make pilot-draw + make up)
+	@for arm in $(or $(ARMS),llm rules scripted); do \
+	  cfg=experiments/campaigns/pilot/pilot-dev-$$arm.yaml; [ -f $$cfg ] || { echo "$$cfg missing: run make pilot-draw"; exit 1; }; \
+	  $(MAKE) --no-print-directory campaign CFG=$$cfg || exit 1; done
 campaign: ## Campaign shard (KG-15): make campaign CFG=<yaml> [SHARD=1/2] [STACK=http|fake] [K=<concurrency>]; eval/blind: operator only
 	@if [ "$(or $(STACK),http)" = http ]; then [ -f $(ENV_FILE) ] || { echo "$(ENV_FILE) missing: run make bootstrap"; exit 1; }; fi
 	@$(STACK_ENV) $(UV) run python -m sl_eval.runner run $(CFG) --shard $(or $(SHARD),1/1) --stack $(or $(STACK),http) $(if $(K),--concurrency $(K))

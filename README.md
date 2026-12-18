@@ -133,7 +133,9 @@ Task boards with every card, estimate and dependency: [`docs/team/OM.md`](docs/t
 | Python | **3.12** | tooling, contract check, Python services | `python3 --version` |
 | uv | **0.13+** | Python workspace, contract check, pre-commit | `uv --version` |
 | Java (Temurin) | **21**, only to run Java tests on the host; the Docker build needs no JDK | `make test`, `make test-ledger` | `java -version` |
-| GitHub CLI | 2.x, logged in (`gh auth login`) | PR workflow, `make gh-check` | `gh auth status` |
+| Node.js + pnpm | Node **22+**, pnpm **10.24** (`corepack enable` installs it) | the review console only | `node --version`, `pnpm --version` |
+| Ollama | any recent release, plus a model (`ollama pull llama3.2:3b`) | LLM runs only; the stack, tests and smoke demo need no model | `ollama list` |
+| GitHub CLI | 2.x, logged in (`gh auth login`) | PR workflow, `make gh-check` (contributors only) | `gh auth status` |
 
 Supported hosts:
 - **Windows 11 + WSL2 Ubuntu 24.04** (keep the repo on the WSL disk, never `/mnt/c`): [`docs/setup/OM-windows-wsl.md`](docs/setup/OM-windows-wsl.md).
@@ -144,6 +146,8 @@ Memory: the core profile needs about 0.8 GB and core+app about 2.3 GB; every pro
 ## Quickstart
 
 From a fresh clone. This exact sequence is what `make submission-check DEPLOY=1` and CI run.
+
+Working from a source archive (a .zip without `.git`)? Run `git init -q && git add -A && git commit -qm snapshot` in the unpacked folder first: the pre-commit hook and one kit test (frozen pre-registration files were never edited) need a git work tree. A `--depth 1` clone fails that test for the same reason, so clone with full history.
 
 ```bash
 git clone https://github.com/omunite215/Project_SecondLine.git
@@ -181,6 +185,19 @@ Rehearsed three times on 2026-12-16 (SH-16): green every time, 42 s end to end o
 (in WSL or on the Windows host, found automatically) and a ≤4B model, `make demo-live STEP=agent` adds a REAL LLM RUN
 smoke step (~9 min with qwen3:4b; a smoke model, never an experiment arm). Console: `pnpm --dir apps/console dev`
 (port 3001), or `pnpm build && pnpm exec next start` for an audience; walkthrough in `docs/demo-script.md`.
+
+### Troubleshooting
+
+| symptom | cause | fix |
+|---|---|---|
+| `make up`: cannot connect to the Docker daemon | Docker is not running, or WSL integration is off | Start Docker Desktop (Settings → Resources → WSL integration on for your distro) and wait until `docker version` shows a server |
+| `make up`: port is already allocated | Another service or an older Second-Line stack holds 5432, 6379, 8181, 8080 or 8081 | `docker ps` to find it, then stop it; ports bind to `127.0.0.1` only |
+| `.env missing: run make bootstrap` | First run | `make bootstrap` (never overwrites an existing `.env`) |
+| `make test`: Gradle reports no Java 21 toolchain | The JUnit suites run on the host JDK | Install Temurin 21 and check `java -version`; the Docker images need no JDK |
+| Flyway migration V008 fails on `make up PROFILES="core app"` | A Postgres volume from an older checkout | Use a fresh project: `export COMPOSE_PROJECT_NAME=sl-fresh` |
+| Kit test: `shallow clone` or `git rev-parse failed` | A `--depth 1` clone, or an archive with no `.git` | Clone with full history, or `git init` and commit once (see above) |
+| Very slow builds or permission errors on Windows | The repo is on `/mnt/c` | Keep it on the WSL disk (`~/code/...`), per `docs/setup/OM-windows-wsl.md` |
+| Demo issues (reset, rehearsal) | | `docs/demo/RUNBOOK.md` |
 
 ## Results
 **REAL LLM RUN, eval split, 2026-12-16, under the frozen pre-registration** (`experiments/prereg/frozen/2026-12-16/`).

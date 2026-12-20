@@ -37,7 +37,7 @@ services:
       retries: 30
 
   opa:
-    image: openpolicyagent/opa:1.23.2-static
+    image: openpolicyagent/opa:1.23.3-static
     profiles: [core]
     # OM-10: the secondline policy bundle + system.authz (only the decision query and /health are allowed, so no
     # container can PUT a policy or read data; OM-01 review I5). Tests aren't loaded, so the server runs exactly the
